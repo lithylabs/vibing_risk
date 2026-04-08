@@ -129,3 +129,15 @@ The goal is not just to adapt, but to help define what effective development loo
 - Optimize for **speed of iteration and learning**  
 - Break work into **incremental, shippable milestones**  
 - Document what works—and what doesn’t  
+
+---
+
+## License
+
+This repository is licensed under **Business Source License 1.1 (BUSL-1.1)**.
+
+- Source code is publicly visible for learning, review, and non-production use.
+- Running a production or public hosted version is **not permitted** under this repository license.
+- The license includes a far-future change date of **2100-01-01**.
+
+See [LICENSE](LICENSE) for the full terms.
