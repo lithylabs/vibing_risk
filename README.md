@@ -1,82 +1,131 @@
-This is a Kotlin Multiplatform project targeting Android, iOS, Web, Server.
+# Allies — Risk-style Strategy Game written by AI
 
-* [/composeApp](./composeApp/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./composeApp/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./composeApp/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./composeApp/src/jvmMain/kotlin)
-    folder is the appropriate location.
+This project is an experiment in building a production-ready game without writing code by hand.
 
-* [/iosApp](./iosApp/iosApp) contains iOS applications. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
-
-* [/server](./server/src/main/kotlin) is for the Ktor server application.
-
-* [/shared](./shared/src) is for the code that will be shared between all targets in the project.
-  The most important subfolder is [commonMain](./shared/src/commonMain/kotlin). If preferred, you
-  can add code to the platform-specific folders here too.
-
-### Build and Run Android Application
-
-To build and run the development version of the Android app, use the run configuration from the run widget
-in your IDE’s toolbar or build it directly from the terminal:
-- on macOS/Linux
-  ```shell
-  ./gradlew :composeApp:assembleDebug
-  ```
-- on Windows
-  ```shell
-  .\gradlew.bat :composeApp:assembleDebug
-  ```
-
-### Build and Run Server
-
-To build and run the development version of the server, use the run configuration from the run widget
-in your IDE’s toolbar or run it directly from the terminal:
-- on macOS/Linux
-  ```shell
-  ./gradlew :server:run
-  ```
-- on Windows
-  ```shell
-  .\gradlew.bat :server:run
-  ```
-
-### Build and Run Web Application
-
-To build and run the development version of the web app, use the run configuration from the run widget
-in your IDE's toolbar or run it directly from the terminal:
-- for the Wasm target (faster, modern browsers):
-  - on macOS/Linux
-    ```shell
-    ./gradlew :composeApp:wasmJsBrowserDevelopmentRun
-    ```
-  - on Windows
-    ```shell
-    .\gradlew.bat :composeApp:wasmJsBrowserDevelopmentRun
-    ```
-- for the JS target (slower, supports older browsers):
-  - on macOS/Linux
-    ```shell
-    ./gradlew :composeApp:jsBrowserDevelopmentRun
-    ```
-  - on Windows
-    ```shell
-    .\gradlew.bat :composeApp:jsBrowserDevelopmentRun
-    ```
-
-### Build and Run iOS Application
-
-To build and run the development version of the iOS app, use the run configuration from the run widget
-in your IDE’s toolbar or open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+The goal is to document the process of creating a fully functional, monetized, multiplayer game using only AI-generated code—primarily through Codex—while focusing human effort on architecture, decision-making, and iteration.
 
 ---
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html),
-[Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform/#compose-multiplatform),
-[Kotlin/Wasm](https://kotl.in/wasm/)…
+## Purpose
 
-We would appreciate your feedback on Compose/Web and Kotlin/Wasm in the public Slack channel [#compose-web](https://slack-chats.kotlinlang.org/c/compose-web).
-If you face any issues, please report them on [YouTrack](https://youtrack.jetbrains.com/newIssue?project=CMP).
+Software development is undergoing a fundamental shift driven by rapid advances in generative AI. This project explores a key question:
+
+**Can a complex, real-world product be built entirely through AI-generated code, with humans acting primarily as architects and reviewers?**
+
+To answer this, the project documents the end-to-end development of a Risk-style strategy game, capturing both the successes and the friction points of “vibe programming.”
+
+---
+
+## What This Project Is
+
+- A **case study** in AI-driven software development  
+- A **practical experiment** in zero hand-written code  
+- A **documented journey** of building and shipping a real product  
+- A **testing ground** for AI-assisted architecture and iteration  
+
+---
+
+## What This Project Is Not
+
+- A tutorial on how to run the code  
+- A simplified demo or prototype  
+- A purely theoretical exploration  
+
+This is a **production-focused build**, with real deployment targets, real constraints, and real tradeoffs.
+
+---
+
+## Target Audience
+
+This project is designed for:
+
+- **Engineers** interested in AI-assisted development but with limited hands-on experience  
+- **Engineering managers** evaluating how AI may impact team structure and productivity  
+- **Technologists** curious about the future role of programmers  
+
+The content will include:
+- High-level blog posts for broader accessibility  
+- Detailed breakdowns of individual coding sessions for technical readers  
+
+---
+
+## Project Scope
+
+The end goal is a fully functional, cross-platform strategy game inspired by classic Risk gameplay, including:
+
+- Multiplayer gameplay with matchmaking and rankings  
+- Deployment to iOS, Android, and web (WASM)  
+- Monetization systems  
+- Community-driven content  
+- League and tournament systems with competitive play  
+
+Additionally, the project explores AI-driven player interaction, including systems where AI agents can communicate and form alliances with human players.
+
+---
+
+## Constraints: What “Zero Coding” Means
+
+- No hand-written application code  
+- All code is generated using Codex  
+- Code is reviewed, guided, and iterated on—but not manually authored  
+- Development is performed in IntelliJ IDEA  
+- Running, debugging, and validation are human-driven  
+
+If a situation requires manual code intervention, it will be explicitly documented as a break from the constraint.
+
+---
+
+## Why This Matters
+
+Generative AI is rapidly changing what is possible in software development.
+
+This project investigates whether:
+- AI can handle the full lifecycle of a complex system  
+- Developers can shift from implementers to architects  
+- High-quality products can be built faster with fewer traditional coding steps  
+
+The outcome is not assumed—the goal is to **observe, measure, and learn**.
+
+---
+
+## Expected Outcome
+
+The project is considered complete when:
+
+- A fully playable game is deployed to:
+  - iOS and Android app stores  
+  - Web via WASM-compatible browsers  
+- A multiplayer backend is live and supporting real users  
+- A series of blog posts documents the journey, decisions, and lessons learned  
+
+---
+
+## Success Criteria
+
+Success is defined by two things:
+
+1. **Delivery**  
+   - A working, production-ready multiplayer game  
+
+2. **Insight**  
+   - Clear understanding of the strengths and limitations of AI-driven development  
+   - Practical lessons on what accelerates or slows down “vibe programming”  
+
+---
+
+## Personal Motivation
+
+The role of the programmer is changing.
+
+What once required deep manual implementation is increasingly achievable through AI-assisted workflows. This project is an effort to engage directly with that shift—early, seriously, and in a real-world context.
+
+The goal is not just to adapt, but to help define what effective development looks like in this new landscape.
+
+---
+
+## Development Philosophy
+
+- Build toward **production**, not prototypes  
+- Optimize for **speed of iteration and learning**  
+- Break work into **incremental, shippable milestones**  
+- Document what works—and what doesn’t  
