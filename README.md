@@ -141,3 +141,11 @@ This repository is licensed under **Business Source License 1.1 (BUSL-1.1)**.
 - The license includes a far-future change date of **2100-01-01**.
 
 See [LICENSE](LICENSE) for the full terms.
+
+---
+
+## Support
+
+If you want to support this project, you can contribute here:
+
+[Buy Me a Coffee](https://buymeacoffee.com/lithylabs)
