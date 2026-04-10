@@ -91,6 +91,14 @@ object MapParser {
                                 put("id", JsonPrimitive(country.id))
                                 put("name", JsonPrimitive(country.name))
                                 put("path", JsonPrimitive(country.path))
+                                put(
+                                    "connectedCountries",
+                                    buildJsonArray {
+                                        country.connectedCountries.forEach { connectedCountry ->
+                                            add(JsonPrimitive(connectedCountry))
+                                        }
+                                    }
+                                )
                             }
                         )
                     }

@@ -18,6 +18,7 @@ suspend fun loadMapConfig(): MapConfig {
                 id = countryJson.requireString("id"),
                 name = countryJson.requireString("name"),
                 path = countryJson.requireString("path"),
+                connectedCountries = countryJson.optionalStringArray("connectedCountries"),
             )
         },
     )
@@ -28,6 +29,11 @@ private fun JsonObject.requireArray(key: String): JsonArray =
 
 private fun JsonObject.requireString(key: String): String =
     this[key]?.jsonPrimitive?.content ?: error("Missing '$key' in $MAP_RESOURCE_PATH")
+
+private fun JsonObject.optionalStringArray(key: String): List<String> =
+    this[key]?.jsonArray?.map { element ->
+        element.jsonPrimitive.content
+    } ?: emptyList()
 
 private fun JsonObject.requireDouble(key: String): Double =
     this[key]?.jsonPrimitive?.content?.toDoubleOrNull() ?: error("Missing '$key' in $MAP_RESOURCE_PATH")

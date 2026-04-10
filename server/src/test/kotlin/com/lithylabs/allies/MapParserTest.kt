@@ -61,6 +61,7 @@ class MapParserTest {
                     id = "alpha_land",
                     name = "Alpha Land",
                     path = "M 1 1 L 2 2",
+                    connectedCountries = listOf("beta_land"),
                 )
             ),
         )
@@ -74,10 +75,14 @@ class MapParserTest {
         assertTrue(root["layerLabel"] == null)
         assertTrue(root["viewBox"] == null)
         val countries = root["countries"]?.jsonArray
-        assertEquals(1, countries?.size)
-        assertEquals("alpha_land", countries?.get(0)?.jsonObject?.get("id")?.jsonPrimitive?.content)
-        assertEquals("Alpha Land", countries?.get(0)?.jsonObject?.get("name")?.jsonPrimitive?.content)
-        assertTrue(countries?.get(0)?.jsonObject?.containsKey("path") == true)
+        assertNotNull(countries)
+        assertEquals(1, countries.size)
+        assertEquals("alpha_land", countries[0].jsonObject["id"]?.jsonPrimitive?.content)
+        assertEquals("Alpha Land", countries[0].jsonObject["name"]?.jsonPrimitive?.content)
+        assertTrue(countries[0].jsonObject.containsKey("path"))
+        val connectedCountries = countries[0].jsonObject["connectedCountries"]?.jsonArray
+        assertNotNull(connectedCountries)
+        assertEquals("beta_land", connectedCountries[0].jsonPrimitive.content)
     }
 
     @Test
