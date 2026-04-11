@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.text.*
 import com.pandulapeter.kubriko.*
 import com.pandulapeter.kubriko.manager.*
 import com.pandulapeter.kubriko.types.*
@@ -18,7 +19,9 @@ fun GameScreen(modifier: Modifier = Modifier) {
         value = loadMapConfig()
     }
     val worldMap = worldMapState ?: return
-    val worldMapActor = remember(worldMap) { WorldMapActor(worldMap) }
+    val gameState = remember(worldMap) { GameLogic.initializeBoard(worldMap) }
+    val textMeasurer = rememberTextMeasurer()
+    val worldMapActor = remember(worldMap, gameState, textMeasurer) { WorldMapActor(worldMap, gameState, textMeasurer) }
 
     val kubriko = remember(worldMap) {
         Kubriko.newInstance(

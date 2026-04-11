@@ -1,8 +1,11 @@
 package com.lithylabs.allies
 
+import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.unit.*
 import com.pandulapeter.kubriko.actor.body.*
 import com.pandulapeter.kubriko.actor.traits.*
 import com.pandulapeter.kubriko.helpers.extensions.*
@@ -10,10 +13,15 @@ import com.pandulapeter.kubriko.types.*
 
 class WorldMapActor(
     worldMap: MapConfig,
+    private val gameState: GameState,
+    private val textMeasurer: TextMeasurer,
 ) : Visible {
     companion object {
         private const val SELECTED_COUNTRY_SCALE = 1.05f
-        private val CONNECTED_COUNTRY_FILL = Color(0xFFFFCDD2)
+        private val TROOP_TEXT_STYLE = TextStyle(
+            color = Color.White,
+            fontSize = 10.sp,
+        )
     }
 
     override val shouldClip = false
@@ -29,6 +37,7 @@ class WorldMapActor(
         val path = PathParser().parsePathString(country.path).toPath()
         CountryShape(
             country = country,
+            countryState = gameState.countries.getValue(country.id),
             path = path,
             hitTester = PathHitTester(path),
             center = path.getBounds().center,
@@ -53,10 +62,18 @@ class WorldMapActor(
             ?: emptySet()
 
         countries.forEach { country ->
+            val ownerColor = Color(gameState.players.getValue(country.countryState.ownerId).colorArgb)
+            if (country.country.id !in connectedCountryIds && country.country.id != selectedCountryId) {
+                drawPath(
+                    path = country.path,
+                    color = ownerColor,
+                    style = Fill,
+                )
+            }
             if (country.country.id in connectedCountryIds) {
                 drawPath(
                     path = country.path,
-                    color = CONNECTED_COUNTRY_FILL,
+                    color = lighten(ownerColor),
                     style = Fill,
                 )
             }
@@ -70,6 +87,7 @@ class WorldMapActor(
         }
 
         selectedCountry?.let { country ->
+            val selectedColor = Color(gameState.players.getValue(country.countryState.ownerId).colorArgb)
             withTransform({
                 scale(
                     scaleX = SELECTED_COUNTRY_SCALE,
@@ -79,22 +97,40 @@ class WorldMapActor(
             }) {
                 drawPath(
                     path = country.path,
-                    color = Color.Red,
+                    color = selectedColor,
                     style = Fill,
                 )
                 drawPath(
                     path = country.path,
-                    color = Color(0xFF90A4AE),
+                    color = selectedColor,
                     style = countryStroke,
                 )
             }
+        }
+
+        countries.forEach { country ->
+            val troopText = country.countryState.troopCount.toString()
+            val textLayoutResult = textMeasurer.measure(
+                text = AnnotatedString(troopText),
+                style = TROOP_TEXT_STYLE,
+            )
+            drawText(
+                textLayoutResult = textLayoutResult,
+                topLeft = Offset(
+                    x = country.center.x - textLayoutResult.size.width / 2f,
+                    y = country.center.y - textLayoutResult.size.height / 2f,
+                ),
+            )
         }
     }
 
     private data class CountryShape(
         val country: MapCountryConfig,
+        val countryState: CountryState,
         val path: Path,
         val hitTester: PathHitTester,
-        val center: androidx.compose.ui.geometry.Offset,
+        val center: Offset,
     )
+
+    private fun lighten(color: Color): Color = lerp(color, Color.White, 0.45f)
 }
