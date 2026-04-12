@@ -2,7 +2,31 @@ package com.lithylabs.allies
 
 data class GameState(
     val players: Map<Int, PlayerState>,
-    val countries: Map<String, CountryState>,
+    val playerOrder: List<Int> = players.keys.toList(),
+    val initialMap: Map<String, CountryState>,
+    val turns: List<PlayerTurn>,
+)
+
+data class CurrentState(
+    val turnIndex: Int,
+    val roundNumber: Int,
+    val playerId: Int,
+    val phase: TurnPhase,
+    val map: Map<String, CountryState>,
+    val resources: Int,
+    val resourceGain: Int,
+)
+
+data class UiState(
+    val selectedCountry: String? = null,
+    val targetCountry: String? = null,
+)
+
+data class GameStateUpdate(
+    val players: Map<Int, PlayerState> = emptyMap(),
+    val playerOrder: List<Int> = emptyList(),
+    val initialMap: Map<String, CountryState>? = null,
+    val turns: List<PlayerTurn> = emptyList(),
 )
 
 data class PlayerState(
@@ -14,3 +38,65 @@ data class CountryState(
     val ownerId: Int,
     val troopCount: Int,
 )
+
+enum class TurnPhase {
+    Draft,
+    Attack,
+    Fortify,
+}
+
+data class PlayerTurn(
+    val turnIndex: Int,
+    val roundNumber: Int,
+    val playerId: Int,
+    val startingMap: Map<String, CountryState>,
+    val startingResources: Int,
+    val resourceGain: Int,
+    val actions: List<GameAction> = emptyList(),
+    val completed: Boolean = false,
+)
+
+sealed interface GameAction {
+    val actionIndex: Int
+
+    data class PlaceTroops(
+        override val actionIndex: Int,
+        val country: String,
+        val numberTroops: Int,
+    ) : GameAction
+
+    data class TargetCountry(
+        override val actionIndex: Int,
+        val sourceCountry: String,
+        val targetCountry: String,
+    ) : GameAction
+
+    data class AttackCountry(
+        override val actionIndex: Int,
+        val sourceCountry: String,
+        val targetCountry: String,
+        val numberAttackTroops: Int,
+        val conquered: Boolean = false,
+        val movedTroops: Int = 0,
+        val resultingOwnerId: Int = -1,
+    ) : GameAction
+
+    data class FortifyCountry(
+        override val actionIndex: Int,
+        val sourceCountry: String,
+        val targetCountry: String,
+        val numberTroops: Int = 1,
+    ) : GameAction
+
+    data class EndDraft(
+        override val actionIndex: Int,
+    ) : GameAction
+
+    data class EndAttack(
+        override val actionIndex: Int,
+    ) : GameAction
+
+    data class EndTurn(
+        override val actionIndex: Int,
+    ) : GameAction
+}

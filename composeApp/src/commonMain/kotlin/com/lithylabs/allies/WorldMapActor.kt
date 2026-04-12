@@ -13,7 +13,8 @@ import com.pandulapeter.kubriko.types.*
 
 class WorldMapActor(
     worldMap: MapConfig,
-    private val gameState: GameState,
+    private var currentState: CurrentState,
+    private val players: Map<Int, PlayerState>,
     private val textMeasurer: TextMeasurer,
 ) : Visible {
     companion object {
@@ -33,27 +34,36 @@ class WorldMapActor(
     )
 
     private val countryStroke = Stroke(width = 1f)
+    private var uiState = UiState()
     private val countries = worldMap.countries.map { country ->
         val path = PathParser().parsePathString(country.path).toPath()
         CountryShape(
             country = country,
-            countryState = gameState.countries.getValue(country.id),
             path = path,
             hitTester = PathHitTester(path),
             center = path.getBounds().center,
         )
     }
-    private var selectedCountryId: String? = null
 
-    fun selectCountryAt(sceneOffset: SceneOffset) {
+    fun update(
+        currentState: CurrentState,
+        uiState: UiState,
+    ) {
+        this.currentState = currentState
+        this.uiState = uiState
+    }
+
+    fun countryIdAt(sceneOffset: SceneOffset): String? {
         val localOffset = sceneOffset.raw - body.position.raw + body.pivot.raw
-        selectedCountryId = countries
+        return countries
             .firstOrNull { it.hitTester.contains(localOffset) }
             ?.country
             ?.id
     }
 
     override fun DrawScope.draw() {
+        val selectedCountryId = uiState.selectedCountry
+        val targetCountryId = uiState.targetCountry
         val selectedCountry = countries.firstOrNull { it.country.id == selectedCountryId }
         val connectedCountryIds = selectedCountry
             ?.country
@@ -62,8 +72,9 @@ class WorldMapActor(
             ?: emptySet()
 
         countries.forEach { country ->
-            val ownerColor = Color(gameState.players.getValue(country.countryState.ownerId).colorArgb)
-            if (country.country.id !in connectedCountryIds && country.country.id != selectedCountryId) {
+            val countryState = currentState.map.getValue(country.country.id)
+            val ownerColor = Color(players.getValue(countryState.ownerId).colorArgb)
+            if (country.country.id !in connectedCountryIds && country.country.id != selectedCountryId && country.country.id != targetCountryId) {
                 drawPath(
                     path = country.path,
                     color = ownerColor,
@@ -77,7 +88,14 @@ class WorldMapActor(
                     style = Fill,
                 )
             }
-            if (country.country.id != selectedCountryId) {
+            if (country.country.id == targetCountryId) {
+                drawPath(
+                    path = country.path,
+                    color = lighten(ownerColor),
+                    style = Fill,
+                )
+            }
+            if (country.country.id != selectedCountryId && country.country.id != targetCountryId) {
                 drawPath(
                     path = country.path,
                     color = Color(0xFF90A4AE),
@@ -87,7 +105,8 @@ class WorldMapActor(
         }
 
         selectedCountry?.let { country ->
-            val selectedColor = Color(gameState.players.getValue(country.countryState.ownerId).colorArgb)
+            val countryState = currentState.map.getValue(country.country.id)
+            val selectedColor = Color(players.getValue(countryState.ownerId).colorArgb)
             withTransform({
                 scale(
                     scaleX = SELECTED_COUNTRY_SCALE,
@@ -109,7 +128,8 @@ class WorldMapActor(
         }
 
         countries.forEach { country ->
-            val troopText = country.countryState.troopCount.toString()
+            val countryState = currentState.map.getValue(country.country.id)
+            val troopText = countryState.troopCount.toString()
             val textLayoutResult = textMeasurer.measure(
                 text = AnnotatedString(troopText),
                 style = TROOP_TEXT_STYLE,
@@ -126,7 +146,6 @@ class WorldMapActor(
 
     private data class CountryShape(
         val country: MapCountryConfig,
-        val countryState: CountryState,
         val path: Path,
         val hitTester: PathHitTester,
         val center: Offset,

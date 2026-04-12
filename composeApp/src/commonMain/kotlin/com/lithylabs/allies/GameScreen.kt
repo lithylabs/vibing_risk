@@ -19,9 +19,21 @@ fun GameScreen(modifier: Modifier = Modifier) {
         value = loadMapConfig()
     }
     val worldMap = worldMapState ?: return
-    val gameState = remember(worldMap) { GameLogic.initializeBoard(worldMap) }
+    var gameState by remember(worldMap) { mutableStateOf(GameLogic.initializeBoard(worldMap)) }
+    val currentState = GameLogic.projectCurrentState(gameState)
+    var uiState by remember(worldMap) { mutableStateOf(UiState()) }
     val textMeasurer = rememberTextMeasurer()
-    val worldMapActor = remember(worldMap, gameState, textMeasurer) { WorldMapActor(worldMap, gameState, textMeasurer) }
+    val worldMapActor = remember(worldMap, textMeasurer) {
+        WorldMapActor(
+            worldMap = worldMap,
+            currentState = currentState,
+            players = gameState.players,
+            textMeasurer = textMeasurer,
+        )
+    }
+    SideEffect {
+        worldMapActor.update(currentState, uiState)
+    }
 
     val kubriko = remember(worldMap) {
         Kubriko.newInstance(
@@ -66,16 +78,37 @@ fun GameScreen(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(worldMapActor, viewportTopLeft, viewportScaleFactor) {
-                    detectTapGestures { tapOffset ->
-                        worldMapActor.selectCountryAt(
-                            viewportTopLeft + SceneOffset(
-                                Offset(
-                                    x = tapOffset.x / viewportScaleFactor.horizontal,
-                                    y = tapOffset.y / viewportScaleFactor.vertical,
-                                )
-                            )
+                    fun sceneOffset(tapOffset: Offset) = viewportTopLeft + SceneOffset(
+                        Offset(
+                            x = tapOffset.x / viewportScaleFactor.horizontal,
+                            y = tapOffset.y / viewportScaleFactor.vertical,
                         )
+                    )
+
+                    fun handleTap(tapOffset: Offset, isDoubleClick: Boolean) {
+                        val countryId = worldMapActor.countryIdAt(sceneOffset(tapOffset)) ?: return
+                        val result = UiLogic.clickCountry(
+                            uiState = uiState,
+                            currentState = currentState,
+                            mapConfig = worldMap,
+                            country = countryId,
+                            actionIndex = GameLogic.nextActionIndex(gameState),
+                            isDoubleClick = isDoubleClick,
+                        )
+                        uiState = result.uiState
+                        result.action?.let { action ->
+                            runCatching {
+                                GameLogic.applyAction(gameState, worldMap, action)
+                            }.onSuccess {
+                                gameState = it
+                            }
+                        }
                     }
+
+                    detectTapGestures(
+                        onDoubleTap = { tapOffset -> handleTap(tapOffset, isDoubleClick = true) },
+                        onTap = { tapOffset -> handleTap(tapOffset, isDoubleClick = false) },
+                    )
                 }
         )
         ScoreOverlay(score = score)
