@@ -19,9 +19,13 @@ class WorldMapActor(
 ) : Visible {
     companion object {
         private const val SELECTED_COUNTRY_SCALE = 1.05f
+        private const val TROOP_BOX_HORIZONTAL_PADDING = 3f
+        private const val TROOP_BOX_VERTICAL_PADDING = 1.5f
+        private const val TROOP_BOX_CORNER_RADIUS = 2f
+        private const val TROOP_SHADOW_OFFSET = 1.2f
         private val TROOP_TEXT_STYLE = TextStyle(
             color = Color.White,
-            fontSize = 10.sp,
+            fontSize = 6.sp,
         )
     }
 
@@ -129,10 +133,39 @@ class WorldMapActor(
 
         countries.forEach { country ->
             val countryState = currentState.map.getValue(country.country.id)
+            val ownerColor = Color(players.getValue(countryState.ownerId).colorArgb)
             val troopText = countryState.troopCount.toString()
             val textLayoutResult = textMeasurer.measure(
                 text = AnnotatedString(troopText),
                 style = TROOP_TEXT_STYLE,
+            )
+            val boxTopLeft = Offset(
+                x = country.center.x - textLayoutResult.size.width / 2f - TROOP_BOX_HORIZONTAL_PADDING,
+                y = country.center.y - textLayoutResult.size.height / 2f - TROOP_BOX_VERTICAL_PADDING,
+            )
+            val boxSize = Size(
+                width = textLayoutResult.size.width + TROOP_BOX_HORIZONTAL_PADDING * 2f,
+                height = textLayoutResult.size.height + TROOP_BOX_VERTICAL_PADDING * 2f,
+            )
+            val cornerRadius = CornerRadius(TROOP_BOX_CORNER_RADIUS, TROOP_BOX_CORNER_RADIUS)
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.35f),
+                topLeft = boxTopLeft + Offset(TROOP_SHADOW_OFFSET, TROOP_SHADOW_OFFSET),
+                size = boxSize,
+                cornerRadius = cornerRadius,
+            )
+            drawRoundRect(
+                color = ownerColor,
+                topLeft = boxTopLeft,
+                size = boxSize,
+                cornerRadius = cornerRadius,
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.82f),
+                topLeft = boxTopLeft,
+                size = boxSize,
+                cornerRadius = cornerRadius,
+                style = Stroke(width = 0.6f),
             )
             drawText(
                 textLayoutResult = textLayoutResult,

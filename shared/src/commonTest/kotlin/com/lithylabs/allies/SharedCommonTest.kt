@@ -223,6 +223,22 @@ class SharedCommonTest {
     }
 
     @Test
+    fun `ui draft click places troop without selecting country`() {
+        val currentState = GameLogic.projectCurrentState(testGameState())
+
+        val result = UiLogic.clickCountry(
+            uiState = UiState(),
+            currentState = currentState,
+            mapConfig = testMapConfig(),
+            country = "a",
+            actionIndex = 0,
+        )
+
+        assertEquals(UiState(), result.uiState)
+        assertEquals(GameAction.PlaceTroops(0, "a", 1), result.action)
+    }
+
+    @Test
     fun `ui fortify creates fortify action after selecting two owned countries`() {
         val gameState = testGameState(
             countries = testCountries() + ("b" to CountryState(ownerId = 0, troopCount = 1)),
