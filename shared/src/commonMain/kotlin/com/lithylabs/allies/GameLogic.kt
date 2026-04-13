@@ -6,8 +6,13 @@ object GameLogic {
     val DEFAULT_PLAYER_IDS: List<Int> = (0..5).toList()
     const val MIN_PLAYERS = 2
     const val MAX_PLAYERS = 6
-    const val DEFAULT_INITIAL_TROOPS_PER_PLAYER = 16
     const val DEFAULT_RESOURCE_GAIN = 3
+    const val FORCED_CARD_TRADE_HAND_SIZE = 5
+    private val cardSymbols = listOf(
+        RiskCardSymbol.Infantry,
+        RiskCardSymbol.Cavalry,
+        RiskCardSymbol.Artillery,
+    )
     private val playerColorPalette = listOf(
         0xFFE53935.toInt(),
         0xFF1E88E5.toInt(),
@@ -20,7 +25,7 @@ object GameLogic {
     fun initializeBoard(
         mapConfig: MapConfig,
         playerIds: List<Int> = DEFAULT_PLAYER_IDS,
-        initialTroopsPerPlayer: Int = DEFAULT_INITIAL_TROOPS_PER_PLAYER,
+        initialTroopsPerPlayer: Int = initialTroopsPerPlayer(playerIds.size),
         random: Random = Random.Default,
     ): GameState {
         require(playerIds.size >= MIN_PLAYERS) { "At least $MIN_PLAYERS players are required." }
@@ -81,7 +86,18 @@ object GameLogic {
                     resourceGain = resourceGain,
                 )
             ),
+            cardDeck = buildRiskCardDeck(countryIds).shuffled(random),
+            cardHands = playerIds.associateWith { emptyList() },
         )
+    }
+
+    fun initialTroopsPerPlayer(playerCount: Int): Int = when (playerCount) {
+        2 -> 40
+        3 -> 35
+        4 -> 30
+        5 -> 25
+        6 -> 20
+        else -> throw IllegalArgumentException("No starting troop count is defined for $playerCount players.")
     }
 
     fun projectCurrentState(gameState: GameState): CurrentState {
@@ -126,8 +142,12 @@ object GameLogic {
     ): GameState {
         val currentTurn = gameState.currentTurn()
         val currentState = projectCurrentState(gameState)
-        val resolvedAction = resolveAction(currentTurn, currentState, mapConfig, action, random)
-        return appendAction(gameState, resolvedAction)
+        val resolvedAction = resolveAction(gameState, currentTurn, currentState, mapConfig, action, random)
+        val updatedState = appendAction(gameState, resolvedAction)
+        return when (resolvedAction) {
+            is GameAction.TradeCards -> applyTradeToCardState(updatedState, currentState.playerId, resolvedAction)
+            else -> updatedState
+        }
     }
 
     fun endDraft(gameState: GameState): GameState {
@@ -140,7 +160,10 @@ object GameLogic {
         return applyAction(gameState, mapConfig = emptyMapConfig(), action = GameAction.EndAttack(actionIndex))
     }
 
-    fun endTurn(gameState: GameState): GameState {
+    fun endTurn(
+        gameState: GameState,
+        random: Random = Random.Default,
+    ): GameState {
         val currentTurn = gameState.currentTurn()
         val currentState = projectCurrentState(gameState)
         require(currentState.phase == TurnPhase.Fortify) { "Can only end turn during the fortify phase." }
@@ -150,6 +173,11 @@ object GameLogic {
             completed = true,
         )
         val completedCurrentState = replayTurn(completedTurn)
+        val cardAwardedState = if (completedTurn.actions.any { it is GameAction.AttackCountry && it.conquered }) {
+            drawCardForPlayer(gameState, currentTurn.playerId, random)
+        } else {
+            gameState
+        }
         val (nextPlayerId, startsNextRound) = nextPlayerTurn(gameState.playerOrder, currentTurn.playerId, completedCurrentState.map)
         val nextRoundNumber = if (startsNextRound) {
             currentTurn.roundNumber + 1
@@ -166,8 +194,8 @@ object GameLogic {
             resourceGain = resourceGain,
         )
 
-        return gameState.copy(
-            turns = gameState.turns.dropLast(1) + completedTurn + nextTurn,
+        return cardAwardedState.copy(
+            turns = cardAwardedState.turns.dropLast(1) + completedTurn + nextTurn,
         )
     }
 
@@ -185,7 +213,39 @@ object GameLogic {
             playerOrder = update.playerOrder.ifEmpty { gameState.playerOrder },
             initialMap = update.initialMap ?: gameState.initialMap,
             turns = turnsByIndex.values.sortedBy { it.turnIndex },
+            cardDeck = update.cardDeck ?: gameState.cardDeck,
+            cardDiscards = update.cardDiscards ?: gameState.cardDiscards,
+            cardHands = if (update.cardHands.isEmpty()) gameState.cardHands else gameState.cardHands + update.cardHands,
+            nextCardTradeBonus = update.nextCardTradeBonus ?: gameState.nextCardTradeBonus,
         )
+    }
+
+    fun currentPlayerCards(gameState: GameState): List<RiskCard> {
+        val currentState = projectCurrentState(gameState)
+        return gameState.cardHands[currentState.playerId].orEmpty()
+    }
+
+    fun canTradeCards(cards: List<RiskCard>): Boolean = cards.size == 3 && isValidTradeSet(cards)
+
+    fun firstTradeableSet(cards: List<RiskCard>): List<RiskCard>? {
+        for (firstIndex in 0 until cards.size - 2) {
+            for (secondIndex in firstIndex + 1 until cards.size - 1) {
+                for (thirdIndex in secondIndex + 1 until cards.size) {
+                    val set = listOf(cards[firstIndex], cards[secondIndex], cards[thirdIndex])
+                    if (canTradeCards(set)) {
+                        return set
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    fun nextTradeBonusAfter(currentBonus: Int): Int = when {
+        currentBonus < 4 -> 4
+        currentBonus < 12 -> currentBonus + 2
+        currentBonus == 12 -> 15
+        else -> currentBonus + 5
     }
 
     fun updateConqueredMovedTroops(
@@ -221,6 +281,7 @@ object GameLogic {
     fun nextActionIndex(gameState: GameState): Int = nextActionIndex(gameState.currentTurn())
 
     private fun resolveAction(
+        gameState: GameState,
         currentTurn: PlayerTurn,
         currentState: CurrentState,
         mapConfig: MapConfig,
@@ -278,9 +339,23 @@ object GameLogic {
             action
         }
 
+        is GameAction.TradeCards -> {
+            require(currentState.phase == TurnPhase.Draft) { "Cards can only be traded during the draft phase." }
+            val hand = gameState.cardHands[currentState.playerId].orEmpty()
+            val tradedCards = action.cardIds.map { cardId ->
+                hand.firstOrNull { it.id == cardId } ?: throw IllegalArgumentException("Player ${currentState.playerId} does not hold card $cardId.")
+            }
+            require(action.cardIds.distinct().size == action.cardIds.size) { "Cannot trade the same card more than once." }
+            require(isValidTradeSet(tradedCards)) { "Cards do not form a valid trade set." }
+            action.copy(troopBonus = gameState.nextCardTradeBonus)
+        }
+
         is GameAction.EndDraft -> {
             require(currentState.phase == TurnPhase.Draft) { "Can only end draft during the draft phase." }
             require(currentState.resources == 0) { "Cannot end draft while resources remain." }
+            require(gameState.cardHands[currentState.playerId].orEmpty().size < FORCED_CARD_TRADE_HAND_SIZE) {
+                "Must trade cards before ending draft with $FORCED_CARD_TRADE_HAND_SIZE or more cards."
+            }
             action
         }
 
@@ -335,6 +410,10 @@ object GameLogic {
                 },
         )
 
+        is GameAction.TradeCards -> currentState.copy(
+            resources = currentState.resources + action.troopBonus,
+        )
+
         is GameAction.EndDraft -> currentState.copy(phase = TurnPhase.Attack)
 
         is GameAction.EndAttack -> currentState.copy(phase = TurnPhase.Fortify)
@@ -355,6 +434,66 @@ object GameLogic {
                 actions = currentTurn.actions + action,
             ),
         )
+    }
+
+    private fun buildRiskCardDeck(countryIds: List<String>): List<RiskCard> =
+        countryIds.mapIndexed { index, countryId ->
+            RiskCard(
+                id = "country:$countryId",
+                symbol = cardSymbols[index % cardSymbols.size],
+                countryId = countryId,
+            )
+        } + listOf(
+            RiskCard(id = "wild:0", symbol = RiskCardSymbol.Wild),
+            RiskCard(id = "wild:1", symbol = RiskCardSymbol.Wild),
+        )
+
+    private fun applyTradeToCardState(
+        gameState: GameState,
+        playerId: Int,
+        action: GameAction.TradeCards,
+    ): GameState {
+        val tradedCardIds = action.cardIds.toSet()
+        val hand = gameState.cardHands[playerId].orEmpty()
+        val tradedCards = hand.filter { it.id in tradedCardIds }
+        return gameState.copy(
+            cardHands = gameState.cardHands + (playerId to hand.filterNot { it.id in tradedCardIds }),
+            cardDiscards = gameState.cardDiscards + tradedCards,
+            nextCardTradeBonus = nextTradeBonusAfter(action.troopBonus),
+        )
+    }
+
+    private fun drawCardForPlayer(
+        gameState: GameState,
+        playerId: Int,
+        random: Random,
+    ): GameState {
+        val deck = if (gameState.cardDeck.isNotEmpty()) {
+            gameState.cardDeck
+        } else {
+            gameState.cardDiscards.shuffled(random)
+        }
+        if (deck.isEmpty()) {
+            return gameState
+        }
+
+        val drawnCard = deck.first()
+        val recycledDiscards = if (gameState.cardDeck.isEmpty()) emptyList() else gameState.cardDiscards
+        return gameState.copy(
+            cardDeck = deck.drop(1),
+            cardDiscards = recycledDiscards,
+            cardHands = gameState.cardHands + (playerId to (gameState.cardHands[playerId].orEmpty() + drawnCard)),
+        )
+    }
+
+    private fun isValidTradeSet(cards: List<RiskCard>): Boolean {
+        if (cards.size != 3) {
+            return false
+        }
+        val nonWildSymbols = cards
+            .map { it.symbol }
+            .filterNot { it == RiskCardSymbol.Wild }
+        return nonWildSymbols.distinct().size <= 1 || nonWildSymbols.distinct().size == nonWildSymbols.size
     }
 
     private fun requireCanAttack(

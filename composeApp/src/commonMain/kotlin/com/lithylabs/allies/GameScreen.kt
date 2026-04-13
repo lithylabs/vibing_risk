@@ -17,13 +17,26 @@ import com.pandulapeter.kubriko.types.*
 import kotlin.math.*
 
 @Composable
-fun GameScreen(modifier: Modifier = Modifier) {
+fun GameScreen(
+    modifier: Modifier = Modifier,
+    playerCount: Int = GameLogic.DEFAULT_PLAYER_IDS.size,
+) {
     val score by remember { mutableIntStateOf(0) }
     val worldMapState by produceState<MapConfig?>(initialValue = null) {
         value = loadMapConfig()
     }
     val worldMap = worldMapState ?: return
-    var gameState by remember(worldMap) { mutableStateOf(GameLogic.initializeBoard(worldMap)) }
+    val playerIds = remember(playerCount) {
+        GameLogic.DEFAULT_PLAYER_IDS.take(playerCount.coerceIn(GameLogic.MIN_PLAYERS, GameLogic.MAX_PLAYERS))
+    }
+    var gameState by remember(worldMap, playerIds) {
+        mutableStateOf(
+            GameLogic.initializeBoard(
+                mapConfig = worldMap,
+                playerIds = playerIds,
+            )
+        )
+    }
     val currentState = GameLogic.projectCurrentState(gameState)
     var uiState by remember(worldMap) { mutableStateOf(UiState()) }
     val troopSliderState = troopSliderState(
@@ -148,6 +161,28 @@ fun GameScreen(modifier: Modifier = Modifier) {
                 }
             },
         )
+        if (currentState.phase == TurnPhase.Draft) {
+            CardOverlay(
+                cards = GameLogic.currentPlayerCards(gameState),
+                nextTradeBonus = gameState.nextCardTradeBonus,
+                modifier = Modifier.align(Alignment.TopEnd),
+                onTrade = { cards ->
+                    runCatching {
+                        GameLogic.applyAction(
+                            gameState = gameState,
+                            mapConfig = worldMap,
+                            action = GameAction.TradeCards(
+                                actionIndex = GameLogic.nextActionIndex(gameState),
+                                cardIds = cards.map { it.id },
+                            ),
+                        )
+                    }.onSuccess {
+                        gameState = it
+                        uiState = uiState.copy(troopSliderValue = 1)
+                    }
+                },
+            )
+        }
         ZoomControls(
             onZoomIn = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_IN_FACTOR) },
             onZoomOut = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_OUT_FACTOR) },
@@ -159,6 +194,63 @@ fun GameScreen(modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+@Composable
+private fun CardOverlay(
+    cards: List<RiskCard>,
+    nextTradeBonus: Int,
+    modifier: Modifier = Modifier,
+    onTrade: (List<RiskCard>) -> Unit,
+) {
+    val tradeableSet = GameLogic.firstTradeableSet(cards)
+    Surface(
+        modifier = modifier
+            .padding(12.dp)
+            .widthIn(min = 220.dp, max = 320.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.small,
+        tonalElevation = 2.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Cards ${cards.size}",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = "+$nextTradeBonus troops",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Text(
+                text = cards.joinToString(separator = " ") { it.symbol.shortLabel() }.ifBlank { "No cards" },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Button(
+                enabled = tradeableSet != null,
+                onClick = { tradeableSet?.let(onTrade) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (cards.size >= GameLogic.FORCED_CARD_TRADE_HAND_SIZE) "Trade required" else "Trade set")
+            }
+        }
+    }
+}
+
+private fun RiskCardSymbol.shortLabel(): String = when (this) {
+    RiskCardSymbol.Infantry -> "I"
+    RiskCardSymbol.Cavalry -> "C"
+    RiskCardSymbol.Artillery -> "A"
+    RiskCardSymbol.Wild -> "W"
 }
 
 private data class TroopSliderState(

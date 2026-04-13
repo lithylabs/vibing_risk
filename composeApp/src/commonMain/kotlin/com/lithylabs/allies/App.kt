@@ -1,21 +1,22 @@
 package com.lithylabs.allies
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.tooling.preview.*
 
 @Composable
 @Preview
 fun App() {
     MaterialTheme {
         var screen by remember { mutableStateOf(AppScreen.HOME) }
+        var playerCount by remember { mutableStateOf(GameLogic.DEFAULT_PLAYER_IDS.size) }
         when (screen) {
-            AppScreen.HOME -> HomeScreen(onStart = { screen = AppScreen.GAME })
-            AppScreen.GAME -> GameScreen()
+            AppScreen.HOME -> HomeScreen(
+                playerCount = playerCount,
+                onPlayerCountChange = { playerCount = it },
+                onStart = { screen = AppScreen.GAME },
+            )
+            AppScreen.GAME -> GameScreen(playerCount = playerCount)
         }
     }
 }

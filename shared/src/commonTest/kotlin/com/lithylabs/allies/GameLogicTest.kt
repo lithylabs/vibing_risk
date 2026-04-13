@@ -32,10 +32,13 @@ class GameLogicTest {
         assertEquals(playerIds, gameState.playerOrder)
         assertEquals(mapConfig.countries.size, gameState.initialMap.size)
         assertTrue(gameState.initialMap.keys.containsAll(mapConfig.countries.map { it.id }))
+        assertEquals(mapConfig.countries.size + 2, gameState.cardDeck.size)
+        assertTrue(gameState.cardDeck.mapNotNull { it.countryId }.containsAll(mapConfig.countries.map { it.id }))
         playerIds.forEach { playerId ->
             val countries = gameState.initialMap.values.filter { it.ownerId == playerId }
             assertTrue(countries.isNotEmpty())
             assertEquals(16, countries.sumOf { it.troopCount })
+            assertTrue(gameState.cardHands.getValue(playerId).isEmpty())
         }
 
         val firstTurn = gameState.turns.single()
@@ -43,6 +46,15 @@ class GameLogicTest {
         assertEquals(1, firstTurn.roundNumber)
         assertEquals(playerIds.first(), firstTurn.playerId)
         assertEquals(gameState.initialMap, firstTurn.startingMap)
+    }
+
+    @Test
+    fun `initial troops per player follows classic Risk player count table`() {
+        assertEquals(40, GameLogic.initialTroopsPerPlayer(2))
+        assertEquals(35, GameLogic.initialTroopsPerPlayer(3))
+        assertEquals(30, GameLogic.initialTroopsPerPlayer(4))
+        assertEquals(25, GameLogic.initialTroopsPerPlayer(5))
+        assertEquals(20, GameLogic.initialTroopsPerPlayer(6))
     }
 
     @Test
@@ -260,6 +272,79 @@ class GameLogicTest {
 
         assertEquals(serverTurn, updatedState.turns.single())
         assertEquals(4, GameLogic.projectCurrentState(updatedState).map.getValue("a").troopCount)
+    }
+
+    @Test
+    fun `conquering during attack awards one card at end of turn`() {
+        val card = RiskCard(id = "country:a", symbol = RiskCardSymbol.Infantry, countryId = "a")
+        val gameState = testGameState(
+            actions = listOf(GameAction.EndDraft(actionIndex = 0)),
+            startingResources = 0,
+        ).copy(
+            cardDeck = listOf(card),
+            cardHands = mapOf(0 to emptyList(), 1 to emptyList()),
+        )
+        val attackedState = GameLogic.applyAction(
+            gameState = gameState,
+            mapConfig = testMapConfig(),
+            action = GameAction.AttackCountry(
+                actionIndex = 1,
+                attackerCountry = "a",
+                defenderCountry = "b",
+            ),
+            random = Random(1),
+        )
+        val fortifyState = GameLogic.endAttack(attackedState)
+
+        val nextPlayerState = GameLogic.endTurn(fortifyState, random = Random(1))
+
+        assertEquals(listOf(card), nextPlayerState.cardHands.getValue(0))
+        assertTrue(nextPlayerState.cardDeck.isEmpty())
+    }
+
+    @Test
+    fun `trade cards adds draft resources discards cards and advances bonus`() {
+        val cards = listOf(
+            RiskCard(id = "infantry", symbol = RiskCardSymbol.Infantry, countryId = "a"),
+            RiskCard(id = "cavalry", symbol = RiskCardSymbol.Cavalry, countryId = "b"),
+            RiskCard(id = "artillery", symbol = RiskCardSymbol.Artillery, countryId = "c"),
+        )
+        val gameState = testGameState().copy(
+            cardHands = mapOf(0 to cards, 1 to emptyList()),
+        )
+
+        val updatedState = GameLogic.applyAction(
+            gameState = gameState,
+            mapConfig = testMapConfig(),
+            action = GameAction.TradeCards(
+                actionIndex = 0,
+                cardIds = cards.map { it.id },
+            ),
+        )
+        val tradeAction = updatedState.turns.single().actions.single() as GameAction.TradeCards
+        val currentState = GameLogic.projectCurrentState(updatedState)
+
+        assertEquals(4, tradeAction.troopBonus)
+        assertEquals(7, currentState.resources)
+        assertTrue(updatedState.cardHands.getValue(0).isEmpty())
+        assertEquals(cards, updatedState.cardDiscards)
+        assertEquals(6, updatedState.nextCardTradeBonus)
+    }
+
+    @Test
+    fun `draft cannot end while current player has five cards`() {
+        val cards = List(5) { index ->
+            RiskCard(id = "card:$index", symbol = RiskCardSymbol.Infantry, countryId = "country_$index")
+        }
+        val gameState = testGameState(startingResources = 0).copy(
+            cardHands = mapOf(0 to cards, 1 to emptyList()),
+        )
+
+        val error = runCatching {
+            GameLogic.endDraft(gameState)
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
     }
 
     @Test

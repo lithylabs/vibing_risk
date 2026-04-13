@@ -1,34 +1,77 @@
 package com.lithylabs.allies
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.unit.*
 
 @Composable
-fun HomeScreen(onStart: () -> Unit) {
+fun HomeScreen(
+    playerCount: Int,
+    onPlayerCountChange: (Int) -> Unit,
+    onStart: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.primaryContainer),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         Text(
             text = "Allies",
             style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(bottom = 16.dp),
+        )
+        Text(
+            text = "Players",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            (GameLogic.MIN_PLAYERS..GameLogic.MAX_PLAYERS).forEach { count ->
+                PlayerCountButton(
+                    count = count,
+                    selected = count == playerCount,
+                    onClick = { onPlayerCountChange(count) },
+                )
+            }
+        }
+        Text(
+            text = "$playerCount people",
+            style = MaterialTheme.typography.bodyMedium,
         )
         Button(onClick = onStart) {
             Text("Start")
+        }
+    }
+}
+
+@Composable
+private fun PlayerCountButton(
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val modifier = Modifier.size(44.dp)
+    if (selected) {
+        OutlinedButton(
+            onClick = onClick,
+            modifier = modifier,
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            Text(count.toString())
+        }
+    } else {
+        FilledTonalButton(
+            onClick = onClick,
+            modifier = modifier,
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            Text(count.toString())
         }
     }
 }
