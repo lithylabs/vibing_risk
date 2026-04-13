@@ -25,6 +25,7 @@ object GameLogic {
     fun initializeBoard(
         mapConfig: MapConfig,
         playerIds: List<Int> = DEFAULT_PLAYER_IDS,
+        playerControllers: Map<Int, PlayerController> = playerIds.associateWith { PlayerController.Human },
         initialTroopsPerPlayer: Int = initialTroopsPerPlayer(playerIds.size),
         random: Random = Random.Default,
     ): GameState {
@@ -43,6 +44,7 @@ object GameLogic {
                 playerId to PlayerState(
                     id = playerId,
                     colorArgb = colorArgb,
+                    controller = playerControllers[playerId] ?: PlayerController.Human,
                 )
             }
 

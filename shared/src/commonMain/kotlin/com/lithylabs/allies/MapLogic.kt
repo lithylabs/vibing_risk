@@ -49,7 +49,7 @@ object MapLogic {
         return visited
     }
 
-    private fun adjacentCountryIds(
+    fun adjacentCountryIds(
         mapConfig: MapConfig,
         countryId: String,
     ): Set<String> {

@@ -110,6 +110,19 @@ class GameLogicTest {
     }
 
     @Test
+    fun `initializeBoard applies provided player controllers`() {
+        val gameState = GameLogic.initializeBoard(
+            mapConfig = testMapConfig(),
+            playerIds = listOf(0, 1),
+            playerControllers = mapOf(1 to PlayerController.RandomAi),
+            random = Random(1),
+        )
+
+        assertEquals(PlayerController.Human, gameState.players.getValue(0).controller)
+        assertEquals(PlayerController.RandomAi, gameState.players.getValue(1).controller)
+    }
+
+    @Test
     fun `place troops records action and projected state spends draft resources`() {
         val gameState = testGameState()
 
@@ -148,6 +161,32 @@ class GameLogicTest {
         assertEquals(1, currentState.roundNumber)
         assertEquals(TurnPhase.Draft, currentState.phase)
         assertEquals(3, currentState.resources)
+    }
+
+    @Test
+    fun `random ai drafts and advances to next player`() {
+        val gameState = testGameState(startingResources = 1).copy(
+            players = mapOf(
+                0 to PlayerState(id = 0, colorArgb = 0xFFE53935.toInt(), controller = PlayerController.RandomAi),
+                1 to PlayerState(id = 1, colorArgb = 0xFF1E88E5.toInt()),
+            ),
+        )
+        val mapConfig = testMapConfig().copy(
+            countries = testMapConfig().countries.map { it.copy(connectedCountries = emptyList()) },
+        )
+
+        val updatedState = RandomAi.playTurn(
+            gameState = gameState,
+            mapConfig = mapConfig,
+            random = Random(1),
+        )
+        val currentState = GameLogic.projectCurrentState(updatedState)
+
+        assertTrue(updatedState.turns.first().completed)
+        assertEquals(1, currentState.playerId)
+        assertEquals(TurnPhase.Draft, currentState.phase)
+        assertEquals(4, updatedState.turns.first().actions.size)
+        assertTrue(updatedState.turns.first().actions.any { it is GameAction.PlaceTroops })
     }
 
     @Test

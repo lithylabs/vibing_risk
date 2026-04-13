@@ -10,13 +10,19 @@ fun App() {
     MaterialTheme {
         var screen by remember { mutableStateOf(AppScreen.HOME) }
         var playerCount by remember { mutableStateOf(GameLogic.DEFAULT_PLAYER_IDS.size) }
+        var soloAgainstAi by remember { mutableStateOf(false) }
         when (screen) {
             AppScreen.HOME -> HomeScreen(
                 playerCount = playerCount,
+                soloAgainstAi = soloAgainstAi,
                 onPlayerCountChange = { playerCount = it },
+                onSoloAgainstAiChange = { soloAgainstAi = it },
                 onStart = { screen = AppScreen.GAME },
             )
-            AppScreen.GAME -> GameScreen(playerCount = playerCount)
+            AppScreen.GAME -> GameScreen(
+                playerCount = playerCount,
+                soloAgainstAi = soloAgainstAi,
+            )
         }
     }
 }

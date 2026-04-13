@@ -41,12 +41,18 @@ data class GameStateUpdate(
 data class PlayerState(
     val id: Int,
     val colorArgb: Int,
+    val controller: PlayerController = PlayerController.Human,
 )
 
 data class CountryState(
     val ownerId: Int,
     val troopCount: Int,
 )
+
+enum class PlayerController {
+    Human,
+    RandomAi,
+}
 
 data class RiskCard(
     val id: String,

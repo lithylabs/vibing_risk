@@ -20,6 +20,7 @@ import kotlin.math.*
 fun GameScreen(
     modifier: Modifier = Modifier,
     playerCount: Int = GameLogic.DEFAULT_PLAYER_IDS.size,
+    soloAgainstAi: Boolean = false,
 ) {
     val score by remember { mutableIntStateOf(0) }
     val worldMapState by produceState<MapConfig?>(initialValue = null) {
@@ -29,11 +30,21 @@ fun GameScreen(
     val playerIds = remember(playerCount) {
         GameLogic.DEFAULT_PLAYER_IDS.take(playerCount.coerceIn(GameLogic.MIN_PLAYERS, GameLogic.MAX_PLAYERS))
     }
-    var gameState by remember(worldMap, playerIds) {
+    val playerControllers = remember(playerIds, soloAgainstAi) {
+        playerIds.associateWith { playerId ->
+            if (soloAgainstAi && playerId != playerIds.first()) {
+                PlayerController.RandomAi
+            } else {
+                PlayerController.Human
+            }
+        }
+    }
+    var gameState by remember(worldMap, playerIds, playerControllers) {
         mutableStateOf(
             GameLogic.initializeBoard(
                 mapConfig = worldMap,
                 playerIds = playerIds,
+                playerControllers = playerControllers,
             )
         )
     }
@@ -91,6 +102,21 @@ fun GameScreen(
 
     DisposableEffect(kubriko) {
         onDispose { kubriko.dispose() }
+    }
+
+    LaunchedEffect(gameState) {
+        val activeState = GameLogic.projectCurrentState(gameState)
+        if (gameState.players.getValue(activeState.playerId).controller == PlayerController.RandomAi) {
+            runCatching {
+                RandomAi.playTurn(
+                    gameState = gameState,
+                    mapConfig = worldMap,
+                )
+            }.onSuccess {
+                gameState = it
+                uiState = UiState()
+            }
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
