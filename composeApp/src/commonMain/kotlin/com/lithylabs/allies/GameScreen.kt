@@ -76,6 +76,8 @@ fun GameScreen(
         Kubriko.newInstance(
             ViewportManager.newInstance(
                 aspectRatioMode = ViewportManager.AspectRatioMode.Dynamic,
+                minimumScaleFactor = GameViewportConfig.MINIMUM_SCALE_FACTOR,
+                maximumScaleFactor = GameViewportConfig.MAXIMUM_SCALE_FACTOR,
             ),
             ActorManager.newInstance(
                 initialActors = worldMapScene.actors,
@@ -90,10 +92,17 @@ fun GameScreen(
 
     LaunchedEffect(worldMap, viewportSize, hasAppliedInitialFit) {
         if (!hasAppliedInitialFit && viewportSize != Size.Zero) {
-            viewportManager.setScaleFactor(
-                min(
-                    viewportSize.width / worldMap.width.toFloat(),
-                    viewportSize.height / worldMap.height.toFloat(),
+            val fitScale = min(
+                viewportSize.width / worldMap.width.toFloat(),
+                viewportSize.height / worldMap.height.toFloat(),
+            )
+            viewportManager.setScaleFactor(fitScale * GameViewportConfig.INITIAL_FIT_SCALE_FACTOR)
+            viewportManager.setCameraPosition(
+                SceneOffset(
+                    Offset(
+                        x = worldMap.width.toFloat() * GameViewportConfig.INITIAL_CAMERA_X_OFFSET_FRACTION,
+                        y = 0f,
+                    )
                 )
             )
             hasAppliedInitialFit = true
