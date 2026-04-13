@@ -1,0 +1,120 @@
+package com.lithylabs.allies
+
+import kotlin.test.*
+
+class UiLogicTest {
+
+    @Test
+    fun `attack click targets before attacking`() {
+        val gameState = testGameState(
+            actions = listOf(GameAction.EndDraft(actionIndex = 0)),
+            startingResources = 0,
+        )
+        val currentState = GameLogic.projectCurrentState(gameState)
+        val selectedSource = UiLogic.clickCountry(
+            uiState = UiState(),
+            currentState = currentState,
+            mapConfig = testMapConfig(),
+            country = "a",
+            actionIndex = 1,
+        )
+
+        val targetResult = UiLogic.clickCountry(
+            uiState = selectedSource.uiState,
+            currentState = currentState,
+            mapConfig = testMapConfig(),
+            country = "b",
+            actionIndex = 1,
+        )
+        val attackResult = UiLogic.clickCountry(
+            uiState = targetResult.uiState,
+            currentState = currentState,
+            mapConfig = testMapConfig(),
+            country = "b",
+            actionIndex = 2,
+        )
+
+        assertEquals(GameAction.TargetCountry(1, "a", "b"), targetResult.action)
+        assertEquals(GameAction.AttackCountry(2, "a", "b"), attackResult.action)
+    }
+
+    @Test
+    fun `draft click places troop without selecting country`() {
+        val currentState = GameLogic.projectCurrentState(testGameState())
+
+        val result = UiLogic.clickCountry(
+            uiState = UiState(),
+            currentState = currentState,
+            mapConfig = testMapConfig(),
+            country = "a",
+            actionIndex = 0,
+        )
+
+        assertEquals(UiState(), result.uiState)
+        assertEquals(GameAction.PlaceTroops(0, "a", 1), result.action)
+    }
+
+    @Test
+    fun `fortify creates fortify action after selecting two owned countries`() {
+        val gameState = testGameState(
+            countries = testCountries() + ("b" to CountryState(ownerId = 0, troopCount = 1)),
+            actions = listOf(
+                GameAction.EndDraft(actionIndex = 0),
+                GameAction.EndAttack(actionIndex = 1),
+            ),
+            startingResources = 0,
+        )
+        val currentState = GameLogic.projectCurrentState(gameState)
+        val selectedSource = UiLogic.clickCountry(
+            uiState = UiState(),
+            currentState = currentState,
+            mapConfig = testMapConfig(),
+            country = "a",
+            actionIndex = 2,
+        )
+
+        val fortifyResult = UiLogic.clickCountry(
+            uiState = selectedSource.uiState,
+            currentState = currentState,
+            mapConfig = testMapConfig(),
+            country = "b",
+            actionIndex = 2,
+        )
+
+        assertEquals(GameAction.FortifyCountry(2, "a", "b"), fortifyResult.action)
+    }
+
+    @Test
+    fun `fortify allows countries connected through ownership`() {
+        val gameState = testGameState(
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = 0, troopCount = 3),
+                "b" to CountryState(ownerId = 0, troopCount = 1),
+                "c" to CountryState(ownerId = 0, troopCount = 1),
+            ),
+            actions = listOf(
+                GameAction.EndDraft(actionIndex = 0),
+                GameAction.EndAttack(actionIndex = 1),
+            ),
+            startingResources = 0,
+        )
+        val currentState = GameLogic.projectCurrentState(gameState)
+        val selectedSource = UiLogic.clickCountry(
+            uiState = UiState(),
+            currentState = currentState,
+            mapConfig = testMapConfig(),
+            country = "a",
+            actionIndex = 2,
+        )
+
+        val fortifyResult = UiLogic.clickCountry(
+            uiState = selectedSource.uiState,
+            currentState = currentState,
+            mapConfig = testMapConfig(),
+            country = "c",
+            actionIndex = 2,
+        )
+
+        assertEquals(GameAction.FortifyCountry(2, "a", "c"), fortifyResult.action)
+    }
+}

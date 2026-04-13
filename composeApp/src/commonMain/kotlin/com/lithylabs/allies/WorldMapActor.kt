@@ -12,7 +12,7 @@ import com.pandulapeter.kubriko.helpers.extensions.*
 import com.pandulapeter.kubriko.types.*
 
 class WorldMapActor(
-    worldMap: MapConfig,
+    private val worldMap: MapConfig,
     private var currentState: CurrentState,
     private val players: Map<Int, PlayerState>,
     private val textMeasurer: TextMeasurer,
@@ -69,11 +69,7 @@ class WorldMapActor(
         val selectedCountryId = uiState.selectedCountry
         val targetCountryId = uiState.targetCountry
         val selectedCountry = countries.firstOrNull { it.country.id == selectedCountryId }
-        val connectedCountryIds = selectedCountry
-            ?.country
-            ?.connectedCountries
-            ?.toSet()
-            ?: emptySet()
+        val connectedCountryIds = highlightedCountryIds(selectedCountryId)
 
         countries.forEach { country ->
             val countryState = currentState.map.getValue(country.country.id)
@@ -185,4 +181,23 @@ class WorldMapActor(
     )
 
     private fun lighten(color: Color): Color = lerp(color, Color.White, 0.45f)
+
+    private fun highlightedCountryIds(selectedCountryId: String?): Set<String> {
+        if (selectedCountryId == null) return emptySet()
+        return when (currentState.phase) {
+            TurnPhase.Draft -> emptySet()
+            TurnPhase.Attack -> countries
+                .firstOrNull { it.country.id == selectedCountryId }
+                ?.country
+                ?.connectedCountries
+                ?.toSet()
+                ?: emptySet()
+
+            TurnPhase.Fortify -> MapLogic.connectedOwnedCountryIds(
+                mapConfig = worldMap,
+                countries = currentState.map,
+                sourceCountry = selectedCountryId,
+            ) - selectedCountryId
+        }
+    }
 }

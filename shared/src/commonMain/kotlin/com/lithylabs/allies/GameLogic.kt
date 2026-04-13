@@ -122,10 +122,11 @@ object GameLogic {
         gameState: GameState,
         mapConfig: MapConfig,
         action: GameAction,
+        random: Random = Random.Default,
     ): GameState {
         val currentTurn = gameState.currentTurn()
         val currentState = projectCurrentState(gameState)
-        val resolvedAction = resolveAction(currentTurn, currentState, mapConfig, action)
+        val resolvedAction = resolveAction(currentTurn, currentState, mapConfig, action, random)
         return appendAction(gameState, resolvedAction)
     }
 
@@ -199,6 +200,7 @@ object GameLogic {
         currentState: CurrentState,
         mapConfig: MapConfig,
         action: GameAction,
+        random: Random,
     ): GameAction = when (action) {
         is GameAction.PlaceTroops -> {
             require(currentState.phase == TurnPhase.Draft) { "Troops can only be placed during the draft phase." }
@@ -211,18 +213,22 @@ object GameLogic {
 
         is GameAction.TargetCountry -> {
             require(currentState.phase == TurnPhase.Attack) { "Countries can only be targeted during the attack phase." }
-            requireCanAttack(currentState, mapConfig, action.sourceCountry, action.targetCountry, minimumAttackTroops = 1)
+            requireCanAttack(currentState, mapConfig, action.sourceCountry, action.targetCountry)
             action
         }
 
         is GameAction.AttackCountry -> {
             require(currentState.phase == TurnPhase.Attack) { "Countries can only be attacked during the attack phase." }
-            require(action.numberAttackTroops > 0) { "Must attack with at least one troop." }
-            requireCanAttack(currentState, mapConfig, action.sourceCountry, action.targetCountry, action.numberAttackTroops)
-            action.copy(
-                conquered = true,
-                movedTroops = action.numberAttackTroops,
-                resultingOwnerId = currentState.playerId,
+            requireCanAttack(currentState, mapConfig, action.attackerCountry, action.defenderCountry)
+            val attackerState = currentState.map.getValue(action.attackerCountry)
+            val defenderState = currentState.map.getValue(action.defenderCountry)
+            AttackResolver.resolve(
+                actionIndex = action.actionIndex,
+                attackerCountry = action.attackerCountry,
+                defenderCountry = action.defenderCountry,
+                attackerTroops = attackerState.troopCount,
+                defenderTroops = defenderState.troopCount,
+                random = random,
             )
         }
 
@@ -235,7 +241,12 @@ object GameLogic {
             require(sourceState.ownerId == currentState.playerId) { "Player ${currentState.playerId} does not own ${action.sourceCountry}." }
             require(targetState.ownerId == currentState.playerId) { "Player ${currentState.playerId} does not own ${action.targetCountry}." }
             require(action.sourceCountry != action.targetCountry) { "Source and target countries must differ." }
-            require(areConnected(mapConfig, action.sourceCountry, action.targetCountry)) {
+            val connectedOwnedCountryIds = MapLogic.connectedOwnedCountryIds(
+                mapConfig = mapConfig,
+                countries = currentState.map,
+                sourceCountry = action.sourceCountry,
+            )
+            require(action.targetCountry in connectedOwnedCountryIds) {
                 "${action.sourceCountry} is not connected to ${action.targetCountry}."
             }
             require(sourceState.troopCount > action.numberTroops) { "Source country must keep at least one troop." }
@@ -274,14 +285,18 @@ object GameLogic {
 
         is GameAction.AttackCountry -> currentState.copy(
             map = currentState.map
-                .updatedCountry(action.sourceCountry) {
-                    it.copy(troopCount = it.troopCount - action.movedTroops)
+                .updatedCountry(action.attackerCountry) {
+                    it.copy(troopCount = action.attackerTroops - action.attackerLosses - action.movedTroops)
                 }
-                .updatedCountry(action.targetCountry) {
-                    it.copy(
-                        ownerId = action.resultingOwnerId,
-                        troopCount = action.movedTroops,
-                    )
+                .updatedCountry(action.defenderCountry) {
+                    if (action.conquered) {
+                        it.copy(
+                            ownerId = currentState.map.getValue(action.attackerCountry).ownerId,
+                            troopCount = action.movedTroops,
+                        )
+                    } else {
+                        it.copy(troopCount = action.defenderTroops - action.defenderLosses)
+                    }
                 },
         )
 
@@ -322,15 +337,14 @@ object GameLogic {
         mapConfig: MapConfig,
         sourceCountry: String,
         targetCountry: String,
-        minimumAttackTroops: Int,
     ) {
         val sourceState = currentState.map.getValue(sourceCountry)
         val targetState = currentState.map.getValue(targetCountry)
         require(sourceState.ownerId == currentState.playerId) { "Player ${currentState.playerId} does not own $sourceCountry." }
         require(targetState.ownerId != currentState.playerId) { "Player ${currentState.playerId} already owns $targetCountry." }
         require(sourceCountry != targetCountry) { "Source and target countries must differ." }
-        require(areConnected(mapConfig, sourceCountry, targetCountry)) { "$sourceCountry is not connected to $targetCountry." }
-        require(sourceState.troopCount > minimumAttackTroops) { "Source country must keep at least one troop." }
+        require(MapLogic.areAdjacent(mapConfig, sourceCountry, targetCountry)) { "$sourceCountry is not connected to $targetCountry." }
+        require(sourceState.troopCount > 1) { "Source country must keep at least one troop." }
     }
 
     private fun nextPlayerTurn(
@@ -354,16 +368,6 @@ object GameLogic {
         }
 
         error("No active players found in player order.")
-    }
-
-    private fun areConnected(
-        mapConfig: MapConfig,
-        sourceCountry: String,
-        targetCountry: String,
-    ): Boolean {
-        val source = mapConfig.countries.firstOrNull { it.id == sourceCountry } ?: return false
-        val target = mapConfig.countries.firstOrNull { it.id == targetCountry } ?: return false
-        return targetCountry in source.connectedCountries || sourceCountry in target.connectedCountries
     }
 
     private fun GameState.currentTurn(): PlayerTurn {

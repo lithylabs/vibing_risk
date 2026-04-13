@@ -73,12 +73,18 @@ sealed interface GameAction {
 
     data class AttackCountry(
         override val actionIndex: Int,
-        val sourceCountry: String,
-        val targetCountry: String,
-        val numberAttackTroops: Int,
+        val attackerCountry: String,
+        val defenderCountry: String,
+        val attackerTroops: Int = 0,
+        val defenderTroops: Int = 0,
+        val availableAttackers: Int = 0,
+        val combatTroops: Int = 0,
+        val winProbability: Double = 0.0,
+        val randomRoll: Double = 0.0,
+        val attackerLosses: Int = 0,
+        val defenderLosses: Int = 0,
         val conquered: Boolean = false,
         val movedTroops: Int = 0,
-        val resultingOwnerId: Int = -1,
     ) : GameAction
 
     data class FortifyCountry(

@@ -106,7 +106,7 @@ fun GameScreen(modifier: Modifier = Modifier) {
                             }.onSuccess { updatedGameState ->
                                 val resolvedAction = updatedGameState.turns.lastOrNull()?.actions?.lastOrNull()
                                 if (resolvedAction is GameAction.AttackCountry && resolvedAction.conquered) {
-                                    uiState = UiState(selectedCountry = resolvedAction.targetCountry)
+                                    uiState = UiState(selectedCountry = resolvedAction.defenderCountry)
                                 }
                                 gameState = updatedGameState
                             }
