@@ -20,6 +20,7 @@ data class CurrentState(
 data class UiState(
     val selectedCountry: String? = null,
     val targetCountry: String? = null,
+    val troopSliderValue: Int = 1,
 )
 
 data class GameStateUpdate(

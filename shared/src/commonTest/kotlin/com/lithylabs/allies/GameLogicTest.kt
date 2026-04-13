@@ -208,6 +208,39 @@ class GameLogicTest {
     }
 
     @Test
+    fun `conquered moved troops can be updated after attack resolution`() {
+        val gameState = testGameState(
+            actions = listOf(GameAction.EndDraft(actionIndex = 0)),
+            startingResources = 0,
+        )
+        val attackedState = GameLogic.applyAction(
+            gameState = gameState,
+            mapConfig = testMapConfig(),
+            action = GameAction.AttackCountry(
+                actionIndex = 1,
+                attackerCountry = "a",
+                defenderCountry = "b",
+            ),
+            random = Random(1),
+        )
+
+        val updatedState = GameLogic.updateConqueredMovedTroops(
+            gameState = attackedState,
+            actionIndex = 1,
+            movedTroops = 1,
+        )
+        val attackAction = updatedState.turns.single().actions.last() as GameAction.AttackCountry
+        val currentState = GameLogic.projectCurrentState(updatedState)
+
+        assertEquals(1, attackAction.movedTroops)
+        assertEquals(1, currentState.map.getValue("b").troopCount)
+        assertEquals(
+            attackAction.attackerTroops - attackAction.attackerLosses - 1,
+            currentState.map.getValue("a").troopCount,
+        )
+    }
+
+    @Test
     fun `incorporateUpdate replaces matching turn with server version`() {
         val gameState = testGameState()
         val serverTurn = gameState.turns.single().copy(

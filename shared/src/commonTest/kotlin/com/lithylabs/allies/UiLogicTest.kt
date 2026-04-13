@@ -43,15 +43,15 @@ class UiLogicTest {
         val currentState = GameLogic.projectCurrentState(testGameState())
 
         val result = UiLogic.clickCountry(
-            uiState = UiState(),
+            uiState = UiState(troopSliderValue = 2),
             currentState = currentState,
             mapConfig = testMapConfig(),
             country = "a",
             actionIndex = 0,
         )
 
-        assertEquals(UiState(), result.uiState)
-        assertEquals(GameAction.PlaceTroops(0, "a", 1), result.action)
+        assertEquals(UiState(troopSliderValue = 2), result.uiState)
+        assertEquals(GameAction.PlaceTroops(0, "a", 2), result.action)
     }
 
     @Test
@@ -81,7 +81,7 @@ class UiLogicTest {
             actionIndex = 2,
         )
 
-        assertEquals(GameAction.FortifyCountry(2, "a", "b"), fortifyResult.action)
+        assertEquals(GameAction.FortifyCountry(2, "a", "b", 2), fortifyResult.action)
     }
 
     @Test
@@ -115,6 +115,6 @@ class UiLogicTest {
             actionIndex = 2,
         )
 
-        assertEquals(GameAction.FortifyCountry(2, "a", "c"), fortifyResult.action)
+        assertEquals(GameAction.FortifyCountry(2, "a", "c", 2), fortifyResult.action)
     }
 }

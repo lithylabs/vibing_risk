@@ -26,6 +26,13 @@ fun GameScreen(modifier: Modifier = Modifier) {
     var gameState by remember(worldMap) { mutableStateOf(GameLogic.initializeBoard(worldMap)) }
     val currentState = GameLogic.projectCurrentState(gameState)
     var uiState by remember(worldMap) { mutableStateOf(UiState()) }
+    val troopSliderState = troopSliderState(
+        gameState = gameState,
+        currentState = currentState,
+        uiState = uiState,
+        onUiStateChange = { uiState = it },
+        onGameStateChange = { gameState = it },
+    )
     val textMeasurer = rememberTextMeasurer()
     val worldMapActor = remember(worldMap, textMeasurer) {
         WorldMapActor(
@@ -106,7 +113,11 @@ fun GameScreen(modifier: Modifier = Modifier) {
                             }.onSuccess { updatedGameState ->
                                 val resolvedAction = updatedGameState.turns.lastOrNull()?.actions?.lastOrNull()
                                 if (resolvedAction is GameAction.AttackCountry && resolvedAction.conquered) {
-                                    uiState = UiState(selectedCountry = resolvedAction.defenderCountry)
+                                    uiState = uiState.copy(
+                                        selectedCountry = resolvedAction.defenderCountry,
+                                        targetCountry = null,
+                                        troopSliderValue = resolvedAction.movedTroops,
+                                    )
                                 }
                                 gameState = updatedGameState
                             }
@@ -141,8 +152,162 @@ fun GameScreen(modifier: Modifier = Modifier) {
             onZoomIn = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_IN_FACTOR) },
             onZoomOut = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_OUT_FACTOR) },
         )
+        troopSliderState?.let {
+            TroopSliderOverlay(
+                state = it,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 }
+
+private data class TroopSliderState(
+    val label: String,
+    val min: Int,
+    val max: Int,
+    val value: Int,
+    val onValueChange: (Int) -> Unit,
+)
+
+private fun troopSliderState(
+    gameState: GameState,
+    currentState: CurrentState,
+    uiState: UiState,
+    onUiStateChange: (UiState) -> Unit,
+    onGameStateChange: (GameState) -> Unit,
+): TroopSliderState? {
+    val latestAttack = gameState.turns.lastOrNull()?.actions?.lastOrNull() as? GameAction.AttackCountry
+    val conqueredAttack = latestAttack
+        ?.takeIf { it.conquered }
+        ?.takeIf { currentState.phase == TurnPhase.Attack }
+        ?.takeIf { uiState.selectedCountry == it.defenderCountry }
+    if (conqueredAttack != null) {
+        val maxTroops = conqueredAttack.attackerTroops - conqueredAttack.attackerLosses - 1
+        if (maxTroops >= 1) {
+            return TroopSliderState(
+                label = "Move troops",
+                min = 1,
+                max = maxTroops,
+                value = conqueredAttack.movedTroops.coerceIn(1, maxTroops),
+                onValueChange = { value ->
+                    onGameStateChange(
+                        GameLogic.updateConqueredMovedTroops(
+                            gameState = gameState,
+                            actionIndex = conqueredAttack.actionIndex,
+                            movedTroops = value,
+                        )
+                    )
+                    onUiStateChange(uiState.copy(troopSliderValue = value))
+                },
+            )
+        }
+    }
+
+    if (currentState.phase == TurnPhase.Draft && currentState.resources > 0) {
+        return TroopSliderState(
+            label = "Draft troops",
+            min = 1,
+            max = currentState.resources,
+            value = uiState.troopSliderValue.coerceIn(1, currentState.resources),
+            onValueChange = { value ->
+                onUiStateChange(uiState.copy(troopSliderValue = value))
+            },
+        )
+    }
+
+    if (currentState.phase == TurnPhase.Fortify) {
+        val selectedCountry = uiState.selectedCountry ?: return null
+        val selectedCountryState = currentState.map[selectedCountry] ?: return null
+        if (selectedCountryState.ownerId == currentState.playerId && selectedCountryState.troopCount > 1) {
+            val maxTroops = selectedCountryState.troopCount - 1
+            return TroopSliderState(
+                label = "Fortify troops",
+                min = 1,
+                max = maxTroops,
+                value = uiState.troopSliderValue.coerceIn(1, maxTroops),
+                onValueChange = { value ->
+                    onUiStateChange(uiState.copy(troopSliderValue = value))
+                },
+            )
+        }
+    }
+
+    return null
+}
+
+@Composable
+private fun TroopSliderOverlay(
+    state: TroopSliderState,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .padding(12.dp)
+            .widthIn(min = 320.dp, max = 520.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.small,
+        tonalElevation = 2.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = state.label,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = state.value.toString(),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            if (state.max > state.min) {
+                Slider(
+                    value = state.value.toFloat(),
+                    onValueChange = { value -> state.onValueChange(value.roundToInt().coerceIn(state.min, state.max)) },
+                    valueRange = state.min.toFloat()..state.max.toFloat(),
+                    steps = maxOf(0, state.max - state.min - 1),
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                SliderQuickButton(label = "Min", value = state.min, state = state)
+                SliderQuickButton(label = "25%", value = percentValue(state, 0.25f), state = state)
+                SliderQuickButton(label = "50%", value = percentValue(state, 0.50f), state = state)
+                SliderQuickButton(label = "75%", value = percentValue(state, 0.75f), state = state)
+                SliderQuickButton(label = "Max", value = state.max, state = state)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SliderQuickButton(
+    label: String,
+    value: Int,
+    state: TroopSliderState,
+) {
+    OutlinedButton(
+        onClick = { state.onValueChange(value.coerceIn(state.min, state.max)) },
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        modifier = Modifier.height(32.dp),
+    ) {
+        Text(label)
+    }
+}
+
+private fun percentValue(
+    state: TroopSliderState,
+    percent: Float,
+): Int = (state.max * percent).roundToInt().coerceIn(state.min, state.max)
 
 @Composable
 private fun TurnOverlay(

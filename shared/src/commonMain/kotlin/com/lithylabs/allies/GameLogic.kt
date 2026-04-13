@@ -188,6 +188,31 @@ object GameLogic {
         )
     }
 
+    fun updateConqueredMovedTroops(
+        gameState: GameState,
+        actionIndex: Int,
+        movedTroops: Int,
+    ): GameState {
+        val currentTurn = gameState.currentTurn()
+        val action = currentTurn.actions.getOrNull(actionIndex)
+        require(action is GameAction.AttackCountry) { "Action $actionIndex is not an attack." }
+        require(action.conquered) { "Action $actionIndex did not conquer a country." }
+
+        val maxMovedTroops = action.attackerTroops - action.attackerLosses - 1
+        require(maxMovedTroops >= 1) { "Conquered attack has no movable troops." }
+        val updatedAction = action.copy(
+            movedTroops = movedTroops.coerceIn(1, maxMovedTroops),
+        )
+
+        return gameState.copy(
+            turns = gameState.turns.dropLast(1) + currentTurn.copy(
+                actions = currentTurn.actions.map { existingAction ->
+                    if (existingAction.actionIndex == actionIndex) updatedAction else existingAction
+                },
+            ),
+        )
+    }
+
     fun calculateResourceGain(
         countries: Map<String, CountryState>,
         playerId: Int,

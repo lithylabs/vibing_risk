@@ -34,11 +34,14 @@ object UiLogic {
         }
 
         return UiLogicResult(
-            uiState = UiState(),
+            uiState = uiState.copy(
+                selectedCountry = null,
+                targetCountry = null,
+            ),
             action = GameAction.PlaceTroops(
                 actionIndex = actionIndex,
                 country = country,
-                numberTroops = 1,
+                numberTroops = uiState.troopSliderValue.coerceIn(1, currentState.resources),
             ),
         )
     }
@@ -54,7 +57,10 @@ object UiLogic {
     ): UiLogicResult {
         if (countryState.ownerId == currentState.playerId) {
             return UiLogicResult(
-                uiState = UiState(selectedCountry = country),
+                uiState = uiState.copy(
+                    selectedCountry = country,
+                    targetCountry = null,
+                ),
             )
         }
 
@@ -103,14 +109,22 @@ object UiLogic {
         val selectedCountry = uiState.selectedCountry
         if (selectedCountry == null || selectedCountry == country) {
             return UiLogicResult(
-                uiState = UiState(selectedCountry = country),
+                uiState = uiState.copy(
+                    selectedCountry = country,
+                    targetCountry = null,
+                    troopSliderValue = maxFortifyTroops(countryState),
+                ),
             )
         }
 
         val selectedCountryState = currentState.map.getValue(selectedCountry)
         if (selectedCountryState.ownerId != currentState.playerId || selectedCountryState.troopCount <= 1) {
             return UiLogicResult(
-                uiState = UiState(selectedCountry = country),
+                uiState = uiState.copy(
+                    selectedCountry = country,
+                    targetCountry = null,
+                    troopSliderValue = maxFortifyTroops(countryState),
+                ),
             )
         }
         val connectedOwnedCountryIds = MapLogic.connectedOwnedCountryIds(
@@ -120,18 +134,25 @@ object UiLogic {
         )
         if (country !in connectedOwnedCountryIds) {
             return UiLogicResult(
-                uiState = UiState(selectedCountry = country),
+                uiState = uiState.copy(
+                    selectedCountry = country,
+                    targetCountry = null,
+                    troopSliderValue = maxFortifyTroops(countryState),
+                ),
             )
         }
 
+        val maxTroops = maxFortifyTroops(selectedCountryState)
         return UiLogicResult(
             uiState = uiState.copy(targetCountry = country),
             action = GameAction.FortifyCountry(
                 actionIndex = actionIndex,
                 sourceCountry = selectedCountry,
                 targetCountry = country,
+                numberTroops = uiState.troopSliderValue.coerceIn(1, maxTroops),
             ),
         )
     }
 
+    private fun maxFortifyTroops(countryState: CountryState): Int = maxOf(1, countryState.troopCount - 1)
 }
