@@ -60,8 +60,8 @@ fun GameScreen(
         onGameStateChange = { gameState = it },
     )
     val textMeasurer = rememberTextMeasurer()
-    val worldMapActor = remember(worldMap, textMeasurer) {
-        WorldMapActor(
+    val worldMapScene = remember(worldMap, textMeasurer) {
+        WorldMapScene(
             worldMap = worldMap,
             currentState = currentState,
             players = gameState.players,
@@ -69,7 +69,7 @@ fun GameScreen(
         )
     }
     SideEffect {
-        worldMapActor.update(currentState, uiState)
+        worldMapScene.update(currentState, uiState)
     }
 
     val kubriko = remember(worldMap) {
@@ -78,9 +78,7 @@ fun GameScreen(
                 aspectRatioMode = ViewportManager.AspectRatioMode.Dynamic,
             ),
             ActorManager.newInstance(
-                initialActors = listOf(
-                    worldMapActor,
-                ),
+                initialActors = worldMapScene.actors,
             )
         )
     }
@@ -147,7 +145,7 @@ fun GameScreen(
                         )
                     }
                 }
-                .pointerInput(worldMapActor, viewportTopLeft, viewportScaleFactor, gameState, currentState, uiState) {
+                .pointerInput(worldMapScene, viewportTopLeft, viewportScaleFactor, gameState, currentState, uiState) {
                     fun sceneOffset(tapOffset: Offset) = viewportTopLeft + SceneOffset(
                         Offset(
                             x = tapOffset.x / viewportScaleFactor.horizontal,
@@ -159,7 +157,7 @@ fun GameScreen(
                         if (gameState.players.getValue(currentState.playerId).controller == PlayerController.RandomAi) {
                             return
                         }
-                        val countryId = worldMapActor.countryIdAt(sceneOffset(tapOffset)) ?: return
+                        val countryId = worldMapScene.countryIdAt(sceneOffset(tapOffset)) ?: return
                         val result = UiLogic.clickCountry(
                             uiState = uiState,
                             currentState = currentState,
