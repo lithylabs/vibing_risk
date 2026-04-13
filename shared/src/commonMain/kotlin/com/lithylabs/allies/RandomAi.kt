@@ -2,6 +2,14 @@ package com.lithylabs.allies
 
 import kotlin.random.*
 
+sealed interface RandomAiStep {
+    data class ApplyAction(
+        val action: GameAction,
+    ) : RandomAiStep
+
+    data object EndTurn : RandomAiStep
+}
+
 object RandomAi {
     private const val MAX_ATTACKS_PER_TURN = 3
 
@@ -15,82 +23,102 @@ object RandomAi {
             "Current player ${currentState.playerId} is not controlled by RandomAi."
         }
 
-        var updatedState = tradeRequiredCards(gameState, random)
-        updatedState = draftAllTroops(updatedState, random)
-        updatedState = GameLogic.endDraft(updatedState)
-        updatedState = makeRandomAttacks(updatedState, mapConfig, random)
-        updatedState = GameLogic.endAttack(updatedState)
-        return GameLogic.endTurn(updatedState, mapConfig = mapConfig, random = random)
-    }
-
-    private fun tradeRequiredCards(
-        gameState: GameState,
-        random: Random,
-    ): GameState {
+        val playerId = currentState.playerId
         var updatedState = gameState
-        while (GameLogic.currentPlayerCards(updatedState).size >= GameLogic.FORCED_CARD_TRADE_HAND_SIZE) {
-            val tradeableSet = randomTradeableSet(GameLogic.currentPlayerCards(updatedState), random) ?: break
-            updatedState = GameLogic.applyAction(
-                gameState = updatedState,
-                mapConfig = emptyMapConfig(),
-                action = GameAction.TradeCards(
-                    actionIndex = GameLogic.nextActionIndex(updatedState),
-                    cardIds = tradeableSet.map { it.id },
-                ),
-                random = random,
-            )
+        repeat(100) {
+            if (GameLogic.projectCurrentState(updatedState).playerId != playerId) {
+                return updatedState
+            }
+            updatedState = applyStep(updatedState, mapConfig, nextStep(updatedState, mapConfig, random), random)
         }
         return updatedState
     }
 
-    private fun draftAllTroops(
+    fun nextStep(
         gameState: GameState,
-        random: Random,
-    ): GameState {
-        var updatedState = gameState
-        while (true) {
-            val currentState = GameLogic.projectCurrentState(updatedState)
-            if (currentState.resources <= 0) {
-                return updatedState
-            }
+        mapConfig: MapConfig,
+        random: Random = Random.Default,
+    ): RandomAiStep {
+        val currentState = GameLogic.projectCurrentState(gameState)
+        require(gameState.players.getValue(currentState.playerId).controller == PlayerController.RandomAi) {
+            "Current player ${currentState.playerId} is not controlled by RandomAi."
+        }
 
+        return when (currentState.phase) {
+            TurnPhase.Draft -> draftStep(gameState, currentState, random)
+            TurnPhase.Attack -> attackStep(gameState, mapConfig, random)
+            TurnPhase.Fortify -> RandomAiStep.EndTurn
+        }
+    }
+
+    fun applyStep(
+        gameState: GameState,
+        mapConfig: MapConfig,
+        step: RandomAiStep,
+        random: Random = Random.Default,
+    ): GameState = when (step) {
+        is RandomAiStep.ApplyAction -> GameLogic.applyAction(
+            gameState = gameState,
+            mapConfig = mapConfig,
+            action = step.action,
+            random = random,
+        )
+        RandomAiStep.EndTurn -> GameLogic.endTurn(gameState, mapConfig = mapConfig, random = random)
+    }
+
+    private fun draftStep(
+        gameState: GameState,
+        currentState: CurrentState,
+        random: Random,
+    ): RandomAiStep {
+        if (GameLogic.currentPlayerCards(gameState).size >= GameLogic.FORCED_CARD_TRADE_HAND_SIZE) {
+            val tradeableSet = randomTradeableSet(GameLogic.currentPlayerCards(gameState), random)
+                ?: error("Random AI must trade cards but has no valid set.")
+            return RandomAiStep.ApplyAction(
+                GameAction.TradeCards(
+                    actionIndex = GameLogic.nextActionIndex(gameState),
+                    cardIds = tradeableSet.map { it.id },
+                ),
+            )
+        }
+
+        if (currentState.resources > 0) {
             val ownedCountryIds = currentState.map
                 .filterValues { it.ownerId == currentState.playerId }
                 .keys
                 .toList()
-            if (ownedCountryIds.isEmpty()) {
-                return updatedState
+            if (ownedCountryIds.isNotEmpty()) {
+                return RandomAiStep.ApplyAction(
+                    GameAction.PlaceTroops(
+                        actionIndex = GameLogic.nextActionIndex(gameState),
+                        country = ownedCountryIds.random(random),
+                        numberTroops = 1,
+                    ),
+                )
             }
-
-            updatedState = GameLogic.applyAction(
-                gameState = updatedState,
-                mapConfig = emptyMapConfig(),
-                action = GameAction.PlaceTroops(
-                    actionIndex = GameLogic.nextActionIndex(updatedState),
-                    country = ownedCountryIds.random(random),
-                    numberTroops = 1,
-                ),
-                random = random,
-            )
         }
+
+        return RandomAiStep.ApplyAction(GameAction.EndDraft(GameLogic.nextActionIndex(gameState)))
     }
 
-    private fun makeRandomAttacks(
+    private fun attackStep(
         gameState: GameState,
         mapConfig: MapConfig,
         random: Random,
-    ): GameState {
-        var updatedState = gameState
-        repeat(MAX_ATTACKS_PER_TURN) {
-            val attack = randomAttack(updatedState, mapConfig, random) ?: return updatedState
-            updatedState = GameLogic.applyAction(
-                gameState = updatedState,
-                mapConfig = mapConfig,
-                action = attack,
-                random = random,
-            )
+    ): RandomAiStep {
+        val currentTurn = gameState.turns.last()
+        val attacksThisTurn = currentTurn.actions.count { it is GameAction.AttackCountry }
+        val attack = if (attacksThisTurn < MAX_ATTACKS_PER_TURN) {
+            randomAttack(gameState, mapConfig, random)
+        } else {
+            null
         }
-        return updatedState
+
+        return if (attack == null) {
+            RandomAiStep.ApplyAction(GameAction.EndAttack(GameLogic.nextActionIndex(gameState)))
+        } else {
+            RandomAiStep.ApplyAction(attack)
+        }
     }
 
     private fun randomAttack(
@@ -133,9 +161,4 @@ object RandomAi {
         return tradeableSets.randomOrNull(random)
     }
 
-    private fun emptyMapConfig() = MapConfig(
-        width = 0.0,
-        height = 0.0,
-        countries = emptyList(),
-    )
 }

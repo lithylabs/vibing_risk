@@ -14,7 +14,9 @@ import androidx.compose.ui.unit.*
 import com.pandulapeter.kubriko.*
 import com.pandulapeter.kubriko.manager.*
 import com.pandulapeter.kubriko.types.*
+import kotlinx.coroutines.*
 import kotlin.math.*
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun GameScreen(
@@ -107,11 +109,18 @@ fun GameScreen(
     LaunchedEffect(gameState) {
         val activeState = GameLogic.projectCurrentState(gameState)
         if (gameState.players.getValue(activeState.playerId).controller == PlayerController.RandomAi) {
+            delay(700.milliseconds)
             runCatching {
-                RandomAi.playTurn(
-                    gameState = gameState,
-                    mapConfig = worldMap,
-                )
+                val step = RandomAi.nextStep(gameState, worldMap)
+                when (step) {
+                    is RandomAiStep.ApplyAction -> playVisibleAiAction(
+                        gameState = gameState,
+                        mapConfig = worldMap,
+                        action = step.action,
+                        onUiStateChange = { uiState = it },
+                    )
+                    RandomAiStep.EndTurn -> RandomAi.applyStep(gameState, worldMap, step)
+                }
             }.onSuccess {
                 gameState = it
                 uiState = UiState()
@@ -136,6 +145,9 @@ fun GameScreen(
                     )
 
                     fun handleTap(tapOffset: Offset, isDoubleClick: Boolean) {
+                        if (gameState.players.getValue(currentState.playerId).controller == PlayerController.RandomAi) {
+                            return
+                        }
                         val countryId = worldMapActor.countryIdAt(sceneOffset(tapOffset)) ?: return
                         val result = UiLogic.clickCountry(
                             uiState = uiState,
@@ -209,6 +221,10 @@ fun GameScreen(
                 },
             )
         }
+        ActionLogOverlay(
+            actions = recentActionDescriptions(gameState, worldMap),
+            modifier = Modifier.align(Alignment.BottomStart),
+        )
         ZoomControls(
             onZoomIn = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_IN_FACTOR) },
             onZoomOut = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_OUT_FACTOR) },
@@ -219,6 +235,135 @@ fun GameScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
+}
+
+private suspend fun playVisibleAiAction(
+    gameState: GameState,
+    mapConfig: MapConfig,
+    action: GameAction,
+    onUiStateChange: (UiState) -> Unit,
+): GameState {
+    when (action) {
+        is GameAction.PlaceTroops -> {
+            onUiStateChange(
+                UiState(
+                    selectedCountry = action.country,
+                    troopSliderValue = action.numberTroops,
+                )
+            )
+            delay(500.milliseconds)
+        }
+        is GameAction.AttackCountry -> {
+            onUiStateChange(UiState(selectedCountry = action.attackerCountry))
+            delay(500.milliseconds)
+            onUiStateChange(
+                UiState(
+                    selectedCountry = action.attackerCountry,
+                    targetCountry = action.defenderCountry,
+                )
+            )
+            delay(500.milliseconds)
+        }
+        is GameAction.FortifyCountry -> {
+            onUiStateChange(UiState(selectedCountry = action.sourceCountry))
+            delay(500.milliseconds)
+            onUiStateChange(
+                UiState(
+                    selectedCountry = action.sourceCountry,
+                    targetCountry = action.targetCountry,
+                    troopSliderValue = action.numberTroops,
+                )
+            )
+            delay(500.milliseconds)
+        }
+        is GameAction.TargetCountry,
+        is GameAction.TradeCards,
+        is GameAction.EndDraft,
+        is GameAction.EndAttack,
+        is GameAction.EndTurn -> delay(500.milliseconds)
+    }
+
+    return RandomAi.applyStep(
+        gameState = gameState,
+        mapConfig = mapConfig,
+        step = RandomAiStep.ApplyAction(action),
+    )
+}
+
+@Composable
+private fun ActionLogOverlay(
+    actions: List<String>,
+    modifier: Modifier = Modifier,
+) {
+    if (actions.isEmpty()) {
+        return
+    }
+
+    Surface(
+        modifier = modifier
+            .padding(12.dp)
+            .widthIn(min = 260.dp, max = 420.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.small,
+        tonalElevation = 2.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "Action log",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            actions.forEach { action ->
+                Text(
+                    text = action,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+private fun recentActionDescriptions(
+    gameState: GameState,
+    mapConfig: MapConfig,
+    limit: Int = 6,
+): List<String> = gameState.turns
+    .flatMap { turn ->
+        turn.actions.map { action ->
+            describeAction(
+                playerLabel = "Player ${turn.playerId + 1}",
+                action = action,
+                mapConfig = mapConfig,
+            )
+        }
+    }
+    .takeLast(limit)
+
+private fun describeAction(
+    playerLabel: String,
+    action: GameAction,
+    mapConfig: MapConfig,
+): String {
+    fun countryName(countryId: String): String =
+        mapConfig.countries.firstOrNull { it.id == countryId }?.name ?: countryId.replace('_', ' ')
+
+    return when (action) {
+        is GameAction.PlaceTroops -> "$playerLabel placed ${action.numberTroops} on ${countryName(action.country)}"
+        is GameAction.TargetCountry -> "$playerLabel targeted ${countryName(action.targetCountry)}"
+        is GameAction.AttackCountry -> if (action.conquered) {
+            "$playerLabel conquered ${countryName(action.defenderCountry)} from ${countryName(action.attackerCountry)}"
+        } else {
+            "$playerLabel attacked ${countryName(action.defenderCountry)} from ${countryName(action.attackerCountry)}"
+        }
+        is GameAction.FortifyCountry -> "$playerLabel fortified ${countryName(action.targetCountry)}"
+        is GameAction.TradeCards -> "$playerLabel traded cards for ${action.troopBonus} troops"
+        is GameAction.EndDraft -> "$playerLabel ended draft"
+        is GameAction.EndAttack -> "$playerLabel ended attack"
+        is GameAction.EndTurn -> "$playerLabel ended turn"
     }
 }
 
