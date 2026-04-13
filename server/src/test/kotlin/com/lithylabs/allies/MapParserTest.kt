@@ -56,6 +56,14 @@ class MapParserTest {
         val config = MapConfig(
             width = 100.0,
             height = 50.0,
+            continents = listOf(
+                ContinentConfig(
+                    id = "alpha_continent",
+                    name = "Alpha Continent",
+                    countryIds = listOf("alpha_land"),
+                    troopBonus = 2,
+                )
+            ),
             countries = listOf(
                 MapCountryConfig(
                     id = "alpha_land",
@@ -74,6 +82,10 @@ class MapParserTest {
         assertTrue(root["layerId"] == null)
         assertTrue(root["layerLabel"] == null)
         assertTrue(root["viewBox"] == null)
+        val continents = root["continents"]?.jsonArray
+        assertNotNull(continents)
+        assertEquals("alpha_continent", continents[0].jsonObject["id"]?.jsonPrimitive?.content)
+        assertEquals(2, continents[0].jsonObject["troopBonus"]?.jsonPrimitive?.content?.toInt())
         val countries = root["countries"]?.jsonArray
         assertNotNull(countries)
         assertEquals(1, countries.size)

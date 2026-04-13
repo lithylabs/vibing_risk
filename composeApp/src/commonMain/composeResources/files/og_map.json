@@ -1,6 +1,92 @@
 {
   "width": 508.0,
   "height": 285.75,
+  "continents": [
+    {
+      "id": "north_america",
+      "name": "North America",
+      "countryIds": [
+        "alaska",
+        "northwest_territory",
+        "greenland",
+        "alberta",
+        "ontario",
+        "quebec",
+        "western_united_states",
+        "eastern_united_states",
+        "central_america"
+      ],
+      "troopBonus": 5
+    },
+    {
+      "id": "south_america",
+      "name": "South America",
+      "countryIds": [
+        "venezuela",
+        "peru",
+        "brazil",
+        "argentina"
+      ],
+      "troopBonus": 2
+    },
+    {
+      "id": "europe",
+      "name": "Europe",
+      "countryIds": [
+        "iceland",
+        "great_britain",
+        "scandinavia",
+        "ukraine",
+        "northern_europe",
+        "western_europe",
+        "southern_europe"
+      ],
+      "troopBonus": 5
+    },
+    {
+      "id": "africa",
+      "name": "Africa",
+      "countryIds": [
+        "north_africa",
+        "egypt",
+        "east_africa",
+        "congo",
+        "south_africa",
+        "madagascar"
+      ],
+      "troopBonus": 3
+    },
+    {
+      "id": "asia",
+      "name": "Asia",
+      "countryIds": [
+        "ural",
+        "siberia",
+        "yakursk",
+        "kamchatka",
+        "irkutsk",
+        "mongolia",
+        "japan",
+        "afghanistan",
+        "middle_east",
+        "india",
+        "siam",
+        "china"
+      ],
+      "troopBonus": 7
+    },
+    {
+      "id": "australia",
+      "name": "Australia",
+      "countryIds": [
+        "indonesia",
+        "new_guinea",
+        "western_australia",
+        "eastern_australia"
+      ],
+      "troopBonus": 2
+    }
+  ],
   "countries": [
     {
       "id": "eastern_australia",

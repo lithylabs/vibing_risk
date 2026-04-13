@@ -153,7 +153,7 @@ fun GameScreen(
                     when (currentState.phase) {
                         TurnPhase.Draft -> GameLogic.endDraft(gameState)
                         TurnPhase.Attack -> GameLogic.endAttack(gameState)
-                        TurnPhase.Fortify -> GameLogic.endTurn(gameState)
+                        TurnPhase.Fortify -> GameLogic.endTurn(gameState, mapConfig = worldMap)
                     }
                 }.onSuccess {
                     gameState = it

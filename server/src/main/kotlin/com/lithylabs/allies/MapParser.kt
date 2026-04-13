@@ -83,6 +83,28 @@ object MapParser {
             put("width", JsonPrimitive(config.width))
             put("height", JsonPrimitive(config.height))
             put(
+                "continents",
+                buildJsonArray {
+                    config.continents.forEach { continent ->
+                        add(
+                            buildJsonObject {
+                                put("id", JsonPrimitive(continent.id))
+                                put("name", JsonPrimitive(continent.name))
+                                put(
+                                    "countryIds",
+                                    buildJsonArray {
+                                        continent.countryIds.forEach { countryId ->
+                                            add(JsonPrimitive(countryId))
+                                        }
+                                    }
+                                )
+                                put("troopBonus", JsonPrimitive(continent.troopBonus))
+                            }
+                        )
+                    }
+                }
+            )
+            put(
                 "countries",
                 buildJsonArray {
                     config.countries.forEach { country ->

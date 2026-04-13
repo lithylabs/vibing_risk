@@ -1,6 +1,21 @@
 package com.lithylabs.allies
 
 object MapLogic {
+    fun controlledContinents(
+        mapConfig: MapConfig,
+        countries: Map<String, CountryState>,
+        playerId: Int,
+    ): List<ContinentConfig> = mapConfig.continents.filter { continent ->
+        continent.countryIds.isNotEmpty() &&
+            continent.countryIds.all { countryId -> countries[countryId]?.ownerId == playerId }
+    }
+
+    fun continentBonus(
+        mapConfig: MapConfig,
+        countries: Map<String, CountryState>,
+        playerId: Int,
+    ): Int = controlledContinents(mapConfig, countries, playerId).sumOf { it.troopBonus }
+
     fun areAdjacent(
         mapConfig: MapConfig,
         sourceCountry: String,

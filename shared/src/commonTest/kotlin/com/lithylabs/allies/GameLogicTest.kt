@@ -151,6 +151,45 @@ class GameLogicTest {
     }
 
     @Test
+    fun `resource gain includes controlled continent bonuses when starting next turn`() {
+        val mapConfig = testMapConfig().copy(
+            continents = listOf(
+                ContinentConfig(
+                    id = "home",
+                    name = "Home",
+                    countryIds = listOf("b"),
+                    troopBonus = 2,
+                )
+            )
+        )
+        val draftedState = testGameState(startingResources = 0)
+
+        val attackState = GameLogic.endDraft(draftedState)
+        val fortifyState = GameLogic.endAttack(attackState)
+        val nextPlayerState = GameLogic.endTurn(fortifyState, mapConfig = mapConfig)
+        val currentState = GameLogic.projectCurrentState(nextPlayerState)
+
+        assertEquals(5, currentState.resources)
+        assertEquals(5, currentState.resourceGain)
+    }
+
+    @Test
+    fun `partial continent ownership does not add resource bonus`() {
+        val mapConfig = testMapConfig().copy(
+            continents = listOf(
+                ContinentConfig(
+                    id = "split",
+                    name = "Split",
+                    countryIds = listOf("a", "b"),
+                    troopBonus = 2,
+                )
+            )
+        )
+
+        assertEquals(3, GameLogic.calculateResourceGain(mapConfig, testCountries(), playerId = 0))
+    }
+
+    @Test
     fun `attack stores resolved result and projection captures target`() {
         val gameState = testGameState(
             actions = listOf(GameAction.EndDraft(actionIndex = 0)),

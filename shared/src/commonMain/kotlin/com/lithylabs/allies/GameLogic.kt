@@ -71,7 +71,7 @@ object GameLogic {
         }
 
         val firstPlayerId = playerIds.first()
-        val resourceGain = calculateResourceGain(countries, firstPlayerId)
+        val resourceGain = calculateResourceGain(mapConfig, countries, firstPlayerId)
         return GameState(
             players = players,
             playerOrder = playerIds,
@@ -162,6 +162,7 @@ object GameLogic {
 
     fun endTurn(
         gameState: GameState,
+        mapConfig: MapConfig = emptyMapConfig(),
         random: Random = Random.Default,
     ): GameState {
         val currentTurn = gameState.currentTurn()
@@ -184,7 +185,7 @@ object GameLogic {
         } else {
             currentTurn.roundNumber
         }
-        val resourceGain = calculateResourceGain(completedCurrentState.map, nextPlayerId)
+        val resourceGain = calculateResourceGain(mapConfig, completedCurrentState.map, nextPlayerId)
         val nextTurn = PlayerTurn(
             turnIndex = currentTurn.turnIndex + 1,
             roundNumber = nextRoundNumber,
@@ -277,6 +278,12 @@ object GameLogic {
         countries: Map<String, CountryState>,
         playerId: Int,
     ): Int = maxOf(DEFAULT_RESOURCE_GAIN, countries.values.count { it.ownerId == playerId } / 3)
+
+    fun calculateResourceGain(
+        mapConfig: MapConfig,
+        countries: Map<String, CountryState>,
+        playerId: Int,
+    ): Int = calculateResourceGain(countries, playerId) + MapLogic.continentBonus(mapConfig, countries, playerId)
 
     fun nextActionIndex(gameState: GameState): Int = nextActionIndex(gameState.currentTurn())
 
