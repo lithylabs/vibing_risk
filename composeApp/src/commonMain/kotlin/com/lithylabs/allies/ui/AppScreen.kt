@@ -1,4 +1,4 @@
-package com.lithylabs.allies
+package com.lithylabs.allies.ui
 
 enum class AppScreen {
     HOME,

@@ -1,4 +1,4 @@
-package com.lithylabs.allies
+package com.lithylabs.allies.ui
 
 import allies.composeapp.generated.resources.*
 import com.lithylabs.allies.game.*

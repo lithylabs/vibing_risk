@@ -1,11 +1,11 @@
 package com.lithylabs.allies
 
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.tooling.preview.Preview
+import android.os.*
+import androidx.activity.*
+import androidx.activity.compose.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.tooling.preview.*
+import com.lithylabs.allies.ui.*
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

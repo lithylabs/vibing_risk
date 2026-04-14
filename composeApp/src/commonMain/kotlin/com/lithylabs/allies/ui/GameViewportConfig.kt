@@ -1,4 +1,4 @@
-package com.lithylabs.allies
+package com.lithylabs.allies.ui
 
 object GameViewportConfig {
     const val ZOOM_IN_FACTOR = 1.2f

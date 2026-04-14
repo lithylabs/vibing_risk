@@ -1,4 +1,4 @@
-package com.lithylabs.allies
+package com.lithylabs.allies.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.*
+import com.lithylabs.allies.*
 import com.lithylabs.allies.game.*
 import com.pandulapeter.kubriko.*
 import com.pandulapeter.kubriko.manager.*

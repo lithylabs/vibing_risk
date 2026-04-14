@@ -1,4 +1,4 @@
-package com.lithylabs.allies
+package com.lithylabs.allies.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
