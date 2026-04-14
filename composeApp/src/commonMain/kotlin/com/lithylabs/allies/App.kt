@@ -22,6 +22,7 @@ fun App() {
             AppScreen.GAME -> GameScreen(
                 playerCount = playerCount,
                 soloAgainstAi = soloAgainstAi,
+                onExit = { screen = AppScreen.HOME },
             )
         }
     }

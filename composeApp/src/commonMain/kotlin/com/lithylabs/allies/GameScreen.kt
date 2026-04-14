@@ -23,6 +23,7 @@ fun GameScreen(
     modifier: Modifier = Modifier,
     playerCount: Int = GameLogic.DEFAULT_PLAYER_IDS.size,
     soloAgainstAi: Boolean = false,
+    onExit: () -> Unit = {},
 ) {
     val score by remember { mutableIntStateOf(0) }
     val worldMapState by produceState<MapConfig?>(initialValue = null) {
@@ -52,6 +53,13 @@ fun GameScreen(
     }
     val currentState = GameLogic.projectCurrentState(gameState)
     var uiState by remember(worldMap) { mutableStateOf(UiState()) }
+    val localPlayerId = playerIds.first()
+    var previousActivePlayerIds by remember(worldMap, playerIds) {
+        mutableStateOf(activePlayerIds(currentState.map))
+    }
+    var outcomeOverlay by remember(worldMap, playerIds) {
+        mutableStateOf<GameOutcomeOverlayState?>(null)
+    }
     val troopSliderState = troopSliderState(
         gameState = gameState,
         currentState = currentState,
@@ -111,6 +119,38 @@ fun GameScreen(
 
     DisposableEffect(kubriko) {
         onDispose { kubriko.dispose() }
+    }
+
+    LaunchedEffect(currentState.map, localPlayerId) {
+        val activePlayerIds = activePlayerIds(currentState.map)
+        val eliminatedPlayerIds = previousActivePlayerIds - activePlayerIds
+        previousActivePlayerIds = activePlayerIds
+
+        when {
+            activePlayerIds.size == 1 && localPlayerId in activePlayerIds -> {
+                outcomeOverlay = GameOutcomeOverlayState.Victory(
+                    playerLabel = playerLabel(localPlayerId),
+                )
+            }
+
+            localPlayerId !in activePlayerIds -> {
+                outcomeOverlay = GameOutcomeOverlayState.Defeat(
+                    playerLabel = playerLabel(localPlayerId),
+                )
+            }
+
+            eliminatedPlayerIds.isNotEmpty() -> {
+                val defeatedPlayerId = eliminatedPlayerIds.first()
+                val overlay = GameOutcomeOverlayState.PlayerDefeated(
+                    playerLabel = playerLabel(defeatedPlayerId),
+                )
+                outcomeOverlay = overlay
+                delay(3_000.milliseconds)
+                if (outcomeOverlay == overlay) {
+                    outcomeOverlay = null
+                }
+            }
+        }
     }
 
     LaunchedEffect(gameState) {
@@ -256,6 +296,17 @@ fun GameScreen(
             TroopSliderOverlay(
                 state = it,
                 modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+        outcomeOverlay?.let { state ->
+            GameOutcomeOverlay(
+                state = state,
+                modifier = Modifier.align(Alignment.Center),
+                onDismiss = {
+                    if (state.isDismissible) {
+                        onExit()
+                    }
+                },
             )
         }
     }
@@ -505,6 +556,101 @@ private fun playerSummaryName(player: PlayerState): String {
     }
     return "Player ${player.id + 1} $controllerLabel"
 }
+
+private sealed interface GameOutcomeOverlayState {
+    val playerLabel: String
+    val isDismissible: Boolean
+
+    data class PlayerDefeated(
+        override val playerLabel: String,
+    ) : GameOutcomeOverlayState {
+        override val isDismissible = false
+    }
+
+    data class Defeat(
+        override val playerLabel: String,
+    ) : GameOutcomeOverlayState {
+        override val isDismissible = true
+    }
+
+    data class Victory(
+        override val playerLabel: String,
+    ) : GameOutcomeOverlayState {
+        override val isDismissible = true
+    }
+}
+
+@Composable
+private fun GameOutcomeOverlay(
+    state: GameOutcomeOverlayState,
+    modifier: Modifier = Modifier,
+    onDismiss: () -> Unit,
+) {
+    val title = when (state) {
+        is GameOutcomeOverlayState.PlayerDefeated -> "${state.playerLabel} defeated"
+        is GameOutcomeOverlayState.Defeat -> "Defeat"
+        is GameOutcomeOverlayState.Victory -> "Victory"
+    }
+    val message = when (state) {
+        is GameOutcomeOverlayState.PlayerDefeated -> "${state.playerLabel} has fallen"
+        is GameOutcomeOverlayState.Defeat -> "${state.playerLabel} has no countries remaining"
+        is GameOutcomeOverlayState.Victory -> "${state.playerLabel} controls the world"
+    }
+    val containerColor = when (state) {
+        is GameOutcomeOverlayState.Defeat -> MaterialTheme.colorScheme.errorContainer
+        is GameOutcomeOverlayState.PlayerDefeated,
+        is GameOutcomeOverlayState.Victory -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val contentColor = when (state) {
+        is GameOutcomeOverlayState.Defeat -> MaterialTheme.colorScheme.onErrorContainer
+        is GameOutcomeOverlayState.PlayerDefeated,
+        is GameOutcomeOverlayState.Victory -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
+    Surface(
+        modifier = modifier
+            .padding(24.dp)
+            .widthIn(min = 320.dp, max = 620.dp)
+            .then(
+                if (state.isDismissible) {
+                    Modifier.clickable(onClick = onDismiss)
+                } else {
+                    Modifier
+                }
+            ),
+        color = containerColor.copy(alpha = 0.96f),
+        contentColor = contentColor,
+        shape = MaterialTheme.shapes.small,
+        tonalElevation = 8.dp,
+        shadowElevation = 12.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 36.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.displaySmall,
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            if (state.isDismissible) {
+                Text(
+                    text = "Click to dismiss",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+private fun activePlayerIds(countries: Map<String, CountryState>): Set<Int> =
+    countries.values.map { it.ownerId }.toSet()
+
+private fun playerLabel(playerId: Int): String = "Player ${playerId + 1}"
 
 @Composable
 private fun CardOverlay(

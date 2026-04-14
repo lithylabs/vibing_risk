@@ -145,9 +145,17 @@ object GameLogic {
         val currentTurn = gameState.currentTurn()
         val currentState = projectCurrentState(gameState)
         val resolvedAction = resolveAction(gameState, currentTurn, currentState, mapConfig, action, random)
-        val updatedState = appendAction(gameState, resolvedAction)
-        return when (resolvedAction) {
-            is GameAction.TradeCards -> applyTradeToCardState(updatedState, currentState.playerId, resolvedAction)
+        val eliminatedPlayerCardTransfer = (resolvedAction as? GameAction.AttackCountry)
+            ?.let { attack -> eliminatedPlayerCardTransfer(gameState, currentState, attack) }
+        val actionToAppend = if (resolvedAction is GameAction.AttackCountry && eliminatedPlayerCardTransfer?.shouldResumeDraft == true) {
+            resolvedAction.copy(resumesDraft = true)
+        } else {
+            resolvedAction
+        }
+        val updatedState = appendAction(gameState, actionToAppend)
+        return when (actionToAppend) {
+            is GameAction.TradeCards -> applyTradeToCardState(updatedState, currentState.playerId, actionToAppend)
+            is GameAction.AttackCountry -> applyEliminatedPlayerCardTransfer(updatedState, eliminatedPlayerCardTransfer)
             else -> updatedState
         }
     }
@@ -407,6 +415,7 @@ object GameLogic {
                         it.copy(troopCount = action.defenderTroops - action.defenderLosses)
                     }
                 },
+            phase = if (action.resumesDraft) TurnPhase.Draft else currentState.phase,
         )
 
         is GameAction.FortifyCountry -> currentState.copy(
@@ -469,6 +478,54 @@ object GameLogic {
             cardHands = gameState.cardHands + (playerId to hand.filterNot { it.id in tradedCardIds }),
             cardDiscards = gameState.cardDiscards + tradedCards,
             nextCardTradeBonus = nextTradeBonusAfter(action.troopBonus),
+        )
+    }
+
+    private data class EliminatedPlayerCardTransfer(
+        val attackerPlayerId: Int,
+        val defenderPlayerId: Int,
+        val shouldResumeDraft: Boolean,
+    )
+
+    private fun eliminatedPlayerCardTransfer(
+        gameState: GameState,
+        currentState: CurrentState,
+        action: GameAction.AttackCountry,
+    ): EliminatedPlayerCardTransfer? {
+        if (!action.conquered) return null
+
+        val attackerPlayerId = currentState.map.getValue(action.attackerCountry).ownerId
+        val defenderPlayerId = currentState.map.getValue(action.defenderCountry).ownerId
+        val projectedState = applyActionResult(currentState, action)
+        if (projectedState.map.values.any { it.ownerId == defenderPlayerId }) {
+            return null
+        }
+
+        val attackerCards = gameState.cardHands[attackerPlayerId].orEmpty()
+        val defenderCards = gameState.cardHands[defenderPlayerId].orEmpty()
+        if (defenderCards.isEmpty()) {
+            return null
+        }
+
+        return EliminatedPlayerCardTransfer(
+            attackerPlayerId = attackerPlayerId,
+            defenderPlayerId = defenderPlayerId,
+            shouldResumeDraft = attackerCards.size + defenderCards.size > FORCED_CARD_TRADE_HAND_SIZE,
+        )
+    }
+
+    private fun applyEliminatedPlayerCardTransfer(
+        gameState: GameState,
+        transfer: EliminatedPlayerCardTransfer?,
+    ): GameState {
+        if (transfer == null) return gameState
+
+        val attackerCards = gameState.cardHands[transfer.attackerPlayerId].orEmpty()
+        val defenderCards = gameState.cardHands[transfer.defenderPlayerId].orEmpty()
+        return gameState.copy(
+            cardHands = gameState.cardHands +
+                (transfer.attackerPlayerId to (attackerCards + defenderCards)) +
+                (transfer.defenderPlayerId to emptyList()),
         )
     }
 

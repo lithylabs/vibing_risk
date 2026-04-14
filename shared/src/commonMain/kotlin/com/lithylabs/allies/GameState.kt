@@ -113,6 +113,7 @@ sealed interface GameAction {
         val defenderLosses: Int = 0,
         val conquered: Boolean = false,
         val movedTroops: Int = 0,
+        val resumesDraft: Boolean = false,
     ) : GameAction
 
     data class FortifyCountry(

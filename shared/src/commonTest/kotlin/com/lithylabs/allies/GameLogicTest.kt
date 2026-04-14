@@ -381,6 +381,69 @@ class GameLogicTest {
     }
 
     @Test
+    fun `eliminating player transfers defender cards to attacker`() {
+        val attackerCard = RiskCard(id = "attacker", symbol = RiskCardSymbol.Infantry, countryId = "a")
+        val defenderCards = listOf(
+            RiskCard(id = "defender:0", symbol = RiskCardSymbol.Cavalry, countryId = "b"),
+            RiskCard(id = "defender:1", symbol = RiskCardSymbol.Artillery, countryId = "c"),
+        )
+        val gameState = testGameState(
+            actions = listOf(GameAction.EndDraft(actionIndex = 0)),
+            startingResources = 0,
+        ).copy(
+            cardHands = mapOf(0 to listOf(attackerCard), 1 to defenderCards),
+        )
+
+        val updatedState = GameLogic.applyAction(
+            gameState = gameState,
+            mapConfig = testMapConfig(),
+            action = GameAction.AttackCountry(
+                actionIndex = 1,
+                attackerCountry = "a",
+                defenderCountry = "b",
+            ),
+            random = Random(1),
+        )
+
+        assertEquals(listOf(attackerCard) + defenderCards, updatedState.cardHands.getValue(0))
+        assertTrue(updatedState.cardHands.getValue(1).isEmpty())
+    }
+
+    @Test
+    fun `eliminating player with more than five cards returns attacker to draft`() {
+        val attackerCards = List(4) { index ->
+            RiskCard(id = "attacker:$index", symbol = RiskCardSymbol.Infantry, countryId = "a")
+        }
+        val defenderCards = List(2) { index ->
+            RiskCard(id = "defender:$index", symbol = RiskCardSymbol.Cavalry, countryId = "b")
+        }
+        val gameState = testGameState(
+            actions = listOf(GameAction.EndDraft(actionIndex = 0)),
+            startingResources = 0,
+        ).copy(
+            cardHands = mapOf(0 to attackerCards, 1 to defenderCards),
+        )
+
+        val updatedState = GameLogic.applyAction(
+            gameState = gameState,
+            mapConfig = testMapConfig(),
+            action = GameAction.AttackCountry(
+                actionIndex = 1,
+                attackerCountry = "a",
+                defenderCountry = "b",
+            ),
+            random = Random(1),
+        )
+        val attackAction = updatedState.turns.single().actions.last() as GameAction.AttackCountry
+        val currentState = GameLogic.projectCurrentState(updatedState)
+
+        assertTrue(attackAction.resumesDraft)
+        assertEquals(TurnPhase.Draft, currentState.phase)
+        assertEquals(attackerCards + defenderCards, updatedState.cardHands.getValue(0))
+        assertTrue(updatedState.cardHands.getValue(1).isEmpty())
+    }
+
+    @Test
     fun `trade cards adds draft resources discards cards and advances bonus`() {
         val cards = listOf(
             RiskCard(id = "infantry", symbol = RiskCardSymbol.Infantry, countryId = "a"),
