@@ -1,6 +1,7 @@
 package com.lithylabs.allies
 
 import com.lithylabs.allies.game.*
+import kotlinx.coroutines.*
 import kotlin.test.*
 
 class ClientControllerTest {
@@ -10,20 +11,20 @@ class ClientControllerTest {
         val host = LocalGameHost(
             initialGameState = testGameState(startingResources = 0),
             mapConfig = testMapConfig(),
+            scope = CoroutineScope(SupervisorJob()),
         )
         val controller = ClientController(
-            initialGameState = host.state.value,
+            gameHost = host,
             playerId = 0,
         )
 
-        assertEquals(ClientMode.Playing, controller.viewState.value.mode)
+        assertEquals(ClientMode.Playing, controller.state.value.mode)
 
-        host.submitAction(GameAction.EndDraft(actionIndex = 0))
-        host.submitAction(GameAction.EndAttack(actionIndex = 1))
-        host.submitAction(GameAction.EndTurn(actionIndex = 2))
-        controller.onHostStateChanged(host.state.value)
+        controller.submitAction(GameAction.EndDraft(actionIndex = 0))
+        controller.submitAction(GameAction.EndAttack(actionIndex = 1))
+        controller.submitAction(GameAction.EndTurn(actionIndex = 2))
 
-        assertEquals(ClientMode.Watching(playerId = 1), controller.viewState.value.mode)
+        assertEquals(ClientMode.Watching(playerId = 1), controller.state.value.mode)
     }
 
     @Test
@@ -31,6 +32,7 @@ class ClientControllerTest {
         val host = LocalGameHost(
             initialGameState = testGameState(),
             mapConfig = testMapConfig(),
+            scope = CoroutineScope(SupervisorJob()),
         )
 
         val result = host.submitAction(

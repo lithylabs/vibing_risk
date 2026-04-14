@@ -7,6 +7,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 interface GameHost {
     val state: StateFlow<GameState>
+    val scope: CoroutineScope
 
     fun submitAction(action: GameAction): GameActionResult
 
@@ -31,7 +32,7 @@ sealed interface GameActionResult {
 class LocalGameHost(
     initialGameState: GameState,
     private val mapConfig: MapConfig,
-    private val aiScope: CoroutineScope? = null,
+    override val scope: CoroutineScope,
 ) : GameHost {
     private val _state = MutableStateFlow(initialGameState)
     override val state: StateFlow<GameState> = _state.asStateFlow()
@@ -90,7 +91,6 @@ class LocalGameHost(
     }
 
     private fun continueAiTurns() {
-        val scope = aiScope ?: return
         if (aiJob?.isActive == true || !isCurrentPlayerAi(_state.value)) {
             return
         }

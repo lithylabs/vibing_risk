@@ -22,54 +22,21 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun GameScreen(
+    controller: ClientController,
+    worldMap: MapConfig,
     modifier: Modifier = Modifier,
-    playerCount: Int = GameLogic.DEFAULT_PLAYER_IDS.size,
     onExit: () -> Unit = {},
 ) {
     val score by remember { mutableIntStateOf(0) }
-    val worldMapState by produceState<MapConfig?>(initialValue = null) {
-        value = loadMapConfig()
-    }
-    val worldMap = worldMapState ?: return
-    val playerIds = remember(playerCount) {
-        GameLogic.DEFAULT_PLAYER_IDS.take(playerCount.coerceIn(GameLogic.MIN_PLAYERS, GameLogic.MAX_PLAYERS))
-    }
-    val localPlayerId = playerIds.first()
-    val playerControllers = remember(playerIds, localPlayerId) {
-        playerIds.associateWith { playerId ->
-            if (playerId == localPlayerId) {
-                PlayerController.Human
-            } else {
-                PlayerController.RandomAi
-            }
-        }
-    }
-    val aiScope = rememberCoroutineScope()
-    val gameHost = remember(worldMap, playerIds, playerControllers, aiScope) {
-        LocalGameHost(
-            GameLogic.initializeBoard(
-                mapConfig = worldMap,
-                playerIds = playerIds,
-                playerControllers = playerControllers,
-            ),
-            mapConfig = worldMap,
-            aiScope = aiScope,
-        )
-    }
-    val gameState by gameHost.state.collectAsState()
-    val clientController = remember(gameHost, localPlayerId) {
-        ClientController(
-            initialGameState = gameHost.state.value,
-            playerId = localPlayerId,
-        )
-    }
-    val clientViewState by clientController.viewState.collectAsState()
-    val currentState = GameLogic.projectCurrentState(gameState)
+    val clientState by controller.state.collectAsState()
+    val gameState = clientState.gameState
+    val currentState = clientState.currentState
+    val localPlayerId = clientState.playerId
     var uiState by remember(worldMap) { mutableStateOf(UiState()) }
-    var previousActivePlayerIds by remember(worldMap, playerIds) {
+    var previousActivePlayerIds by remember(worldMap, gameState.playerOrder) {
         mutableStateOf(activePlayerIds(currentState.map))
     }
-    var outcomeOverlay by remember(worldMap, playerIds) {
+    var outcomeOverlay by remember(worldMap, gameState.playerOrder) {
         mutableStateOf<GameOutcomeOverlayState?>(null)
     }
     val troopSliderState = troopSliderState(
@@ -78,7 +45,7 @@ fun GameScreen(
         uiState = uiState,
         onUiStateChange = { uiState = it },
         onMoveConqueredTroops = { actionIndex, movedTroops ->
-            gameHost.updateConqueredMovedTroops(actionIndex, movedTroops)
+            controller.updateConqueredMovedTroops(actionIndex, movedTroops)
         },
     )
     val textMeasurer = rememberTextMeasurer()
@@ -135,10 +102,6 @@ fun GameScreen(
         onDispose { kubriko.dispose() }
     }
 
-    LaunchedEffect(gameState, clientController) {
-        clientController.onHostStateChanged(gameState)
-    }
-
     LaunchedEffect(currentState.map, localPlayerId) {
         val activePlayerIds = activePlayerIds(currentState.map)
         val eliminatedPlayerIds = previousActivePlayerIds - activePlayerIds
@@ -171,8 +134,7 @@ fun GameScreen(
         }
     }
 
-    val currentPlayerController = gameState.players.getValue(currentState.playerId).controller
-    val inputEnabled = currentPlayerController == PlayerController.Human && clientViewState.mode == ClientMode.Playing
+    val inputEnabled = clientState.inputEnabled
 
     Box(modifier = modifier.fillMaxSize()) {
         KubrikoViewport(
@@ -219,7 +181,7 @@ fun GameScreen(
                         )
                         uiState = result.uiState
                         result.action?.let { action ->
-                            when (val actionResult = gameHost.submitAction(action)) {
+                            when (val actionResult = controller.submitAction(action)) {
                                 is GameActionResult.Accepted -> {
                                     val resolvedAction = actionResult.resolvedAction
                                         ?: actionResult.gameState.turns.lastOrNull()?.actions?.lastOrNull()
@@ -255,7 +217,7 @@ fun GameScreen(
                     TurnPhase.Attack -> GameAction.EndAttack(GameLogic.nextActionIndex(gameState))
                     TurnPhase.Fortify -> GameAction.EndTurn(GameLogic.nextActionIndex(gameState))
                 }
-                if (gameHost.submitAction(action) is GameActionResult.Accepted) {
+                if (controller.submitAction(action) is GameActionResult.Accepted) {
                     uiState = UiState()
                 }
             },
@@ -267,7 +229,7 @@ fun GameScreen(
                 modifier = Modifier.align(Alignment.TopEnd),
                 enabled = inputEnabled,
                 onTrade = { cards ->
-                    if (gameHost.submitAction(
+                    if (controller.submitAction(
                             GameAction.TradeCards(
                                 actionIndex = GameLogic.nextActionIndex(gameState),
                                 cardIds = cards.map { it.id },
