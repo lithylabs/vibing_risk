@@ -5,7 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 interface GameHost {
-    val state: StateFlow<GameState>
+    val actions: StateFlow<List<GameAction>>
     val scope: CoroutineScope
 
     fun submitAction(action: GameAction): GameActionResult

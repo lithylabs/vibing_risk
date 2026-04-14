@@ -3,7 +3,7 @@ package com.lithylabs.allies.game
 object UiLogic {
     fun clickCountry(
         uiState: UiState,
-        currentState: CurrentState,
+        currentState: GameState,
         mapConfig: MapConfig,
         country: String,
         actionIndex: Int,
@@ -19,7 +19,7 @@ object UiLogic {
 
     private fun clickDraftCountry(
         uiState: UiState,
-        currentState: CurrentState,
+        currentState: GameState,
         country: String,
         countryState: CountryState,
         actionIndex: Int,
@@ -43,7 +43,7 @@ object UiLogic {
 
     private fun clickAttackCountry(
         uiState: UiState,
-        currentState: CurrentState,
+        currentState: GameState,
         mapConfig: MapConfig,
         country: String,
         countryState: CountryState,
@@ -91,7 +91,7 @@ object UiLogic {
 
     private fun clickFortifyCountry(
         uiState: UiState,
-        currentState: CurrentState,
+        currentState: GameState,
         mapConfig: MapConfig,
         country: String,
         countryState: CountryState,

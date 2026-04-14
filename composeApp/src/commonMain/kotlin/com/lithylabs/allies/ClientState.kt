@@ -5,7 +5,8 @@ import com.lithylabs.allies.game.*
 data class ClientState(
     val playerId: Int,
     val gameState: GameState,
-    val currentState: CurrentState,
+    val actions: List<GameAction>,
+    val currentState: GameState,
     val mode: ClientMode,
     val uiState: UiState,
     val troopSlider: ClientTroopSlider?,

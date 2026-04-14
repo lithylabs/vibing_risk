@@ -5,8 +5,12 @@ sealed interface GameAction {
 
     data class InitializeGame(
         override val actionIndex: Int,
-        val playerIds: List<Int>,
+        val players: Map<Int, PlayerState>,
+        val playerOrder: List<Int>,
         val initialMap: Map<String, CountryState>,
+        val cardDeck: List<RiskCard>,
+        val cardHands: Map<Int, List<RiskCard>>,
+        val nextCardTradeBonus: Int,
     ) : GameAction
 
     data class StartTurn(

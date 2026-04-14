@@ -10,12 +10,12 @@ class ClientController(
     val playerId: Int,
 ) {
     private var uiState = UiState()
-    private val _state = MutableStateFlow(gameHost.state.value.toClientState())
+    private val _state = MutableStateFlow(gameHost.actions.value.toClientState())
     val state: StateFlow<ClientState> = _state.asStateFlow()
 
     init {
         gameHost.scope.launch {
-            gameHost.state.collect {
+            gameHost.actions.collect {
                 refreshState()
             }
         }
@@ -32,7 +32,7 @@ class ClientController(
             currentState = clientState.currentState,
             mapConfig = mapConfig,
             country = countryId,
-            actionIndex = GameLogic.nextActionIndex(clientState.gameState),
+            actionIndex = GameLogic.nextActionIndex(clientState.actions),
             isDoubleClick = isDoubleClick,
         )
         uiState = result.uiState
@@ -49,7 +49,7 @@ class ClientController(
             return
         }
 
-        val actionIndex = GameLogic.nextActionIndex(clientState.gameState)
+        val actionIndex = GameLogic.nextActionIndex(clientState.actions)
         val action = when (clientState.currentState.phase) {
             TurnPhase.Draft -> GameAction.EndDraft(actionIndex)
             TurnPhase.Attack -> GameAction.EndAttack(actionIndex)
@@ -69,7 +69,7 @@ class ClientController(
 
         if (submitAction(
                 GameAction.TradeCards(
-                    actionIndex = GameLogic.nextActionIndex(clientState.gameState),
+                    actionIndex = GameLogic.nextActionIndex(clientState.actions),
                     cardIds = cards.map { it.id },
                 )
             ) is GameActionResult.Accepted
@@ -91,7 +91,7 @@ class ClientController(
             val movedTroops = value.coerceIn(1, movableTroops - 1)
             submitAction(
                 GameAction.MoveConqueredTroops(
-                    actionIndex = GameLogic.nextActionIndex(clientState.gameState),
+                    actionIndex = GameLogic.nextActionIndex(clientState.actions),
                     attackActionIndex = latestAttack.actionIndex,
                     remainingTroops = movableTroops - movedTroops,
                     movedTroops = movedTroops,
@@ -114,7 +114,7 @@ class ClientController(
         }
 
         val resolvedAction = result.resolvedAction
-            ?: result.gameState.turns.lastOrNull()?.actions?.lastOrNull()
+            ?: gameHost.actions.value.lastOrNull()
         if (resolvedAction is GameAction.AttackCountry && resolvedAction.conquered) {
             uiState = uiState.copy(
                 selectedCountry = resolvedAction.defenderCountry,
@@ -126,22 +126,24 @@ class ClientController(
     }
 
     private fun refreshState() {
-        _state.value = gameHost.state.value.toClientState()
+        _state.value = gameHost.actions.value.toClientState()
     }
 
-    private fun GameState.toClientState(): ClientState {
-        val currentState = GameLogic.projectCurrentState(this)
+    private fun List<GameAction>.toClientState(): ClientState {
+        val gameState = GameLogic.projectActions(this)
+        val currentState = GameLogic.projectCurrentState(gameState)
         return ClientState(
             playerId = playerId,
-            gameState = this,
+            gameState = gameState,
+            actions = this,
             currentState = currentState,
             mode = modeFor(currentState),
             uiState = uiState,
-            troopSlider = troopSliderFor(this, currentState),
+            troopSlider = troopSliderFor(gameState, currentState),
         )
     }
 
-    private fun modeFor(currentState: CurrentState): ClientMode =
+    private fun modeFor(currentState: GameState): ClientMode =
         if (currentState.playerId == playerId) {
             ClientMode.Playing
         } else {
@@ -150,12 +152,13 @@ class ClientController(
 
     private fun troopSliderFor(
         gameState: GameState,
-        currentState: CurrentState,
+        currentState: GameState,
     ): ClientTroopSlider? {
         val conqueredAttack = latestConqueredAttack(
             ClientState(
                 playerId = playerId,
                 gameState = gameState,
+                actions = gameHost.actions.value,
                 currentState = currentState,
                 mode = modeFor(currentState),
                 uiState = uiState,
@@ -165,7 +168,7 @@ class ClientController(
         if (conqueredAttack != null) {
             val maxTroops = conqueredAttack.attackerTroops - conqueredAttack.attackerLosses - 1
             if (maxTroops >= 1) {
-                val latestMove = latestConqueredTroopMove(gameState, conqueredAttack)
+                val latestMove = latestConqueredTroopMove(conqueredAttack)
                 return ClientTroopSlider(
                     label = "Move troops",
                     min = 1,
@@ -202,9 +205,9 @@ class ClientController(
     }
 
     private fun latestConqueredAttack(clientState: ClientState): GameAction.AttackCountry? {
-        val latestAttack = clientState.gameState.turns.lastOrNull()?.actions
-            ?.filterIsInstance<GameAction.AttackCountry>()
-            ?.lastOrNull()
+        val latestAttack = clientState.actions
+            .filterIsInstance<GameAction.AttackCountry>()
+            .lastOrNull()
         return latestAttack
             ?.takeIf { it.conquered }
             ?.takeIf { clientState.currentState.phase == TurnPhase.Attack }
@@ -212,9 +215,8 @@ class ClientController(
     }
 
     private fun latestConqueredTroopMove(
-        gameState: GameState,
         attack: GameAction.AttackCountry,
-    ): GameAction.MoveConqueredTroops? = gameState.turns.lastOrNull()?.actions
-        ?.filterIsInstance<GameAction.MoveConqueredTroops>()
-        ?.lastOrNull { it.attackActionIndex == attack.actionIndex }
+    ): GameAction.MoveConqueredTroops? = gameHost.actions.value
+        .filterIsInstance<GameAction.MoveConqueredTroops>()
+        .lastOrNull { it.attackActionIndex == attack.actionIndex }
 }

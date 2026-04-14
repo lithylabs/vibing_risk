@@ -42,7 +42,7 @@ internal fun PlayerSummaryOverlay(
 
 internal fun playerSummaries(
     gameState: GameState,
-    currentState: CurrentState,
+    currentState: GameState,
 ): List<PlayerSummary> = gameState.playerOrder.mapNotNull { playerId ->
     val player = gameState.players[playerId] ?: return@mapNotNull null
     val countries = currentState.map.values.filter { it.ownerId == playerId }

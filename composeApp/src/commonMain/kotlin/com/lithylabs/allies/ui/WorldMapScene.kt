@@ -8,7 +8,7 @@ import com.pandulapeter.kubriko.types.*
 
 class WorldMapScene(
     private val worldMap: MapConfig,
-    private var currentState: CurrentState,
+    private var currentState: GameState,
     private val players: Map<Int, PlayerState>,
     textMeasurer: TextMeasurer,
 ) {
@@ -44,7 +44,7 @@ class WorldMapScene(
     val actors: List<Visible> = countryActors.values.toList() + troopLabelActors.values.toList()
 
     fun update(
-        currentState: CurrentState,
+        currentState: GameState,
         uiState: UiState,
     ) {
         this.currentState = currentState

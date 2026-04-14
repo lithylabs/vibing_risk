@@ -44,20 +44,23 @@ internal fun ActionLogOverlay(
 }
 
 internal fun recentActionDescriptions(
-    gameState: GameState,
+    actions: List<GameAction>,
     mapConfig: MapConfig,
     limit: Int = 6,
-): List<String> = gameState.turns
-    .flatMap { turn ->
-        turn.actions.map { action ->
-            describeAction(
-                playerLabel = "Player ${turn.playerId + 1}",
-                action = action,
-                mapConfig = mapConfig,
-            )
+): List<String> {
+    var currentPlayerId = 0
+    return actions.map { action ->
+        if (action is GameAction.StartTurn) {
+            currentPlayerId = action.playerId
         }
+        describeAction(
+            playerLabel = "Player ${currentPlayerId + 1}",
+            action = action,
+            mapConfig = mapConfig,
+        )
     }
     .takeLast(limit)
+}
 
 private fun describeAction(
     playerLabel: String,

@@ -77,33 +77,60 @@ object GameLogic {
         return GameState(
             players = players,
             playerOrder = playerIds,
-            initialMap = countries,
-            turns = listOf(
-                PlayerTurn(
-                    turnIndex = 0,
-                    roundNumber = 1,
-                    playerId = firstPlayerId,
-                    startingMap = countries,
-                    startingResources = resourceGain,
-                    resourceGain = resourceGain,
-                    actions = listOf(
-                        GameAction.InitializeGame(
-                            actionIndex = 0,
-                            playerIds = playerIds,
-                            initialMap = countries,
-                        ),
-                        GameAction.StartTurn(
-                            actionIndex = 1,
-                            playerId = firstPlayerId,
-                            roundNumber = 1,
-                            resources = resourceGain,
-                        ),
-                    ),
-                )
-            ),
+            map = countries,
+            turnIndex = 0,
+            roundNumber = 1,
+            currentPlayerId = firstPlayerId,
+            phase = TurnPhase.Draft,
+            resources = resourceGain,
+            resourceGain = resourceGain,
             cardDeck = buildRiskCardDeck(countryIds).shuffled(random),
             cardHands = playerIds.associateWith { emptyList() },
         )
+    }
+
+    fun initialActions(gameState: GameState): List<GameAction> = listOf(
+        GameAction.InitializeGame(
+            actionIndex = 0,
+            players = gameState.players,
+            playerOrder = gameState.playerOrder,
+            initialMap = gameState.map,
+            cardDeck = gameState.cardDeck,
+            cardHands = gameState.cardHands,
+            nextCardTradeBonus = gameState.nextCardTradeBonus,
+        ),
+        GameAction.StartTurn(
+            actionIndex = 1,
+            playerId = gameState.currentPlayerId,
+            roundNumber = gameState.roundNumber,
+            resources = gameState.resources,
+        ),
+    )
+
+    fun projectActions(actions: List<GameAction>): GameState {
+        val initializeGame = actions.firstOrNull() as? GameAction.InitializeGame
+            ?: throw IllegalArgumentException("Action stream must start with InitializeGame.")
+        var gameState = GameState(
+            players = initializeGame.players,
+            playerOrder = initializeGame.playerOrder,
+            map = initializeGame.initialMap,
+            turnIndex = 0,
+            roundNumber = 1,
+            currentPlayerId = initializeGame.playerOrder.first(),
+            phase = TurnPhase.Draft,
+            resources = 0,
+            resourceGain = 0,
+            cardDeck = initializeGame.cardDeck,
+            cardHands = initializeGame.cardHands,
+            nextCardTradeBonus = initializeGame.nextCardTradeBonus,
+        )
+        val previousActions = mutableListOf<GameAction>()
+        actions.forEach { action ->
+            gameState = applyActionResult(gameState, action, previousActions)
+            gameState = applyActionSideEffect(gameState, action)
+            previousActions += action
+        }
+        return gameState
     }
 
     fun initialTroopsPerPlayer(playerCount: Int): Int = when (playerCount) {
@@ -115,52 +142,31 @@ object GameLogic {
         else -> throw IllegalArgumentException("No starting troop count is defined for $playerCount players.")
     }
 
-    fun projectCurrentState(gameState: GameState): CurrentState {
-        val currentTurn = gameState.turns.lastOrNull()
-        if (currentTurn == null) {
-            val firstPlayerId = gameState.playerOrder.first()
-            val resourceGain = calculateResourceGain(gameState.initialMap, firstPlayerId)
-            return CurrentState(
-                turnIndex = 0,
-                roundNumber = 1,
-                playerId = firstPlayerId,
-                phase = TurnPhase.Draft,
-                map = gameState.initialMap,
-                resources = resourceGain,
-                resourceGain = resourceGain,
-            )
-        }
-
-        return replayTurn(currentTurn)
-    }
-
-    fun replayTurn(playerTurn: PlayerTurn): CurrentState {
-        var currentState = CurrentState(
-            turnIndex = playerTurn.turnIndex,
-            roundNumber = playerTurn.roundNumber,
-            playerId = playerTurn.playerId,
-            phase = TurnPhase.Draft,
-            map = playerTurn.startingMap,
-            resources = playerTurn.startingResources,
-            resourceGain = playerTurn.resourceGain,
-        )
-        val previousActions = mutableListOf<GameAction>()
-        playerTurn.actions.forEach { action ->
-            currentState = applyActionResult(currentState, action, previousActions)
-            previousActions += action
-        }
-        return currentState
-    }
+    fun projectCurrentState(gameState: GameState): GameState = gameState
 
     fun applyAction(
         gameState: GameState,
         mapConfig: MapConfig,
         action: GameAction,
         random: Random = Random.Default,
-    ): GameState {
-        val currentTurn = gameState.currentTurn()
+        actionHistory: List<GameAction> = emptyList(),
+    ): GameState = applyActionWithActions(
+        gameState = gameState,
+        mapConfig = mapConfig,
+        action = action,
+        random = random,
+        actionHistory = actionHistory,
+    ).gameState
+
+    fun applyActionWithActions(
+        gameState: GameState,
+        mapConfig: MapConfig,
+        action: GameAction,
+        random: Random = Random.Default,
+        actionHistory: List<GameAction> = emptyList(),
+    ): AppliedGameActions {
         val currentState = projectCurrentState(gameState)
-        val resolvedAction = resolveAction(gameState, currentTurn, currentState, mapConfig, action, random)
+        val resolvedAction = resolveAction(gameState, actionHistory, currentState, mapConfig, action, random)
         val eliminatedPlayerCardTransfer = (resolvedAction as? GameAction.AttackCountry)
             ?.let { attack -> eliminatedPlayerCardTransfer(gameState, currentState, attack) }
         val sideEffects = buildList {
@@ -171,21 +177,26 @@ object GameLogic {
                 }
             }
         }
-        val updatedState = appendActions(gameState, listOf(resolvedAction) + sideEffects)
-        return when (resolvedAction) {
-            is GameAction.TradeCards -> applyTradeToCardState(updatedState, currentState.playerId, resolvedAction)
-            is GameAction.AttackCountry -> applyEliminatedPlayerCardTransfer(updatedState, eliminatedPlayerCardTransfer)
-            else -> updatedState
+        val actions = listOf(resolvedAction) + sideEffects
+        validateActionIndices(actionHistory, actions)
+        val projectedState = actions.fold(gameState) { updatedState, actionToApply ->
+            applyActionResult(updatedState, actionToApply, actionHistory + actions.takeWhile { it != actionToApply })
         }
+        val updatedState = when (resolvedAction) {
+            is GameAction.TradeCards -> applyTradeToCardState(projectedState, currentState.playerId, resolvedAction)
+            is GameAction.AttackCountry -> applyEliminatedPlayerCardTransfer(projectedState, eliminatedPlayerCardTransfer)
+            else -> projectedState
+        }
+        return AppliedGameActions(updatedState, actions)
     }
 
     fun endDraft(gameState: GameState): GameState {
-        val actionIndex = nextActionIndex(gameState.currentTurn())
+        val actionIndex = nextActionIndex()
         return applyAction(gameState, mapConfig = emptyMapConfig(), action = GameAction.EndDraft(actionIndex))
     }
 
     fun endAttack(gameState: GameState): GameState {
-        val actionIndex = nextActionIndex(gameState.currentTurn())
+        val actionIndex = nextActionIndex()
         return applyAction(gameState, mapConfig = emptyMapConfig(), action = GameAction.EndAttack(actionIndex))
     }
 
@@ -193,75 +204,89 @@ object GameLogic {
         gameState: GameState,
         mapConfig: MapConfig = emptyMapConfig(),
         random: Random = Random.Default,
-    ): GameState {
-        val currentTurn = gameState.currentTurn()
+        actionHistory: List<GameAction> = emptyList(),
+    ): GameState = endTurnWithActions(
+        gameState = gameState,
+        mapConfig = mapConfig,
+        random = random,
+        actionHistory = actionHistory,
+    ).gameState
+
+    fun endTurnWithActions(
+        gameState: GameState,
+        mapConfig: MapConfig = emptyMapConfig(),
+        random: Random = Random.Default,
+        actionHistory: List<GameAction> = emptyList(),
+    ): AppliedGameActions {
         val currentState = projectCurrentState(gameState)
         require(currentState.phase == TurnPhase.Fortify) { "Can only end turn during the fortify phase." }
 
-        val endTurnAction = GameAction.EndTurn(nextActionIndex(currentTurn))
-        val cardAward = if (currentTurn.actions.any { it is GameAction.AttackCountry && it.conquered }) {
-            drawCardForPlayer(gameState, currentTurn.playerId, random)
+        val endTurnAction = GameAction.EndTurn(nextActionIndex(actionHistory))
+        val conqueredThisTurn = actionHistory
+            .sinceLastStartTurn()
+            .any { it is GameAction.AttackCountry && it.conquered }
+        val cardAward = if (conqueredThisTurn) {
+            drawCardForPlayer(gameState, currentState.playerId, random)
         } else {
             null
         }
-        val completedTurn = currentTurn.copy(
-            actions = currentTurn.actions + listOfNotNull(
-                endTurnAction,
-                cardAward?.let {
-                    GameAction.AwardCard(
-                        actionIndex = endTurnAction.actionIndex + 1,
-                        playerId = currentTurn.playerId,
-                        cardId = it.card.id,
-                    )
-                },
-            ),
-            completed = true,
-        )
-        val completedCurrentState = replayTurn(completedTurn)
-        val cardAwardedState = cardAward?.gameState ?: gameState
-        val (nextPlayerId, startsNextRound) = nextPlayerTurn(gameState.playerOrder, currentTurn.playerId, completedCurrentState.map)
-        val nextRoundNumber = if (startsNextRound) {
-            currentTurn.roundNumber + 1
-        } else {
-            currentTurn.roundNumber
-        }
-        val resourceGain = calculateResourceGain(mapConfig, completedCurrentState.map, nextPlayerId)
-        val nextTurn = PlayerTurn(
-            turnIndex = currentTurn.turnIndex + 1,
-            roundNumber = nextRoundNumber,
-            playerId = nextPlayerId,
-            startingMap = completedCurrentState.map,
-            startingResources = resourceGain,
-            resourceGain = resourceGain,
-            actions = listOf(
-                GameAction.StartTurn(
-                    actionIndex = 0,
-                    playerId = nextPlayerId,
-                    roundNumber = nextRoundNumber,
-                    resources = resourceGain,
+        val endActions = listOfNotNull(
+            endTurnAction,
+            cardAward?.let {
+                GameAction.AwardCard(
+                    actionIndex = endTurnAction.actionIndex + 1,
+                    playerId = currentState.playerId,
+                    cardId = it.card.id,
                 )
-            ),
+            },
         )
-
-        return cardAwardedState.copy(
-            turns = cardAwardedState.turns.dropLast(1) + completedTurn + nextTurn,
+        validateActionIndices(actionHistory, endActions)
+        val completedState = endActions.fold(gameState) { updatedState, actionToApply ->
+            applyActionResult(updatedState, actionToApply, actionHistory + endActions.takeWhile { it != actionToApply })
+        }
+        val cardAwardedState = cardAward?.gameState ?: gameState
+        val completedMap = completedState.map
+        val (nextPlayerId, startsNextRound) = nextPlayerTurn(gameState.playerOrder, currentState.playerId, completedMap)
+        val nextRoundNumber = if (startsNextRound) {
+            currentState.roundNumber + 1
+        } else {
+            currentState.roundNumber
+        }
+        val resourceGain = calculateResourceGain(mapConfig, completedMap, nextPlayerId)
+        val startTurnAction = GameAction.StartTurn(
+            actionIndex = endTurnAction.actionIndex + endActions.size,
+            playerId = nextPlayerId,
+            roundNumber = nextRoundNumber,
+            resources = resourceGain,
         )
+        val allActions = endActions + startTurnAction
+        validateActionIndices(actionHistory, allActions)
+        val nextStateBase = cardAwardedState.copy(
+            map = completedMap,
+            turnIndex = currentState.turnIndex + 1,
+            roundNumber = nextRoundNumber,
+            currentPlayerId = nextPlayerId,
+            phase = TurnPhase.Draft,
+            resources = resourceGain,
+            resourceGain = resourceGain,
+        )
+        return AppliedGameActions(nextStateBase, allActions)
     }
 
     fun incorporateUpdate(
         gameState: GameState,
         update: GameStateUpdate,
     ): GameState {
-        val turnsByIndex = gameState.turns.associateBy { it.turnIndex }.toMutableMap()
-        update.turns.forEach { turn ->
-            turnsByIndex[turn.turnIndex] = turn
-        }
-
         return gameState.copy(
             players = if (update.players.isEmpty()) gameState.players else gameState.players + update.players,
             playerOrder = update.playerOrder.ifEmpty { gameState.playerOrder },
-            initialMap = update.initialMap ?: gameState.initialMap,
-            turns = turnsByIndex.values.sortedBy { it.turnIndex },
+            map = update.map ?: gameState.map,
+            turnIndex = update.turnIndex ?: gameState.turnIndex,
+            roundNumber = update.roundNumber ?: gameState.roundNumber,
+            currentPlayerId = update.currentPlayerId ?: gameState.currentPlayerId,
+            phase = update.phase ?: gameState.phase,
+            resources = update.resources ?: gameState.resources,
+            resourceGain = update.resourceGain ?: gameState.resourceGain,
             cardDeck = update.cardDeck ?: gameState.cardDeck,
             cardDiscards = update.cardDiscards ?: gameState.cardDiscards,
             cardHands = if (update.cardHands.isEmpty()) gameState.cardHands else gameState.cardHands + update.cardHands,
@@ -308,12 +333,12 @@ object GameLogic {
         playerId: Int,
     ): Int = calculateResourceGain(countries, playerId) + MapLogic.continentBonus(mapConfig, countries, playerId)
 
-    fun nextActionIndex(gameState: GameState): Int = nextActionIndex(gameState.currentTurn())
+    fun nextActionIndex(actionHistory: List<GameAction> = emptyList()): Int = actionHistory.size
 
     private fun resolveAction(
         gameState: GameState,
-        currentTurn: PlayerTurn,
-        currentState: CurrentState,
+        actionHistory: List<GameAction>,
+        currentState: GameState,
         mapConfig: MapConfig,
         action: GameAction,
         random: Random,
@@ -354,7 +379,7 @@ object GameLogic {
 
         is GameAction.MoveConqueredTroops -> {
             require(currentState.phase == TurnPhase.Attack) { "Conquered troops can only be moved during the attack phase." }
-            val attack = currentTurn.actions.getOrNull(action.attackActionIndex)
+            val attack = actionHistory.getOrNull(action.attackActionIndex)
             require(attack is GameAction.AttackCountry) { "Action ${action.attackActionIndex} is not an attack." }
             require(attack.conquered) { "Action ${action.attackActionIndex} did not conquer a country." }
             val movableTroops = attack.attackerTroops - attack.attackerLosses
@@ -378,7 +403,7 @@ object GameLogic {
         is GameAction.FortifyCountry -> {
             require(currentState.phase == TurnPhase.Fortify) { "Countries can only be fortified during the fortify phase." }
             require(action.numberTroops > 0) { "Must fortify with at least one troop." }
-            require(!currentTurn.actions.any { it is GameAction.FortifyCountry }) { "Can only fortify once per turn." }
+            require(!actionHistory.sinceLastStartTurn().any { it is GameAction.FortifyCountry }) { "Can only fortify once per turn." }
             val sourceState = currentState.map.getValue(action.sourceCountry)
             val targetState = currentState.map.getValue(action.targetCountry)
             require(sourceState.ownerId == currentState.playerId) { "Player ${currentState.playerId} does not own ${action.sourceCountry}." }
@@ -428,32 +453,39 @@ object GameLogic {
     }
 
     private fun applyActionResult(
-        currentState: CurrentState,
+        gameState: GameState,
         action: GameAction,
         previousActions: List<GameAction> = emptyList(),
-    ): CurrentState = when (action) {
-        is GameAction.InitializeGame -> currentState
+    ): GameState = when (action) {
+        is GameAction.InitializeGame -> gameState
 
-        is GameAction.StartTurn -> currentState
-
-        is GameAction.AdjustDraftTroops -> currentState.copy(
-            map = currentState.map.updatedCountry(action.country) {
-                it.copy(troopCount = it.troopCount + action.numberTroops)
-            },
-            resources = currentState.resources - action.numberTroops,
+        is GameAction.StartTurn -> gameState.copy(
+            turnIndex = previousActions.count { it is GameAction.StartTurn },
+            currentPlayerId = action.playerId,
+            roundNumber = action.roundNumber,
+            phase = TurnPhase.Draft,
+            resources = action.resources,
+            resourceGain = action.resources,
         )
 
-        is GameAction.TargetCountry -> currentState
+        is GameAction.AdjustDraftTroops -> gameState.copy(
+            map = gameState.map.updatedCountry(action.country) {
+                it.copy(troopCount = it.troopCount + action.numberTroops)
+            },
+            resources = gameState.resources - action.numberTroops,
+        )
 
-        is GameAction.AttackCountry -> currentState.copy(
-            map = currentState.map
+        is GameAction.TargetCountry -> gameState
+
+        is GameAction.AttackCountry -> gameState.copy(
+            map = gameState.map
                 .updatedCountry(action.attackerCountry) {
                     it.copy(troopCount = action.attackerTroops - action.attackerLosses - action.movedTroops)
                 }
                 .updatedCountry(action.defenderCountry) {
                     if (action.conquered) {
                         it.copy(
-                            ownerId = currentState.map.getValue(action.attackerCountry).ownerId,
+                            ownerId = gameState.map.getValue(action.attackerCountry).ownerId,
                             troopCount = action.movedTroops,
                         )
                     } else {
@@ -464,9 +496,9 @@ object GameLogic {
 
         is GameAction.MoveConqueredTroops -> {
             val attack = previousActions.getOrNull(action.attackActionIndex) as? GameAction.AttackCountry
-                ?: return currentState
-            currentState.copy(
-                map = currentState.map
+                ?: return gameState
+            gameState.copy(
+                map = gameState.map
                     .updatedCountry(attack.attackerCountry) {
                         it.copy(troopCount = action.remainingTroops)
                     }
@@ -476,14 +508,14 @@ object GameLogic {
             )
         }
 
-        is GameAction.PlayerEliminated -> currentState
+        is GameAction.PlayerEliminated -> gameState
 
-        is GameAction.ResumeDraft -> currentState.copy(phase = TurnPhase.Draft)
+        is GameAction.ResumeDraft -> gameState.copy(phase = TurnPhase.Draft)
 
-        is GameAction.AwardCard -> currentState
+        is GameAction.AwardCard -> gameState
 
-        is GameAction.FortifyCountry -> currentState.copy(
-            map = currentState.map
+        is GameAction.FortifyCountry -> gameState.copy(
+            map = gameState.map
                 .updatedCountry(action.sourceCountry) {
                     it.copy(troopCount = it.troopCount - action.numberTroops)
                 }
@@ -492,33 +524,39 @@ object GameLogic {
                 },
         )
 
-        is GameAction.TradeCards -> currentState.copy(
-            resources = currentState.resources + action.troopBonus,
+        is GameAction.TradeCards -> gameState.copy(
+            resources = gameState.resources + action.troopBonus,
         )
 
-        is GameAction.EndDraft -> currentState.copy(phase = TurnPhase.Attack)
+        is GameAction.EndDraft -> gameState.copy(phase = TurnPhase.Attack)
 
-        is GameAction.EndAttack -> currentState.copy(phase = TurnPhase.Fortify)
+        is GameAction.EndAttack -> gameState.copy(phase = TurnPhase.Fortify)
 
-        is GameAction.EndTurn -> currentState
+        is GameAction.EndTurn -> gameState
     }
 
-    private fun appendActions(
+    private fun applyActionSideEffect(
         gameState: GameState,
+        action: GameAction,
+    ): GameState = when (action) {
+        is GameAction.TradeCards -> applyTradeToCardState(gameState, gameState.currentPlayerId, action)
+        is GameAction.PlayerEliminated -> applyPlayerEliminatedAction(gameState, action)
+        is GameAction.AwardCard -> applyAwardCardAction(gameState, action)
+        else -> gameState
+    }
+
+    private fun validateActionIndices(
+        actionHistory: List<GameAction>,
         actions: List<GameAction>,
-    ): GameState {
-        val currentTurn = gameState.currentTurn()
+    ) {
+        if (actionHistory.isEmpty()) return
+
         actions.forEachIndexed { offset, action ->
-            val expectedActionIndex = nextActionIndex(currentTurn) + offset
+            val expectedActionIndex = actionHistory.size + offset
             require(action.actionIndex == expectedActionIndex) {
                 "Expected action index $expectedActionIndex, but received ${action.actionIndex}."
             }
         }
-        return gameState.copy(
-            turns = gameState.turns.dropLast(1) + currentTurn.copy(
-                actions = currentTurn.actions + actions,
-            ),
-        )
     }
 
     private fun buildRiskCardDeck(countryIds: List<String>): List<RiskCard> =
@@ -564,14 +602,21 @@ object GameLogic {
 
     private fun eliminatedPlayerCardTransfer(
         gameState: GameState,
-        currentState: CurrentState,
+        currentState: GameState,
         action: GameAction.AttackCountry,
     ): EliminatedPlayerCardTransfer? {
         if (!action.conquered) return null
 
         val attackerPlayerId = currentState.map.getValue(action.attackerCountry).ownerId
         val defenderPlayerId = currentState.map.getValue(action.defenderCountry).ownerId
-        val projectedState = applyActionResult(currentState, action)
+        val projectedState = applyActionResult(
+            gameState = gameState.copy(
+                map = currentState.map,
+                phase = currentState.phase,
+                resources = currentState.resources,
+            ),
+            action = action,
+        )
         if (projectedState.map.values.any { it.ownerId == defenderPlayerId }) {
             return null
         }
@@ -602,6 +647,35 @@ object GameLogic {
             cardHands = gameState.cardHands +
                 (transfer.attackerPlayerId to (attackerCards + defenderCards)) +
                 (transfer.defenderPlayerId to emptyList()),
+        )
+    }
+
+    private fun applyPlayerEliminatedAction(
+        gameState: GameState,
+        action: GameAction.PlayerEliminated,
+    ): GameState {
+        val transferredCardIds = action.transferredCardIds.toSet()
+        val attackerCards = gameState.cardHands[action.eliminatedByPlayerId].orEmpty()
+        val defenderCards = gameState.cardHands[action.playerId].orEmpty()
+        val transferredCards = defenderCards.filter { it.id in transferredCardIds }
+        return gameState.copy(
+            cardHands = gameState.cardHands +
+                (action.eliminatedByPlayerId to (attackerCards + transferredCards)) +
+                (action.playerId to defenderCards.filterNot { it.id in transferredCardIds }),
+        )
+    }
+
+    private fun applyAwardCardAction(
+        gameState: GameState,
+        action: GameAction.AwardCard,
+    ): GameState {
+        val card = gameState.cardDeck.firstOrNull { it.id == action.cardId }
+            ?: gameState.cardDiscards.firstOrNull { it.id == action.cardId }
+            ?: return gameState
+        return gameState.copy(
+            cardDeck = gameState.cardDeck.filterNot { it.id == action.cardId },
+            cardDiscards = gameState.cardDiscards.filterNot { it.id == action.cardId },
+            cardHands = gameState.cardHands + (action.playerId to (gameState.cardHands[action.playerId].orEmpty() + card)),
         )
     }
 
@@ -647,7 +721,7 @@ object GameLogic {
     }
 
     private fun requireCanAttack(
-        currentState: CurrentState,
+        currentState: GameState,
         mapConfig: MapConfig,
         sourceCountry: String,
         targetCountry: String,
@@ -684,14 +758,8 @@ object GameLogic {
         error("No active players found in player order.")
     }
 
-    private fun GameState.currentTurn(): PlayerTurn {
-        val currentTurn = turns.lastOrNull()
-        require(currentTurn != null) { "Game has no active turn." }
-        require(!currentTurn.completed) { "Game has no active incomplete turn." }
-        return currentTurn
-    }
-
-    private fun nextActionIndex(playerTurn: PlayerTurn): Int = playerTurn.actions.size
+    private fun List<GameAction>.sinceLastStartTurn(): List<GameAction> =
+        drop(indexOfLast { it is GameAction.StartTurn }.coerceAtLeast(0))
 
     private fun emptyMapConfig() = MapConfig(
         width = 0.0,

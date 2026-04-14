@@ -21,9 +21,9 @@ class ClientControllerTest {
 
         assertEquals(ClientMode.Playing, controller.state.value.mode)
 
-        controller.submitAction(GameAction.EndDraft(actionIndex = 0))
-        controller.submitAction(GameAction.EndAttack(actionIndex = 1))
-        controller.submitAction(GameAction.EndTurn(actionIndex = 2))
+        controller.submitAction(GameAction.EndDraft(actionIndex = 2))
+        controller.submitAction(GameAction.EndAttack(actionIndex = 3))
+        controller.submitAction(GameAction.EndTurn(actionIndex = 4))
 
         assertEquals(ClientMode.Watching(playerId = 1), controller.state.value.mode)
     }
@@ -38,14 +38,14 @@ class ClientControllerTest {
 
         val result = host.submitAction(
             GameAction.AdjustDraftTroops(
-                actionIndex = 0,
+                actionIndex = 2,
                 country = "a",
                 numberTroops = 1,
             )
         )
 
         assertTrue(result is GameActionResult.Accepted)
-        assertEquals(4, GameLogic.projectCurrentState(host.state.value).map.getValue("a").troopCount)
+        assertEquals(4, GameLogic.projectActions(host.actions.value).map.getValue("a").troopCount)
     }
 }
 
@@ -78,19 +78,15 @@ private fun testGameState(
     return GameState(
         players = mapOf(
             0 to PlayerState(id = 0, colorArgb = 0xFFE53935.toInt()),
-            1 to PlayerState(id = 1, colorArgb = 0xFF1E88E5.toInt(), controller = PlayerController.RandomAi),
+            1 to PlayerState(id = 1, colorArgb = 0xFF1E88E5.toInt()),
         ),
         playerOrder = listOf(0, 1),
-        initialMap = countries,
-        turns = listOf(
-            PlayerTurn(
-                turnIndex = 0,
-                roundNumber = 1,
-                playerId = 0,
-                startingMap = countries,
-                startingResources = startingResources,
-                resourceGain = 3,
-            )
-        ),
+        map = countries,
+        turnIndex = 0,
+        roundNumber = 1,
+        currentPlayerId = 0,
+        phase = TurnPhase.Draft,
+        resources = startingResources,
+        resourceGain = 3,
     )
 }

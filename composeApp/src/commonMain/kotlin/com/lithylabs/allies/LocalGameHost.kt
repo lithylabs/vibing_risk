@@ -10,8 +10,9 @@ class LocalGameHost(
     private val mapConfig: MapConfig,
     override val scope: CoroutineScope,
 ) : GameHost {
-    private val _state = MutableStateFlow(initialGameState)
-    override val state: StateFlow<GameState> = _state.asStateFlow()
+    private val verificationState = MutableStateFlow(initialGameState)
+    private val _actions = MutableStateFlow(GameLogic.initialActions(initialGameState))
+    override val actions: StateFlow<List<GameAction>> = _actions.asStateFlow()
     private var aiJob: Job? = null
 
     init {
@@ -26,34 +27,22 @@ class LocalGameHost(
         return result
     }
 
-    private fun resolvedAction(
-        previousGameState: GameState,
-        updatedGameState: GameState,
-    ): GameAction? {
-        val previousTurn = previousGameState.turns.lastOrNull()
-        val updatedSameTurn = updatedGameState.turns.firstOrNull { it.turnIndex == previousTurn?.turnIndex }
-        if (previousTurn != null && updatedSameTurn != null && updatedSameTurn.actions.size > previousTurn.actions.size) {
-            return updatedSameTurn.actions.last()
-        }
-        return updatedGameState.turns.lastOrNull()?.actions?.lastOrNull()
-    }
-
     private fun continueAiTurns() {
-        if (aiJob?.isActive == true || !isCurrentPlayerAi(_state.value)) {
+        if (aiJob?.isActive == true || !isCurrentPlayerAi(verificationState.value)) {
             return
         }
 
         aiJob = scope.launch {
-            while (isCurrentPlayerAi(_state.value)) {
+            while (isCurrentPlayerAi(verificationState.value)) {
                 delay(700.milliseconds)
-                val currentGameState = _state.value
+                val currentGameState = verificationState.value
                 if (!isCurrentPlayerAi(currentGameState)) {
                     return@launch
                 }
 
-                val action = when (val step = RandomAi.nextStep(currentGameState, mapConfig)) {
+                val action = when (val step = RandomAi.nextStep(currentGameState, mapConfig, actionHistory = _actions.value)) {
                     is RandomAiStep.ApplyAction -> step.action
-                    RandomAiStep.EndTurn -> GameAction.EndTurn(GameLogic.nextActionIndex(currentGameState))
+                    RandomAiStep.EndTurn -> GameAction.EndTurn(GameLogic.nextActionIndex(_actions.value))
                 }
                 if (applyHostAction(action) is GameActionResult.Rejected) {
                     return@launch
@@ -68,26 +57,29 @@ class LocalGameHost(
     }
 
     private fun applyHostAction(action: GameAction): GameActionResult {
-        val currentGameState = _state.value
+        val currentGameState = verificationState.value
         return runCatching {
             when (action) {
-                is GameAction.EndTurn -> GameLogic.endTurn(
+                is GameAction.EndTurn -> GameLogic.endTurnWithActions(
                     gameState = currentGameState,
                     mapConfig = mapConfig,
+                    actionHistory = _actions.value,
                 )
 
-                else -> GameLogic.applyAction(
+                else -> GameLogic.applyActionWithActions(
                     gameState = currentGameState,
                     mapConfig = mapConfig,
                     action = action,
+                    actionHistory = _actions.value,
                 )
             }
         }.fold(
-            onSuccess = { updatedGameState ->
-                _state.value = updatedGameState
+            onSuccess = { applied ->
+                verificationState.value = applied.gameState
+                _actions.value = _actions.value + applied.actions
                 GameActionResult.Accepted(
-                    gameState = updatedGameState,
-                    resolvedAction = resolvedAction(currentGameState, updatedGameState),
+                    gameState = applied.gameState,
+                    resolvedAction = applied.actions.lastOrNull(),
                 )
             },
             onFailure = { error ->

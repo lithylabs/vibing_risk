@@ -35,22 +35,31 @@ fun testGameState(
     countries: Map<String, CountryState> = testCountries(),
     actions: List<GameAction> = emptyList(),
     startingResources: Int = 3,
-): GameState = GameState(
-    players = mapOf(
-        0 to PlayerState(id = 0, colorArgb = 0xFFE53935.toInt()),
-        1 to PlayerState(id = 1, colorArgb = 0xFF1E88E5.toInt()),
-    ),
-    playerOrder = listOf(0, 1),
-    initialMap = countries,
-    turns = listOf(
-        PlayerTurn(
-            turnIndex = 0,
-            roundNumber = 1,
-            playerId = 0,
-            startingMap = countries,
-            startingResources = startingResources,
-            resourceGain = 3,
-            actions = actions,
+): GameState {
+    var gameState = GameState(
+        players = mapOf(
+            0 to PlayerState(id = 0, colorArgb = 0xFFE53935.toInt()),
+            1 to PlayerState(id = 1, colorArgb = 0xFF1E88E5.toInt()),
+        ),
+        playerOrder = listOf(0, 1),
+        map = countries,
+        turnIndex = 0,
+        roundNumber = 1,
+        currentPlayerId = 0,
+        phase = TurnPhase.Draft,
+        resources = startingResources,
+        resourceGain = 3,
+    )
+    var actionHistory = emptyList<GameAction>()
+    actions.forEach { action ->
+        val applied = GameLogic.applyActionWithActions(
+            gameState = gameState,
+            mapConfig = testMapConfig(),
+            action = action,
+            actionHistory = actionHistory,
         )
-    ),
-)
+        gameState = applied.gameState
+        actionHistory = actionHistory + applied.actions
+    }
+    return gameState
+}

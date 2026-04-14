@@ -11,7 +11,7 @@ import com.lithylabs.allies.game.*
 
 @Composable
 internal fun TurnOverlay(
-    currentState: CurrentState,
+    currentState: GameState,
     playerColor: Color,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,

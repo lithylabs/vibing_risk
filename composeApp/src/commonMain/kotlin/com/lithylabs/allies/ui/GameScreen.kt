@@ -183,7 +183,7 @@ fun GameScreen(
             )
         }
         ActionLogOverlay(
-            actions = recentActionDescriptions(gameState, worldMap),
+            actions = recentActionDescriptions(clientState.actions, worldMap),
             modifier = Modifier.align(Alignment.BottomStart),
         )
         PlayerSummaryOverlay(

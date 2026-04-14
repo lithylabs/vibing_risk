@@ -9,6 +9,7 @@ object RandomAi {
         gameState: GameState,
         mapConfig: MapConfig,
         random: Random = Random.Default,
+        actionHistory: List<GameAction> = emptyList(),
     ): GameState {
         val currentState = GameLogic.projectCurrentState(gameState)
         require(gameState.players.getValue(currentState.playerId).controller == PlayerController.RandomAi) {
@@ -17,11 +18,20 @@ object RandomAi {
 
         val playerId = currentState.playerId
         var updatedState = gameState
+        var updatedActions = actionHistory
         repeat(100) {
             if (GameLogic.projectCurrentState(updatedState).playerId != playerId) {
                 return updatedState
             }
-            updatedState = applyStep(updatedState, mapConfig, nextStep(updatedState, mapConfig, random), random)
+            val applied = applyStepWithActions(
+                gameState = updatedState,
+                mapConfig = mapConfig,
+                step = nextStep(updatedState, mapConfig, random, updatedActions),
+                random = random,
+                actionHistory = updatedActions,
+            )
+            updatedState = applied.gameState
+            updatedActions = updatedActions + applied.actions
         }
         return updatedState
     }
@@ -30,6 +40,7 @@ object RandomAi {
         gameState: GameState,
         mapConfig: MapConfig,
         random: Random = Random.Default,
+        actionHistory: List<GameAction> = emptyList(),
     ): RandomAiStep {
         val currentState = GameLogic.projectCurrentState(gameState)
         require(gameState.players.getValue(currentState.playerId).controller == PlayerController.RandomAi) {
@@ -37,38 +48,46 @@ object RandomAi {
         }
 
         return when (currentState.phase) {
-            TurnPhase.Draft -> draftStep(gameState, currentState, random)
-            TurnPhase.Attack -> attackStep(gameState, mapConfig, random)
+            TurnPhase.Draft -> draftStep(gameState, currentState, random, actionHistory)
+            TurnPhase.Attack -> attackStep(gameState, mapConfig, random, actionHistory)
             TurnPhase.Fortify -> RandomAiStep.EndTurn
         }
     }
 
-    fun applyStep(
+    fun applyStepWithActions(
         gameState: GameState,
         mapConfig: MapConfig,
         step: RandomAiStep,
         random: Random = Random.Default,
-    ): GameState = when (step) {
-        is RandomAiStep.ApplyAction -> GameLogic.applyAction(
+        actionHistory: List<GameAction> = emptyList(),
+    ): AppliedGameActions = when (step) {
+        is RandomAiStep.ApplyAction -> GameLogic.applyActionWithActions(
             gameState = gameState,
             mapConfig = mapConfig,
             action = step.action,
             random = random,
+            actionHistory = actionHistory,
         )
-        RandomAiStep.EndTurn -> GameLogic.endTurn(gameState, mapConfig = mapConfig, random = random)
+        RandomAiStep.EndTurn -> GameLogic.endTurnWithActions(
+            gameState = gameState,
+            mapConfig = mapConfig,
+            random = random,
+            actionHistory = actionHistory,
+        )
     }
 
     private fun draftStep(
         gameState: GameState,
-        currentState: CurrentState,
+        currentState: GameState,
         random: Random,
+        actionHistory: List<GameAction>,
     ): RandomAiStep {
         if (GameLogic.currentPlayerCards(gameState).size >= GameLogic.FORCED_CARD_TRADE_HAND_SIZE) {
             val tradeableSet = randomTradeableSet(GameLogic.currentPlayerCards(gameState), random)
                 ?: error("Random AI must trade cards but has no valid set.")
             return RandomAiStep.ApplyAction(
                 GameAction.TradeCards(
-                    actionIndex = GameLogic.nextActionIndex(gameState),
+                    actionIndex = GameLogic.nextActionIndex(actionHistory),
                     cardIds = tradeableSet.map { it.id },
                 ),
             )
@@ -82,7 +101,7 @@ object RandomAi {
             if (ownedCountryIds.isNotEmpty()) {
                 return RandomAiStep.ApplyAction(
                     GameAction.AdjustDraftTroops(
-                        actionIndex = GameLogic.nextActionIndex(gameState),
+                        actionIndex = GameLogic.nextActionIndex(actionHistory),
                         country = ownedCountryIds.random(random),
                         numberTroops = 1,
                     ),
@@ -90,24 +109,26 @@ object RandomAi {
             }
         }
 
-        return RandomAiStep.ApplyAction(GameAction.EndDraft(GameLogic.nextActionIndex(gameState)))
+        return RandomAiStep.ApplyAction(GameAction.EndDraft(GameLogic.nextActionIndex(actionHistory)))
     }
 
     private fun attackStep(
         gameState: GameState,
         mapConfig: MapConfig,
         random: Random,
+        actionHistory: List<GameAction>,
     ): RandomAiStep {
-        val currentTurn = gameState.turns.last()
-        val attacksThisTurn = currentTurn.actions.count { it is GameAction.AttackCountry }
+        val attacksThisTurn = actionHistory
+            .drop(actionHistory.indexOfLast { it is GameAction.StartTurn }.coerceAtLeast(0))
+            .count { it is GameAction.AttackCountry }
         val attack = if (attacksThisTurn < MAX_ATTACKS_PER_TURN) {
-            randomAttack(gameState, mapConfig, random)
+            randomAttack(gameState, mapConfig, random, actionHistory)
         } else {
             null
         }
 
         return if (attack == null) {
-            RandomAiStep.ApplyAction(GameAction.EndAttack(GameLogic.nextActionIndex(gameState)))
+            RandomAiStep.ApplyAction(GameAction.EndAttack(GameLogic.nextActionIndex(actionHistory)))
         } else {
             RandomAiStep.ApplyAction(attack)
         }
@@ -117,6 +138,7 @@ object RandomAi {
         gameState: GameState,
         mapConfig: MapConfig,
         random: Random,
+        actionHistory: List<GameAction>,
     ): GameAction.AttackCountry? {
         val currentState = GameLogic.projectCurrentState(gameState)
         val attacks = currentState.map
@@ -128,7 +150,7 @@ object RandomAi {
             }
         val (sourceCountryId, targetCountryId) = attacks.randomOrNull(random) ?: return null
         return GameAction.AttackCountry(
-            actionIndex = GameLogic.nextActionIndex(gameState),
+            actionIndex = GameLogic.nextActionIndex(actionHistory),
             attackerCountry = sourceCountryId,
             defenderCountry = targetCountryId,
         )
