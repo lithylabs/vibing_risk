@@ -1,4 +1,4 @@
-package com.lithylabs.allies
+package com.lithylabs.allies.game
 
 data class MapCountryConfig(
     val id: String,

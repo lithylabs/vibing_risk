@@ -1,4 +1,4 @@
-package com.lithylabs.allies
+package com.lithylabs.allies.game
 
 data class GameState(
     val players: Map<Int, PlayerState>,

@@ -1,5 +1,6 @@
 package com.lithylabs.allies
 
+import com.lithylabs.allies.game.*
 import kotlin.test.*
 
 class ClientControllerTest {

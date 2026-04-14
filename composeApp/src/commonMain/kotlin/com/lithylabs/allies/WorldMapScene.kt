@@ -2,6 +2,7 @@ package com.lithylabs.allies
 
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.*
+import com.lithylabs.allies.game.*
 import com.pandulapeter.kubriko.actor.traits.*
 import com.pandulapeter.kubriko.types.*
 

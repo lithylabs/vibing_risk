@@ -1,4 +1,4 @@
-package com.lithylabs.allies
+package com.lithylabs.allies.game
 
 fun testMapConfig() = MapConfig(
     width = 100.0,

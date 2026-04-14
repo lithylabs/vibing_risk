@@ -3,6 +3,7 @@ package com.lithylabs.allies
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.*
+import com.lithylabs.allies.game.*
 import com.pandulapeter.kubriko.helpers.extensions.*
 import com.pandulapeter.kubriko.types.*
 
