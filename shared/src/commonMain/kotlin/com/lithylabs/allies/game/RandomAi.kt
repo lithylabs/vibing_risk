@@ -2,14 +2,6 @@ package com.lithylabs.allies.game
 
 import kotlin.random.*
 
-sealed interface RandomAiStep {
-    data class ApplyAction(
-        val action: GameAction,
-    ) : RandomAiStep
-
-    data object EndTurn : RandomAiStep
-}
-
 object RandomAi {
     private const val MAX_ATTACKS_PER_TURN = 3
 

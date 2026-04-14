@@ -1,0 +1,8 @@
+package com.lithylabs.allies
+
+data class ClientTroopSlider(
+    val label: String,
+    val min: Int,
+    val max: Int,
+    val value: Int,
+)

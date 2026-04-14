@@ -218,28 +218,3 @@ class ClientController(
         ?.filterIsInstance<GameAction.MoveConqueredTroops>()
         ?.lastOrNull { it.attackActionIndex == attack.actionIndex }
 }
-
-data class ClientState(
-    val playerId: Int,
-    val gameState: GameState,
-    val currentState: CurrentState,
-    val mode: ClientMode,
-    val uiState: UiState,
-    val troopSlider: ClientTroopSlider?,
-) {
-    val inputEnabled: Boolean =
-        gameState.players.getValue(currentState.playerId).controller == PlayerController.Human &&
-            mode == ClientMode.Playing
-}
-
-data class ClientTroopSlider(
-    val label: String,
-    val min: Int,
-    val max: Int,
-    val value: Int,
-)
-
-sealed interface ClientMode {
-    data object Playing : ClientMode
-    data class Watching(val playerId: Int) : ClientMode
-}

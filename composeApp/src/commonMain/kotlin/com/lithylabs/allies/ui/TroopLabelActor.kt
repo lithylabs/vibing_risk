@@ -86,8 +86,3 @@ class TroopLabelActor(
         fontSize = (TROOP_TEXT_SCENE_SIZE / density / fontScale).sp,
     )
 }
-
-data class TroopLabelDisplayState(
-    val ownerColor: Color,
-    val troopCount: Int,
-)

@@ -114,10 +114,3 @@ class CountryActor(
         return 1f - remaining * remaining * remaining
     }
 }
-
-data class CountryDisplayState(
-    val ownerColor: Color,
-    val isSelected: Boolean,
-    val isTargeted: Boolean,
-    val isHighlighted: Boolean,
-)
