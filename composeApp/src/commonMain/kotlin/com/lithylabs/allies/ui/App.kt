@@ -61,6 +61,7 @@ private fun GameRoute(
         )
         ClientController(
             gameHost = gameHost,
+            mapConfig = worldMap,
             playerId = localPlayerId,
         )
     }

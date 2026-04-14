@@ -15,6 +15,7 @@ class ClientControllerTest {
         )
         val controller = ClientController(
             gameHost = host,
+            mapConfig = testMapConfig(),
             playerId = 0,
         )
 
