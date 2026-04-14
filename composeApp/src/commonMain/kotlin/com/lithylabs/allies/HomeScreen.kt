@@ -10,9 +10,7 @@ import androidx.compose.ui.unit.*
 @Composable
 fun HomeScreen(
     playerCount: Int,
-    soloAgainstAi: Boolean,
     onPlayerCountChange: (Int) -> Unit,
-    onSoloAgainstAiChange: (Boolean) -> Unit,
     onStart: () -> Unit,
 ) {
     Column(
@@ -34,21 +32,6 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ModeButton(
-                label = "Pass and play",
-                selected = !soloAgainstAi,
-                onClick = { onSoloAgainstAiChange(false) },
-            )
-            ModeButton(
-                label = "Solo vs AI",
-                selected = soloAgainstAi,
-                onClick = { onSoloAgainstAiChange(true) },
-            )
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
             (GameLogic.MIN_PLAYERS..GameLogic.MAX_PLAYERS).forEach { count ->
                 PlayerCountButton(
                     count = count,
@@ -58,32 +41,11 @@ fun HomeScreen(
             }
         }
         Text(
-            text = if (soloAgainstAi) {
-                "1 person, ${playerCount - 1} random AI"
-            } else {
-                "$playerCount people"
-            },
+            text = "1 person, ${playerCount - 1} random AI",
             style = MaterialTheme.typography.bodyMedium,
         )
         Button(onClick = onStart) {
             Text("Start")
-        }
-    }
-}
-
-@Composable
-private fun ModeButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    if (selected) {
-        OutlinedButton(onClick = onClick) {
-            Text(label)
-        }
-    } else {
-        FilledTonalButton(onClick = onClick) {
-            Text(label)
         }
     }
 }

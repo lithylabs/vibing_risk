@@ -22,7 +22,6 @@ import kotlin.time.Duration.Companion.milliseconds
 fun GameScreen(
     modifier: Modifier = Modifier,
     playerCount: Int = GameLogic.DEFAULT_PLAYER_IDS.size,
-    soloAgainstAi: Boolean = false,
     onExit: () -> Unit = {},
 ) {
     val score by remember { mutableIntStateOf(0) }
@@ -33,27 +32,38 @@ fun GameScreen(
     val playerIds = remember(playerCount) {
         GameLogic.DEFAULT_PLAYER_IDS.take(playerCount.coerceIn(GameLogic.MIN_PLAYERS, GameLogic.MAX_PLAYERS))
     }
-    val playerControllers = remember(playerIds, soloAgainstAi) {
+    val localPlayerId = playerIds.first()
+    val playerControllers = remember(playerIds, localPlayerId) {
         playerIds.associateWith { playerId ->
-            if (soloAgainstAi && playerId != playerIds.first()) {
-                PlayerController.RandomAi
-            } else {
+            if (playerId == localPlayerId) {
                 PlayerController.Human
+            } else {
+                PlayerController.RandomAi
             }
         }
     }
-    var gameState by remember(worldMap, playerIds, playerControllers) {
-        mutableStateOf(
+    val aiScope = rememberCoroutineScope()
+    val gameHost = remember(worldMap, playerIds, playerControllers, aiScope) {
+        LocalGameHost(
             GameLogic.initializeBoard(
                 mapConfig = worldMap,
                 playerIds = playerIds,
                 playerControllers = playerControllers,
-            )
+            ),
+            mapConfig = worldMap,
+            aiScope = aiScope,
         )
     }
+    val gameState by gameHost.state.collectAsState()
+    val clientController = remember(gameHost, localPlayerId) {
+        ClientController(
+            initialGameState = gameHost.state.value,
+            playerId = localPlayerId,
+        )
+    }
+    val clientViewState by clientController.viewState.collectAsState()
     val currentState = GameLogic.projectCurrentState(gameState)
     var uiState by remember(worldMap) { mutableStateOf(UiState()) }
-    val localPlayerId = playerIds.first()
     var previousActivePlayerIds by remember(worldMap, playerIds) {
         mutableStateOf(activePlayerIds(currentState.map))
     }
@@ -65,7 +75,9 @@ fun GameScreen(
         currentState = currentState,
         uiState = uiState,
         onUiStateChange = { uiState = it },
-        onGameStateChange = { gameState = it },
+        onMoveConqueredTroops = { actionIndex, movedTroops ->
+            gameHost.updateConqueredMovedTroops(actionIndex, movedTroops)
+        },
     )
     val textMeasurer = rememberTextMeasurer()
     val worldMapScene = remember(worldMap, textMeasurer) {
@@ -121,6 +133,10 @@ fun GameScreen(
         onDispose { kubriko.dispose() }
     }
 
+    LaunchedEffect(gameState, clientController) {
+        clientController.onHostStateChanged(gameState)
+    }
+
     LaunchedEffect(currentState.map, localPlayerId) {
         val activePlayerIds = activePlayerIds(currentState.map)
         val eliminatedPlayerIds = previousActivePlayerIds - activePlayerIds
@@ -153,27 +169,8 @@ fun GameScreen(
         }
     }
 
-    LaunchedEffect(gameState) {
-        val activeState = GameLogic.projectCurrentState(gameState)
-        if (gameState.players.getValue(activeState.playerId).controller == PlayerController.RandomAi) {
-            delay(700.milliseconds)
-            runCatching {
-                val step = RandomAi.nextStep(gameState, worldMap)
-                when (step) {
-                    is RandomAiStep.ApplyAction -> playVisibleAiAction(
-                        gameState = gameState,
-                        mapConfig = worldMap,
-                        action = step.action,
-                        onUiStateChange = { uiState = it },
-                    )
-                    RandomAiStep.EndTurn -> RandomAi.applyStep(gameState, worldMap, step)
-                }
-            }.onSuccess {
-                gameState = it
-                uiState = UiState()
-            }
-        }
-    }
+    val currentPlayerController = gameState.players.getValue(currentState.playerId).controller
+    val inputEnabled = currentPlayerController == PlayerController.Human && clientViewState.mode == ClientMode.Playing
 
     Box(modifier = modifier.fillMaxSize()) {
         KubrikoViewport(
@@ -194,7 +191,7 @@ fun GameScreen(
                         )
                     }
                 }
-                .pointerInput(worldMapScene, viewportTopLeft, viewportScaleFactor, gameState, currentState, uiState) {
+                .pointerInput(worldMapScene, viewportTopLeft, viewportScaleFactor, gameState, currentState, uiState, inputEnabled) {
                     fun sceneOffset(tapOffset: Offset) = viewportTopLeft + SceneOffset(
                         Offset(
                             x = tapOffset.x / viewportScaleFactor.horizontal,
@@ -203,6 +200,9 @@ fun GameScreen(
                     )
 
                     fun handleTap(tapOffset: Offset, isDoubleClick: Boolean) {
+                        if (!inputEnabled) {
+                            return
+                        }
                         if (gameState.players.getValue(currentState.playerId).controller == PlayerController.RandomAi) {
                             return
                         }
@@ -217,18 +217,20 @@ fun GameScreen(
                         )
                         uiState = result.uiState
                         result.action?.let { action ->
-                            runCatching {
-                                GameLogic.applyAction(gameState, worldMap, action)
-                            }.onSuccess { updatedGameState ->
-                                val resolvedAction = updatedGameState.turns.lastOrNull()?.actions?.lastOrNull()
-                                if (resolvedAction is GameAction.AttackCountry && resolvedAction.conquered) {
-                                    uiState = uiState.copy(
-                                        selectedCountry = resolvedAction.defenderCountry,
-                                        targetCountry = null,
-                                        troopSliderValue = resolvedAction.movedTroops,
-                                    )
+                            when (val actionResult = gameHost.submitAction(action)) {
+                                is GameActionResult.Accepted -> {
+                                    val resolvedAction = actionResult.resolvedAction
+                                        ?: actionResult.gameState.turns.lastOrNull()?.actions?.lastOrNull()
+                                    if (resolvedAction is GameAction.AttackCountry && resolvedAction.conquered) {
+                                        uiState = uiState.copy(
+                                            selectedCountry = resolvedAction.defenderCountry,
+                                            targetCountry = null,
+                                            troopSliderValue = resolvedAction.movedTroops,
+                                        )
+                                    }
                                 }
-                                gameState = updatedGameState
+
+                                is GameActionResult.Rejected -> Unit
                             }
                         }
                     }
@@ -244,15 +246,14 @@ fun GameScreen(
             currentState = currentState,
             playerColor = Color(gameState.players.getValue(currentState.playerId).colorArgb),
             modifier = Modifier.align(Alignment.TopCenter),
+            enabled = inputEnabled,
             onTransition = {
-                runCatching {
-                    when (currentState.phase) {
-                        TurnPhase.Draft -> GameLogic.endDraft(gameState)
-                        TurnPhase.Attack -> GameLogic.endAttack(gameState)
-                        TurnPhase.Fortify -> GameLogic.endTurn(gameState, mapConfig = worldMap)
-                    }
-                }.onSuccess {
-                    gameState = it
+                val action = when (currentState.phase) {
+                    TurnPhase.Draft -> GameAction.EndDraft(GameLogic.nextActionIndex(gameState))
+                    TurnPhase.Attack -> GameAction.EndAttack(GameLogic.nextActionIndex(gameState))
+                    TurnPhase.Fortify -> GameAction.EndTurn(GameLogic.nextActionIndex(gameState))
+                }
+                if (gameHost.submitAction(action) is GameActionResult.Accepted) {
                     uiState = UiState()
                 }
             },
@@ -262,18 +263,15 @@ fun GameScreen(
                 cards = GameLogic.currentPlayerCards(gameState),
                 nextTradeBonus = gameState.nextCardTradeBonus,
                 modifier = Modifier.align(Alignment.TopEnd),
+                enabled = inputEnabled,
                 onTrade = { cards ->
-                    runCatching {
-                        GameLogic.applyAction(
-                            gameState = gameState,
-                            mapConfig = worldMap,
-                            action = GameAction.TradeCards(
+                    if (gameHost.submitAction(
+                            GameAction.TradeCards(
                                 actionIndex = GameLogic.nextActionIndex(gameState),
                                 cardIds = cards.map { it.id },
-                            ),
-                        )
-                    }.onSuccess {
-                        gameState = it
+                            )
+                        ) is GameActionResult.Accepted
+                    ) {
                         uiState = uiState.copy(troopSliderValue = 1)
                     }
                 },
@@ -292,7 +290,7 @@ fun GameScreen(
             onZoomIn = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_IN_FACTOR) },
             onZoomOut = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_OUT_FACTOR) },
         )
-        troopSliderState?.let {
+        if (inputEnabled) troopSliderState?.let {
             TroopSliderOverlay(
                 state = it,
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -310,59 +308,6 @@ fun GameScreen(
             )
         }
     }
-}
-
-private suspend fun playVisibleAiAction(
-    gameState: GameState,
-    mapConfig: MapConfig,
-    action: GameAction,
-    onUiStateChange: (UiState) -> Unit,
-): GameState {
-    when (action) {
-        is GameAction.PlaceTroops -> {
-            onUiStateChange(
-                UiState(
-                    selectedCountry = action.country,
-                    troopSliderValue = action.numberTroops,
-                )
-            )
-            delay(500.milliseconds)
-        }
-        is GameAction.AttackCountry -> {
-            onUiStateChange(UiState(selectedCountry = action.attackerCountry))
-            delay(500.milliseconds)
-            onUiStateChange(
-                UiState(
-                    selectedCountry = action.attackerCountry,
-                    targetCountry = action.defenderCountry,
-                )
-            )
-            delay(500.milliseconds)
-        }
-        is GameAction.FortifyCountry -> {
-            onUiStateChange(UiState(selectedCountry = action.sourceCountry))
-            delay(500.milliseconds)
-            onUiStateChange(
-                UiState(
-                    selectedCountry = action.sourceCountry,
-                    targetCountry = action.targetCountry,
-                    troopSliderValue = action.numberTroops,
-                )
-            )
-            delay(500.milliseconds)
-        }
-        is GameAction.TargetCountry,
-        is GameAction.TradeCards,
-        is GameAction.EndDraft,
-        is GameAction.EndAttack,
-        is GameAction.EndTurn -> delay(500.milliseconds)
-    }
-
-    return RandomAi.applyStep(
-        gameState = gameState,
-        mapConfig = mapConfig,
-        step = RandomAiStep.ApplyAction(action),
-    )
 }
 
 @Composable
@@ -657,6 +602,7 @@ private fun CardOverlay(
     cards: List<RiskCard>,
     nextTradeBonus: Int,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onTrade: (List<RiskCard>) -> Unit,
 ) {
     val tradeableSet = GameLogic.firstTradeableSet(cards)
@@ -692,7 +638,7 @@ private fun CardOverlay(
                 style = MaterialTheme.typography.bodyMedium,
             )
             Button(
-                enabled = tradeableSet != null,
+                enabled = enabled && tradeableSet != null,
                 onClick = { tradeableSet?.let(onTrade) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -722,7 +668,7 @@ private fun troopSliderState(
     currentState: CurrentState,
     uiState: UiState,
     onUiStateChange: (UiState) -> Unit,
-    onGameStateChange: (GameState) -> Unit,
+    onMoveConqueredTroops: (actionIndex: Int, movedTroops: Int) -> Unit,
 ): TroopSliderState? {
     val latestAttack = gameState.turns.lastOrNull()?.actions?.lastOrNull() as? GameAction.AttackCountry
     val conqueredAttack = latestAttack
@@ -738,13 +684,7 @@ private fun troopSliderState(
                 max = maxTroops,
                 value = conqueredAttack.movedTroops.coerceIn(1, maxTroops),
                 onValueChange = { value ->
-                    onGameStateChange(
-                        GameLogic.updateConqueredMovedTroops(
-                            gameState = gameState,
-                            actionIndex = conqueredAttack.actionIndex,
-                            movedTroops = value,
-                        )
-                    )
+                    onMoveConqueredTroops(conqueredAttack.actionIndex, value)
                     onUiStateChange(uiState.copy(troopSliderValue = value))
                 },
             )
@@ -862,6 +802,7 @@ private fun TurnOverlay(
     currentState: CurrentState,
     playerColor: Color,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onTransition: () -> Unit,
 ) {
     val transitionLabel = when (currentState.phase) {
@@ -903,7 +844,7 @@ private fun TurnOverlay(
                 )
             }
             Button(
-                enabled = transitionEnabled,
+                enabled = enabled && transitionEnabled,
                 onClick = onTransition,
             ) {
                 Text(transitionLabel)
