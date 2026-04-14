@@ -46,6 +46,8 @@ class GameLogicTest {
         assertEquals(1, firstTurn.roundNumber)
         assertEquals(playerIds.first(), firstTurn.playerId)
         assertEquals(gameState.initialMap, firstTurn.startingMap)
+        assertEquals(GameAction.InitializeGame(0, playerIds = playerIds, initialMap = gameState.initialMap), firstTurn.actions[0])
+        assertEquals(GameAction.StartTurn(1, playerId = playerIds.first(), roundNumber = 1, resources = firstTurn.resourceGain), firstTurn.actions[1])
     }
 
     @Test
@@ -123,13 +125,13 @@ class GameLogicTest {
     }
 
     @Test
-    fun `place troops records action and projected state spends draft resources`() {
+    fun `adjust draft troops records action and projected state spends draft resources`() {
         val gameState = testGameState()
 
         val updatedState = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
-            action = GameAction.PlaceTroops(
+            action = GameAction.AdjustDraftTroops(
                 actionIndex = 0,
                 country = "a",
                 numberTroops = 1,
@@ -161,6 +163,7 @@ class GameLogicTest {
         assertEquals(1, currentState.roundNumber)
         assertEquals(TurnPhase.Draft, currentState.phase)
         assertEquals(3, currentState.resources)
+        assertEquals(GameAction.StartTurn(0, playerId = 1, roundNumber = 1, resources = 3), nextPlayerState.turns.last().actions.single())
     }
 
     @Test
@@ -186,7 +189,7 @@ class GameLogicTest {
         assertEquals(1, currentState.playerId)
         assertEquals(TurnPhase.Draft, currentState.phase)
         assertEquals(4, updatedState.turns.first().actions.size)
-        assertTrue(updatedState.turns.first().actions.any { it is GameAction.PlaceTroops })
+        assertTrue(updatedState.turns.first().actions.any { it is GameAction.AdjustDraftTroops })
     }
 
     @Test
@@ -298,7 +301,7 @@ class GameLogicTest {
     }
 
     @Test
-    fun `conquered moved troops can be updated after attack resolution`() {
+    fun `conquered moved troops are appended after attack resolution`() {
         val gameState = testGameState(
             actions = listOf(GameAction.EndDraft(actionIndex = 0)),
             startingResources = 0,
@@ -314,15 +317,21 @@ class GameLogicTest {
             random = Random(1),
         )
 
-        val updatedState = GameLogic.updateConqueredMovedTroops(
+        val attackAction = attackedState.turns.single().actions.last() as GameAction.AttackCountry
+        val updatedState = GameLogic.applyAction(
             gameState = attackedState,
-            actionIndex = 1,
-            movedTroops = 1,
+            mapConfig = testMapConfig(),
+            action = GameAction.MoveConqueredTroops(
+                actionIndex = 2,
+                attackActionIndex = 1,
+                remainingTroops = attackAction.attackerTroops - attackAction.attackerLosses - 1,
+                movedTroops = 1,
+            ),
         )
-        val attackAction = updatedState.turns.single().actions.last() as GameAction.AttackCountry
+        val moveAction = updatedState.turns.single().actions.last() as GameAction.MoveConqueredTroops
         val currentState = GameLogic.projectCurrentState(updatedState)
 
-        assertEquals(1, attackAction.movedTroops)
+        assertEquals(1, moveAction.movedTroops)
         assertEquals(1, currentState.map.getValue("b").troopCount)
         assertEquals(
             attackAction.attackerTroops - attackAction.attackerLosses - 1,
@@ -335,7 +344,7 @@ class GameLogicTest {
         val gameState = testGameState()
         val serverTurn = gameState.turns.single().copy(
             actions = listOf(
-                GameAction.PlaceTroops(
+                GameAction.AdjustDraftTroops(
                     actionIndex = 0,
                     country = "a",
                     numberTroops = 1,
@@ -378,6 +387,7 @@ class GameLogicTest {
 
         assertEquals(listOf(card), nextPlayerState.cardHands.getValue(0))
         assertTrue(nextPlayerState.cardDeck.isEmpty())
+        assertEquals(GameAction.AwardCard(4, playerId = 0, cardId = card.id), nextPlayerState.turns.first().actions.last())
     }
 
     @Test
@@ -407,6 +417,15 @@ class GameLogicTest {
 
         assertEquals(listOf(attackerCard) + defenderCards, updatedState.cardHands.getValue(0))
         assertTrue(updatedState.cardHands.getValue(1).isEmpty())
+        assertEquals(
+            GameAction.PlayerEliminated(
+                actionIndex = 2,
+                playerId = 1,
+                eliminatedByPlayerId = 0,
+                transferredCardIds = defenderCards.map { it.id },
+            ),
+            updatedState.turns.single().actions.last(),
+        )
     }
 
     @Test
@@ -434,10 +453,10 @@ class GameLogicTest {
             ),
             random = Random(1),
         )
-        val attackAction = updatedState.turns.single().actions.last() as GameAction.AttackCountry
+        val resumeDraftAction = updatedState.turns.single().actions.last()
         val currentState = GameLogic.projectCurrentState(updatedState)
 
-        assertTrue(attackAction.resumesDraft)
+        assertTrue(resumeDraftAction is GameAction.ResumeDraft)
         assertEquals(TurnPhase.Draft, currentState.phase)
         assertEquals(attackerCards + defenderCards, updatedState.cardHands.getValue(0))
         assertTrue(updatedState.cardHands.getValue(1).isEmpty())

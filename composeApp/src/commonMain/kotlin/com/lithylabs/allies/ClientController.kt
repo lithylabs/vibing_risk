@@ -87,9 +87,15 @@ class ClientController(
 
         val latestAttack = latestConqueredAttack(clientState)
         if (latestAttack != null) {
-            gameHost.updateConqueredMovedTroops(
-                actionIndex = latestAttack.actionIndex,
-                movedTroops = value,
+            val movableTroops = latestAttack.attackerTroops - latestAttack.attackerLosses
+            val movedTroops = value.coerceIn(1, movableTroops - 1)
+            submitAction(
+                GameAction.MoveConqueredTroops(
+                    actionIndex = GameLogic.nextActionIndex(clientState.gameState),
+                    attackActionIndex = latestAttack.actionIndex,
+                    remainingTroops = movableTroops - movedTroops,
+                    movedTroops = movedTroops,
+                )
             )
         }
         uiState = uiState.copy(troopSliderValue = value)
@@ -159,11 +165,12 @@ class ClientController(
         if (conqueredAttack != null) {
             val maxTroops = conqueredAttack.attackerTroops - conqueredAttack.attackerLosses - 1
             if (maxTroops >= 1) {
+                val latestMove = latestConqueredTroopMove(gameState, conqueredAttack)
                 return ClientTroopSlider(
                     label = "Move troops",
                     min = 1,
                     max = maxTroops,
-                    value = conqueredAttack.movedTroops.coerceIn(1, maxTroops),
+                    value = (latestMove?.movedTroops ?: conqueredAttack.movedTroops).coerceIn(1, maxTroops),
                 )
             }
         }
@@ -195,12 +202,21 @@ class ClientController(
     }
 
     private fun latestConqueredAttack(clientState: ClientState): GameAction.AttackCountry? {
-        val latestAttack = clientState.gameState.turns.lastOrNull()?.actions?.lastOrNull() as? GameAction.AttackCountry
+        val latestAttack = clientState.gameState.turns.lastOrNull()?.actions
+            ?.filterIsInstance<GameAction.AttackCountry>()
+            ?.lastOrNull()
         return latestAttack
             ?.takeIf { it.conquered }
             ?.takeIf { clientState.currentState.phase == TurnPhase.Attack }
             ?.takeIf { clientState.uiState.selectedCountry == it.defenderCountry }
     }
+
+    private fun latestConqueredTroopMove(
+        gameState: GameState,
+        attack: GameAction.AttackCountry,
+    ): GameAction.MoveConqueredTroops? = gameState.turns.lastOrNull()?.actions
+        ?.filterIsInstance<GameAction.MoveConqueredTroops>()
+        ?.lastOrNull { it.attackActionIndex == attack.actionIndex }
 }
 
 data class ClientState(

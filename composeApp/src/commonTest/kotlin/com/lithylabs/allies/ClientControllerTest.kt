@@ -37,7 +37,7 @@ class ClientControllerTest {
         )
 
         val result = host.submitAction(
-            GameAction.PlaceTroops(
+            GameAction.AdjustDraftTroops(
                 actionIndex = 0,
                 country = "a",
                 numberTroops = 1,

@@ -10,11 +10,6 @@ interface GameHost {
     val scope: CoroutineScope
 
     fun submitAction(action: GameAction): GameActionResult
-
-    fun updateConqueredMovedTroops(
-        actionIndex: Int,
-        movedTroops: Int,
-    ): GameActionResult
 }
 
 sealed interface GameActionResult {
@@ -48,34 +43,6 @@ class LocalGameHost(
             continueAiTurns()
         }
         return result
-    }
-
-    override fun updateConqueredMovedTroops(
-        actionIndex: Int,
-        movedTroops: Int,
-    ): GameActionResult {
-        val currentGameState = _state.value
-        return runCatching {
-            GameLogic.updateConqueredMovedTroops(
-                gameState = currentGameState,
-                actionIndex = actionIndex,
-                movedTroops = movedTroops,
-            )
-        }.fold(
-            onSuccess = { updatedGameState ->
-                _state.value = updatedGameState
-                GameActionResult.Accepted(
-                    gameState = updatedGameState,
-                    resolvedAction = updatedGameState.turns.lastOrNull()?.actions?.getOrNull(actionIndex),
-                )
-            },
-            onFailure = { error ->
-                GameActionResult.Rejected(
-                    reason = error.message ?: "Invalid troop movement.",
-                    gameState = currentGameState,
-                )
-            },
-        )
     }
 
     private fun resolvedAction(

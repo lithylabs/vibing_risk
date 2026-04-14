@@ -38,7 +38,7 @@ object UiLogic {
                 selectedCountry = null,
                 targetCountry = null,
             ),
-            action = GameAction.PlaceTroops(
+            action = GameAction.AdjustDraftTroops(
                 actionIndex = actionIndex,
                 country = country,
                 numberTroops = uiState.troopSliderValue.coerceIn(1, currentState.resources),

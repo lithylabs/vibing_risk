@@ -89,7 +89,7 @@ object RandomAi {
                 .toList()
             if (ownedCountryIds.isNotEmpty()) {
                 return RandomAiStep.ApplyAction(
-                    GameAction.PlaceTroops(
+                    GameAction.AdjustDraftTroops(
                         actionIndex = GameLogic.nextActionIndex(gameState),
                         country = ownedCountryIds.random(random),
                         numberTroops = 1,

@@ -68,13 +68,19 @@ private fun describeAction(
         mapConfig.countries.firstOrNull { it.id == countryId }?.name ?: countryId.replace('_', ' ')
 
     return when (action) {
-        is GameAction.PlaceTroops -> "$playerLabel placed ${action.numberTroops} on ${countryName(action.country)}"
+        is GameAction.InitializeGame -> "Game initialized"
+        is GameAction.StartTurn -> "$playerLabel started turn"
+        is GameAction.AdjustDraftTroops -> "$playerLabel adjusted ${action.numberTroops} on ${countryName(action.country)}"
         is GameAction.TargetCountry -> "$playerLabel targeted ${countryName(action.targetCountry)}"
         is GameAction.AttackCountry -> if (action.conquered) {
             "$playerLabel conquered ${countryName(action.defenderCountry)} from ${countryName(action.attackerCountry)}"
         } else {
             "$playerLabel attacked ${countryName(action.defenderCountry)} from ${countryName(action.attackerCountry)}"
         }
+        is GameAction.MoveConqueredTroops -> "$playerLabel moved ${action.movedTroops} troops"
+        is GameAction.PlayerEliminated -> "$playerLabel eliminated Player ${action.playerId + 1}"
+        is GameAction.ResumeDraft -> "$playerLabel resumed draft"
+        is GameAction.AwardCard -> "$playerLabel drew a card"
         is GameAction.FortifyCountry -> "$playerLabel fortified ${countryName(action.targetCountry)}"
         is GameAction.TradeCards -> "$playerLabel traded cards for ${action.troopBonus} troops"
         is GameAction.EndDraft -> "$playerLabel ended draft"
