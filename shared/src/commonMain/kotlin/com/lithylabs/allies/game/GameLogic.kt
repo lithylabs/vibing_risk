@@ -8,20 +8,12 @@ object GameLogic {
     const val MAX_PLAYERS = 6
     const val DEFAULT_RESOURCE_GAIN = 3
     const val FORCED_CARD_TRADE_HAND_SIZE = 5
+    private val playerColorPaletteIndexes = (0 until MAX_PLAYERS).toList()
     private val cardSymbols = listOf(
         RiskCardSymbol.Infantry,
         RiskCardSymbol.Cavalry,
         RiskCardSymbol.Artillery,
     )
-    private val playerColorPalette = listOf(
-        0xFFE53935.toInt(),
-        0xFF1E88E5.toInt(),
-        0xFF43A047.toInt(),
-        0xFFFDD835.toInt(),
-        0xFF8E24AA.toInt(),
-        0xFFFB8C00.toInt(),
-    )
-
     fun initializeBoard(
         mapConfig: MapConfig,
         playerIds: List<Int> = DEFAULT_PLAYER_IDS,
@@ -39,11 +31,11 @@ object GameLogic {
         val countries = linkedMapOf<String, CountryState>()
         val ownedCountryIdsByPlayer = playerIds.associateWith { mutableListOf<String>() }
         val players = playerIds
-            .zip(playerColorPalette.shuffled(random))
-            .associate { (playerId, colorArgb) ->
+            .zip(playerColorPaletteIndexes.shuffled(random))
+            .associate { (playerId, colorPaletteIndex) ->
                 playerId to PlayerState(
                     id = playerId,
-                    colorArgb = colorArgb,
+                    colorPaletteIndex = colorPaletteIndex,
                     controller = playerControllers[playerId] ?: PlayerController.Human,
                 )
             }

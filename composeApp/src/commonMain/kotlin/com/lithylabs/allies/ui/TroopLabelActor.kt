@@ -60,7 +60,7 @@ class TroopLabelActor(
             cornerRadius = cornerRadius,
         )
         drawRoundRect(
-            color = displayState.ownerColor,
+            color = displayState.baseColor,
             topLeft = boxTopLeft,
             size = boxSize,
             cornerRadius = cornerRadius,
@@ -82,7 +82,7 @@ class TroopLabelActor(
     }
 
     private fun DrawScope.troopTextStyle(): TextStyle = TextStyle(
-        color = Color.White,
+        color = displayState.textColor,
         fontSize = (TROOP_TEXT_SCENE_SIZE / density / fontScale).sp,
     )
 }

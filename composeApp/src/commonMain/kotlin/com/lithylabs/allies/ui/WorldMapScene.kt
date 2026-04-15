@@ -15,12 +15,14 @@ class WorldMapScene(
     private val geometry = WorldMapGeometry(worldMap)
     private val countryActors = geometry.countries.associate { shape ->
         val countryState = currentState.map.getValue(shape.country.id)
-        val ownerColor = Color(players.getValue(countryState.ownerId).colorArgb)
+        val playerColors = PlayerColorPalettes.colorsFor(players.getValue(countryState.ownerId))
         shape.country.id to CountryActor(
             shape = shape,
             geometry = geometry,
             initialDisplayState = CountryDisplayState(
-                ownerColor = ownerColor,
+                baseColor = Color(playerColors.baseArgb),
+                highlightColor = Color(playerColors.highlightArgb),
+                darkColor = Color(playerColors.darkArgb),
                 isSelected = false,
                 isTargeted = false,
                 isHighlighted = false,
@@ -29,13 +31,14 @@ class WorldMapScene(
     }
     private val troopLabelActors = geometry.countries.associate { shape ->
         val countryState = currentState.map.getValue(shape.country.id)
-        val ownerColor = Color(players.getValue(countryState.ownerId).colorArgb)
+        val playerColors = PlayerColorPalettes.colorsFor(players.getValue(countryState.ownerId))
         shape.country.id to TroopLabelActor(
             shape = shape,
             geometry = geometry,
             textMeasurer = textMeasurer,
             initialDisplayState = TroopLabelDisplayState(
-                ownerColor = ownerColor,
+                baseColor = Color(playerColors.baseArgb),
+                textColor = Color(playerColors.textArgb),
                 troopCount = countryState.troopCount,
             ),
         )
@@ -70,9 +73,12 @@ class WorldMapScene(
 
         countryActors.forEach { (countryId, actor) ->
             val countryState = currentState.map.getValue(countryId)
+            val playerColors = PlayerColorPalettes.colorsFor(players.getValue(countryState.ownerId))
             actor.update(
                 CountryDisplayState(
-                    ownerColor = Color(players.getValue(countryState.ownerId).colorArgb),
+                    baseColor = Color(playerColors.baseArgb),
+                    highlightColor = Color(playerColors.highlightArgb),
+                    darkColor = Color(playerColors.darkArgb),
                     isSelected = countryId == selectedCountryId,
                     isTargeted = countryId == targetCountryId,
                     isHighlighted = countryId in highlightedCountryIds,
@@ -81,9 +87,11 @@ class WorldMapScene(
         }
         troopLabelActors.forEach { (countryId, actor) ->
             val countryState = currentState.map.getValue(countryId)
+            val playerColors = PlayerColorPalettes.colorsFor(players.getValue(countryState.ownerId))
             actor.update(
                 TroopLabelDisplayState(
-                    ownerColor = Color(players.getValue(countryState.ownerId).colorArgb),
+                    baseColor = Color(playerColors.baseArgb),
+                    textColor = Color(playerColors.textArgb),
                     troopCount = countryState.troopCount,
                 )
             )

@@ -67,10 +67,9 @@ class CountryActor(
     }
 
     override fun DrawScope.draw() {
-        val ownerColor = displayState.ownerColor
         val fillColor = when {
-            displayState.isHighlighted || displayState.isTargeted -> lighten(ownerColor)
-            else -> ownerColor
+            displayState.isHighlighted || displayState.isTargeted -> displayState.highlightColor
+            else -> displayState.baseColor
         }
 
         withTransform({
@@ -94,12 +93,10 @@ class CountryActor(
     }
 
     private fun strokeColor(): Color = if (displayState.isSelected || displayState.isTargeted) {
-        displayState.ownerColor
+        displayState.darkColor
     } else {
         Color(0xFF90A4AE)
     }
-
-    private fun lighten(color: Color): Color = lerp(color, Color.White, 0.45f)
 
     private fun selectedScale(isSelected: Boolean): Float = if (isSelected) SELECTED_COUNTRY_SCALE else 1f
 

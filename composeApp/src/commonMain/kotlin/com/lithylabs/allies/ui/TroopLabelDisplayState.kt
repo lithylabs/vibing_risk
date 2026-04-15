@@ -3,6 +3,7 @@ package com.lithylabs.allies.ui
 import androidx.compose.ui.graphics.*
 
 data class TroopLabelDisplayState(
-    val ownerColor: Color,
+    val baseColor: Color,
+    val textColor: Color,
     val troopCount: Int,
 )

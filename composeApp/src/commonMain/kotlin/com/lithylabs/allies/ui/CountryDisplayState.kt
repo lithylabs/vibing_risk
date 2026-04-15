@@ -3,7 +3,9 @@ package com.lithylabs.allies.ui
 import androidx.compose.ui.graphics.*
 
 data class CountryDisplayState(
-    val ownerColor: Color,
+    val baseColor: Color,
+    val highlightColor: Color,
+    val darkColor: Color,
     val isSelected: Boolean,
     val isTargeted: Boolean,
     val isHighlighted: Boolean,

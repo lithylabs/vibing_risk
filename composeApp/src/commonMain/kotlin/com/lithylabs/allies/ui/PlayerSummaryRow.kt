@@ -32,7 +32,10 @@ internal fun PlayerSummaryRow(
         Box(
             modifier = Modifier
                 .size(14.dp)
-                .background(Color(summary.player.colorArgb), MaterialTheme.shapes.extraSmall),
+                .background(
+                    Color(PlayerColorPalettes.colorsFor(summary.player).baseArgb),
+                    MaterialTheme.shapes.extraSmall,
+                ),
         )
         Column(
             modifier = Modifier.weight(1f),

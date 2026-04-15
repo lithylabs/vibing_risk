@@ -28,7 +28,7 @@ class GameLogicTest {
         )
 
         assertEquals(playerIds.toSet(), gameState.players.keys)
-        assertEquals(playerIds.size, gameState.players.values.map { it.colorArgb }.distinct().size)
+        assertEquals(playerIds.size, gameState.players.values.map { it.colorPaletteIndex }.distinct().size)
         assertEquals(playerIds, gameState.playerOrder)
         assertEquals(mapConfig.countries.size, gameState.map.size)
         assertTrue(gameState.map.keys.containsAll(mapConfig.countries.map { it.id }))
@@ -177,8 +177,15 @@ class GameLogicTest {
     fun `random ai drafts and advances to next player`() {
         val gameState = testGameState(startingResources = 1).copy(
             players = mapOf(
-                0 to PlayerState(id = 0, colorArgb = 0xFFE53935.toInt(), controller = PlayerController.RandomAi),
-                1 to PlayerState(id = 1, colorArgb = 0xFF1E88E5.toInt()),
+                0 to PlayerState(
+                    id = 0,
+                    colorPaletteIndex = 0,
+                    controller = PlayerController.RandomAi,
+                ),
+                1 to PlayerState(
+                    id = 1,
+                    colorPaletteIndex = 1,
+                ),
             ),
         )
         val mapConfig = testMapConfig().copy(

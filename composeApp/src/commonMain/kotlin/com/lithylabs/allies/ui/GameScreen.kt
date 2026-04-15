@@ -181,7 +181,7 @@ fun GameScreen(
         ScoreOverlay(score = score)
         TurnOverlay(
             currentState = currentState,
-            playerColor = Color(gameState.players.getValue(currentState.playerId).colorArgb),
+            playerColor = Color(PlayerColorPalettes.colorsFor(gameState.players.getValue(currentState.playerId)).baseArgb),
             modifier = Modifier.align(Alignment.TopCenter),
             enabled = inputEnabled,
             onTransition = { controller.endPhase() },

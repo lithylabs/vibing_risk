@@ -77,8 +77,8 @@ private fun testGameState(
     )
     return GameState(
         players = mapOf(
-            0 to PlayerState(id = 0, colorArgb = 0xFFE53935.toInt()),
-            1 to PlayerState(id = 1, colorArgb = 0xFF1E88E5.toInt()),
+            0 to PlayerState(id = 0, colorPaletteIndex = 0),
+            1 to PlayerState(id = 1, colorPaletteIndex = 1),
         ),
         playerOrder = listOf(0, 1),
         map = countries,
