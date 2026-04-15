@@ -173,7 +173,11 @@ fun GameScreen(
                         if (!inputEnabled) {
                             return
                         }
-                        val countryId = worldMapScene.countryIdAt(sceneOffset(tapOffset)) ?: return
+                        val countryId = worldMapScene.countryIdAt(sceneOffset(tapOffset))
+                        if (countryId == null) {
+                            controller.clickEmptyMap()
+                            return
+                        }
                         controller.clickCountry(countryId, isDoubleClick)
                     }
 

@@ -55,6 +55,22 @@ class UiLogicTest {
     }
 
     @Test
+    fun `draft click selects owned country without adjusting when resources are spent`() {
+        val currentState = GameLogic.projectCurrentState(testGameState(startingResources = 0))
+
+        val result = UiLogic.clickCountry(
+            uiState = UiState(troopSliderValue = 2),
+            currentState = currentState,
+            mapConfig = testMapConfig(),
+            country = "a",
+            actionIndex = 0,
+        )
+
+        assertEquals(UiState(selectedCountry = "a", troopSliderValue = 2), result.uiState)
+        assertNull(result.action)
+    }
+
+    @Test
     fun `fortify creates fortify action after selecting two owned countries`() {
         val gameState = testGameState(
             countries = testCountries() + ("b" to CountryState(ownerId = 0, troopCount = 1)),

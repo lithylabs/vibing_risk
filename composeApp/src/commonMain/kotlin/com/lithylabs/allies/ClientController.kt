@@ -35,12 +35,34 @@ class ClientController(
             actionIndex = GameLogic.nextActionIndex(clientState.actions),
             isDoubleClick = isDoubleClick,
         )
+        if (result.action == null && result.uiState == uiState) {
+            clearSelection()
+            return
+        }
+
         uiState = result.uiState
         refreshState()
 
         result.action?.let { action ->
             handleActionResult(submitAction(action))
         }
+    }
+
+    fun clickEmptyMap() {
+        val clientState = state.value
+        if (!clientState.inputEnabled) {
+            return
+        }
+
+        clearSelection()
+    }
+
+    private fun clearSelection() {
+        uiState = uiState.copy(
+            selectedCountry = null,
+            targetCountry = null,
+        )
+        refreshState()
     }
 
     fun endPhase() {

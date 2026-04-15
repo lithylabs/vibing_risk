@@ -24,16 +24,21 @@ object UiLogic {
         countryState: CountryState,
         actionIndex: Int,
     ): UiLogicResult {
-        if (countryState.ownerId != currentState.playerId || currentState.resources <= 0) {
+        if (countryState.ownerId != currentState.playerId) {
             return UiLogicResult(uiState)
+        }
+
+        val updatedUiState = uiState.copy(
+            selectedCountry = country,
+            targetCountry = null,
+        )
+        if (currentState.resources <= 0) {
+            return UiLogicResult(updatedUiState)
         }
 
         val draftedTroops = uiState.troopSliderValue.coerceIn(1, currentState.resources)
         return UiLogicResult(
-            uiState = uiState.copy(
-                selectedCountry = country,
-                targetCountry = null,
-            ),
+            uiState = updatedUiState,
             action = GameAction.AdjustDraftTroops(
                 actionIndex = actionIndex,
                 country = country,
