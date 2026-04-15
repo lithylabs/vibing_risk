@@ -11,6 +11,7 @@ class GameActionAnimationCoordinator(
         DraftTroopAnimationHandler(),
         AttackTroopLossAnimationHandler(),
         TargetCountryAnimationHandler(),
+        FortifyRouteAnimationHandler(),
     ),
     initialActionCount: Int = 0,
 ) {

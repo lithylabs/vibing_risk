@@ -76,6 +76,21 @@ class WorldMapScene(
         )
     }
 
+    fun createFortifyRouteActor(
+        sourceCountryId: String,
+        targetCountryId: String,
+    ): FortifyRouteActor? {
+        val route = shortestOwnedRoute(sourceCountryId, targetCountryId)
+            .map { countryId -> geometry.countryById[countryId] ?: return null }
+        if (route.size < 2) {
+            return null
+        }
+        return FortifyRouteActor(
+            routeShapes = route,
+            geometry = geometry,
+        )
+    }
+
     fun update(
         currentState: GameState,
         uiState: UiState,
@@ -121,6 +136,45 @@ class WorldMapScene(
     }
 
     fun countryIdAt(sceneOffset: SceneOffset): String? = geometry.countryIdAt(sceneOffset)
+
+    private fun shortestOwnedRoute(
+        sourceCountryId: String,
+        targetCountryId: String,
+    ): List<String> {
+        val ownerId = currentState.map[sourceCountryId]?.ownerId ?: return emptyList()
+        if (currentState.map[targetCountryId]?.ownerId != ownerId) return emptyList()
+
+        val previousCountryById = mutableMapOf<String, String?>()
+        val pending = ArrayDeque<String>()
+        previousCountryById[sourceCountryId] = null
+        pending.add(sourceCountryId)
+
+        while (pending.isNotEmpty()) {
+            val countryId = pending.removeFirst()
+            if (countryId == targetCountryId) {
+                break
+            }
+            MapLogic.adjacentCountryIds(worldMap, countryId)
+                .filter { adjacentCountryId -> currentState.map[adjacentCountryId]?.ownerId == ownerId }
+                .filterNot { adjacentCountryId -> adjacentCountryId in previousCountryById }
+                .forEach { adjacentCountryId ->
+                    previousCountryById[adjacentCountryId] = countryId
+                    pending.add(adjacentCountryId)
+                }
+        }
+
+        if (targetCountryId !in previousCountryById) {
+            return emptyList()
+        }
+
+        val route = mutableListOf<String>()
+        var countryId: String? = targetCountryId
+        while (countryId != null) {
+            route += countryId
+            countryId = previousCountryById[countryId]
+        }
+        return route.asReversed()
+    }
 
     private fun highlightedCountryIds(selectedCountryId: String?): Set<String> {
         if (selectedCountryId == null) return emptySet()
