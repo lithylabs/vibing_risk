@@ -1,5 +1,6 @@
 package com.lithylabs.allies.ui
 
+import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -142,7 +143,11 @@ fun GameScreen(
 
     val inputEnabled = clientState.inputEnabled
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFFE6E8EB))
+    ) {
         KubrikoViewport(
             modifier = Modifier.fillMaxSize(),
             kubriko = kubriko,
