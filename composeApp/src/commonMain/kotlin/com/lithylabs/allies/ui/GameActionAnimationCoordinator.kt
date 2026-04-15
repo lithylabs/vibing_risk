@@ -7,7 +7,10 @@ class GameActionAnimationCoordinator(
     private val localPlayerId: Int,
     private val worldMapScene: WorldMapScene,
     private val actorManager: ActorManager,
-    private val handlers: List<GameActionAnimationHandler> = listOf(DraftTroopAnimationHandler()),
+    private val handlers: List<GameActionAnimationHandler> = listOf(
+        DraftTroopAnimationHandler(),
+        TargetCountryAnimationHandler(),
+    ),
     initialActionCount: Int = 0,
 ) {
     private var previousActionCount = initialActionCount
@@ -28,5 +31,18 @@ class GameActionAnimationCoordinator(
             handlers.forEach { handler -> handler.handle(action, context) }
         }
         previousActionCount = actions.size
+    }
+
+    fun updateUiState(
+        uiState: UiState,
+        actions: List<GameAction>,
+    ) {
+        val context = GameActionAnimationContext(
+            actions = actions,
+            localPlayerId = localPlayerId,
+            worldMapScene = worldMapScene,
+            actorManager = actorManager,
+        )
+        handlers.forEach { handler -> handler.updateUiState(uiState, context) }
     }
 }

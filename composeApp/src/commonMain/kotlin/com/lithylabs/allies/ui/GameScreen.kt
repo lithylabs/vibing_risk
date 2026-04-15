@@ -103,6 +103,10 @@ fun GameScreen(
         animationCoordinator.update(clientState.actions)
     }
 
+    LaunchedEffect(clientState.uiState, clientState.actions, animationCoordinator) {
+        animationCoordinator.updateUiState(clientState.uiState, clientState.actions)
+    }
+
     LaunchedEffect(currentState.map, localPlayerId) {
         val activePlayerIds = activePlayerIds(currentState.map)
         val eliminatedPlayerIds = previousActivePlayerIds - activePlayerIds

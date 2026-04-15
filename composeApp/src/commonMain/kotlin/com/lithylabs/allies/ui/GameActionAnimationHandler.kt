@@ -7,4 +7,9 @@ interface GameActionAnimationHandler {
         action: GameAction,
         context: GameActionAnimationContext,
     )
+
+    fun updateUiState(
+        uiState: UiState,
+        context: GameActionAnimationContext,
+    ) = Unit
 }

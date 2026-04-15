@@ -32,7 +32,7 @@ class CountryActor(
         initialPivot = geometry.bodyPivot,
     )
 
-    private val countryStroke = Stroke(width = 1f)
+    private val countryStroke = Stroke(width = 0.6f)
     private var displayState = initialDisplayState
     private var displayedScale = selectedScale(initialDisplayState.isSelected)
     private var scaleAnimationStart = displayedScale
@@ -86,16 +86,10 @@ class CountryActor(
             )
             drawPath(
                 path = shape.path,
-                color = strokeColor(),
+                color = Color.Black,
                 style = countryStroke,
             )
         }
-    }
-
-    private fun strokeColor(): Color = if (displayState.isSelected || displayState.isTargeted) {
-        displayState.darkColor
-    } else {
-        Color(0xFF90A4AE)
     }
 
     private fun selectedScale(isSelected: Boolean): Float = if (isSelected) SELECTED_COUNTRY_SCALE else 1f

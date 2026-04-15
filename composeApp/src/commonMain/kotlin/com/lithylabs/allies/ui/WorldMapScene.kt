@@ -61,6 +61,19 @@ class WorldMapScene(
         )
     }
 
+    fun createTargetCountryArrowActor(
+        sourceCountryId: String,
+        targetCountryId: String,
+    ): TargetCountryArrowActor? {
+        val sourceShape = geometry.countryById[sourceCountryId] ?: return null
+        val targetShape = geometry.countryById[targetCountryId] ?: return null
+        return TargetCountryArrowActor(
+            sourceShape = sourceShape,
+            targetShape = targetShape,
+            geometry = geometry,
+        )
+    }
+
     fun update(
         currentState: GameState,
         uiState: UiState,
