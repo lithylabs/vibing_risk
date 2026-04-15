@@ -23,6 +23,7 @@ class WorldMapScene(
                 baseColor = Color(playerColors.baseArgb),
                 highlightColor = Color(playerColors.highlightArgb),
                 darkColor = Color(playerColors.darkArgb),
+                targetBorderColor = null,
                 isSelected = false,
                 isTargeted = false,
                 isHighlighted = false,
@@ -83,6 +84,10 @@ class WorldMapScene(
         val selectedCountryId = uiState.selectedCountry
         val targetCountryId = uiState.targetCountry
         val highlightedCountryIds = highlightedCountryIds(selectedCountryId)
+        val selectedCountryDarkColor = selectedCountryId
+            ?.let { currentState.map[it]?.ownerId }
+            ?.let { ownerId -> players[ownerId] }
+            ?.let { player -> Color(PlayerColorPalettes.colorsFor(player).darkArgb) }
 
         countryActors.forEach { (countryId, actor) ->
             val countryState = currentState.map.getValue(countryId)
@@ -92,6 +97,7 @@ class WorldMapScene(
                     baseColor = Color(playerColors.baseArgb),
                     highlightColor = Color(playerColors.highlightArgb),
                     darkColor = Color(playerColors.darkArgb),
+                    targetBorderColor = selectedCountryDarkColor,
                     isSelected = countryId == selectedCountryId,
                     isTargeted = countryId == targetCountryId,
                     isHighlighted = countryId in highlightedCountryIds,
@@ -115,13 +121,17 @@ class WorldMapScene(
 
     private fun highlightedCountryIds(selectedCountryId: String?): Set<String> {
         if (selectedCountryId == null) return emptySet()
+        val selectedCountryState = currentState.map[selectedCountryId] ?: return emptySet()
         return when (currentState.phase) {
             TurnPhase.Draft -> emptySet()
-            TurnPhase.Attack -> geometry.countryById[selectedCountryId]
-                ?.country
-                ?.connectedCountries
-                ?.toSet()
-                ?: emptySet()
+            TurnPhase.Attack -> {
+                if (selectedCountryState.ownerId != currentState.playerId || selectedCountryState.troopCount <= 1) {
+                    return emptySet()
+                }
+                MapLogic.adjacentCountryIds(worldMap, selectedCountryId)
+                    .filter { countryId -> currentState.map[countryId]?.ownerId != currentState.playerId }
+                    .toSet()
+            }
 
             TurnPhase.Fortify -> MapLogic.connectedOwnedCountryIds(
                 mapConfig = worldMap,

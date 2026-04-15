@@ -10,14 +10,14 @@ class CountryActor(
     private val shape: CountryShape,
     geometry: WorldMapGeometry,
     initialDisplayState: CountryDisplayState,
-) : Visible, Dynamic {
+) : Visible {
     companion object {
-        private const val SELECTED_COUNTRY_SCALE = 1.05f
-        private const val SELECTION_ANIMATION_DURATION_MS = 500f
+        private val DefaultBorderColor = Color(0xFF2F3338)
+        private const val COUNTRY_STROKE_WIDTH = 0.6f
+        private const val ACTIVE_COUNTRY_STROKE_WIDTH = COUNTRY_STROKE_WIDTH * 2f
     }
 
     override val shouldClip = false
-    override val isAlwaysActive = true
     override val drawingOrder: Float
         get() = when {
             displayState.isSelected -> -2f
@@ -32,76 +32,38 @@ class CountryActor(
         initialPivot = geometry.bodyPivot,
     )
 
-    private val countryStroke = Stroke(width = 0.6f)
+    private val countryStroke = Stroke(width = COUNTRY_STROKE_WIDTH)
+    private val activeCountryStroke = Stroke(width = ACTIVE_COUNTRY_STROKE_WIDTH)
     private var displayState = initialDisplayState
-    private var displayedScale = selectedScale(initialDisplayState.isSelected)
-    private var scaleAnimationStart = displayedScale
-    private var scaleAnimationTarget = displayedScale
-    private var scaleAnimationElapsedMs = SELECTION_ANIMATION_DURATION_MS
 
     fun update(displayState: CountryDisplayState) {
-        if (this.displayState.isSelected != displayState.isSelected) {
-            scaleAnimationStart = displayedScale
-            scaleAnimationTarget = selectedScale(displayState.isSelected)
-            scaleAnimationElapsedMs = 0f
-        }
         this.displayState = displayState
-    }
-
-    override fun update(deltaTimeInMilliseconds: Int) {
-        if (scaleAnimationElapsedMs >= SELECTION_ANIMATION_DURATION_MS) {
-            displayedScale = scaleAnimationTarget
-            return
-        }
-
-        scaleAnimationElapsedMs = minOf(
-            SELECTION_ANIMATION_DURATION_MS,
-            scaleAnimationElapsedMs + deltaTimeInMilliseconds,
-        )
-        val progress = easeOutCubic(scaleAnimationElapsedMs / SELECTION_ANIMATION_DURATION_MS)
-        displayedScale = lerpFloat(
-            start = scaleAnimationStart,
-            stop = scaleAnimationTarget,
-            fraction = progress,
-        )
     }
 
     override fun DrawScope.draw() {
         val fillColor = when {
-            displayState.isHighlighted || displayState.isTargeted -> displayState.highlightColor
+            displayState.isSelected || displayState.isHighlighted || displayState.isTargeted -> displayState.highlightColor
             else -> displayState.baseColor
         }
-
-        withTransform({
-            scale(
-                scaleX = displayedScale,
-                scaleY = displayedScale,
-                pivot = shape.center,
-            )
-        }) {
-            drawPath(
-                path = shape.path,
-                color = fillColor,
-                style = Fill,
-            )
-            drawPath(
-                path = shape.path,
-                color = Color.Black,
-                style = countryStroke,
-            )
+        val borderColor = when {
+            displayState.isTargeted -> displayState.targetBorderColor ?: displayState.darkColor
+            displayState.isSelected -> displayState.darkColor
+            else -> DefaultBorderColor
         }
-    }
+        val borderStroke = when {
+            displayState.isSelected || displayState.isTargeted -> activeCountryStroke
+            else -> countryStroke
+        }
 
-    private fun selectedScale(isSelected: Boolean): Float = if (isSelected) SELECTED_COUNTRY_SCALE else 1f
-
-    private fun lerpFloat(
-        start: Float,
-        stop: Float,
-        fraction: Float,
-    ): Float = start + (stop - start) * fraction
-
-    private fun easeOutCubic(progress: Float): Float {
-        val remaining = 1f - progress.coerceIn(0f, 1f)
-        return 1f - remaining * remaining * remaining
+        drawPath(
+            path = shape.path,
+            color = fillColor,
+            style = Fill,
+        )
+        drawPath(
+            path = shape.path,
+            color = borderColor,
+            style = borderStroke,
+        )
     }
 }
