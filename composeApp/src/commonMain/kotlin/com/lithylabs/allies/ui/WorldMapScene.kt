@@ -10,7 +10,7 @@ class WorldMapScene(
     private val worldMap: MapConfig,
     private var currentState: GameState,
     private val players: Map<Int, PlayerState>,
-    textMeasurer: TextMeasurer,
+    private val textMeasurer: TextMeasurer,
 ) {
     private val geometry = WorldMapGeometry(worldMap)
     private val countryActors = geometry.countries.associate { shape ->
@@ -42,6 +42,21 @@ class WorldMapScene(
     }
 
     val actors: List<Visible> = countryActors.values.toList() + troopLabelActors.values.toList()
+
+    fun createDraftTroopPopupActor(
+        countryId: String,
+        delta: Int,
+        onFinished: (DraftTroopPopupActor) -> Unit,
+    ): DraftTroopPopupActor? {
+        val shape = geometry.countryById[countryId] ?: return null
+        return DraftTroopPopupActor(
+            shape = shape,
+            geometry = geometry,
+            delta = delta,
+            textMeasurer = textMeasurer,
+            onFinished = onFinished,
+        )
+    }
 
     fun update(
         currentState: GameState,

@@ -62,10 +62,19 @@ fun GameScreen(
         )
     }
     val viewportManager = remember(kubriko) { kubriko.get(ViewportManager::class) }
+    val actorManager = remember(kubriko) { kubriko.get(ActorManager::class) }
     val viewportSize by viewportManager.size.collectAsState()
     val viewportTopLeft by viewportManager.topLeft.collectAsState()
     val viewportScaleFactor by viewportManager.scaleFactor.collectAsState()
     var hasAppliedInitialFit by remember(worldMap) { mutableStateOf(false) }
+    val animationCoordinator = remember(worldMapScene, actorManager, localPlayerId) {
+        GameActionAnimationCoordinator(
+            localPlayerId = localPlayerId,
+            worldMapScene = worldMapScene,
+            actorManager = actorManager,
+            initialActionCount = clientState.actions.size,
+        )
+    }
 
     LaunchedEffect(worldMap, viewportSize, hasAppliedInitialFit) {
         if (!hasAppliedInitialFit && viewportSize != Size.Zero) {
@@ -88,6 +97,10 @@ fun GameScreen(
 
     DisposableEffect(kubriko) {
         onDispose { kubriko.dispose() }
+    }
+
+    LaunchedEffect(clientState.actions, animationCoordinator) {
+        animationCoordinator.update(clientState.actions)
     }
 
     LaunchedEffect(currentState.map, localPlayerId) {
