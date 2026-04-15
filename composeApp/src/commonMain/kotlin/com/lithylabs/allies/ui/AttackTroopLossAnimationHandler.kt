@@ -1,0 +1,41 @@
+package com.lithylabs.allies.ui
+
+import com.lithylabs.allies.game.*
+
+class AttackTroopLossAnimationHandler : GameActionAnimationHandler {
+    override fun handle(
+        action: GameAction,
+        context: GameActionAnimationContext,
+    ) {
+        if (action !is GameAction.AttackCountry) {
+            return
+        }
+
+        showLoss(
+            countryId = action.attackerCountry,
+            lossCount = action.attackerLosses,
+            context = context,
+        )
+        showLoss(
+            countryId = action.defenderCountry,
+            lossCount = action.defenderLosses,
+            context = context,
+        )
+    }
+
+    private fun showLoss(
+        countryId: String,
+        lossCount: Int,
+        context: GameActionAnimationContext,
+    ) {
+        if (lossCount <= 0) {
+            return
+        }
+
+        context.worldMapScene.createDraftTroopPopupActor(
+            countryId = countryId,
+            delta = -lossCount,
+            onFinished = { actor -> context.actorManager.remove(actor) },
+        )?.let { actor -> context.actorManager.add(actor) }
+    }
+}
