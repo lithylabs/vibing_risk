@@ -30,6 +30,7 @@ fun GameScreen(
     val currentState = clientState.currentState
     val localPlayerId = clientState.playerId
     val uiState = clientState.uiState
+    val draftedTroopsByCountry = currentDraftTroopsByCountry(clientState.actions, currentState)
     var previousActivePlayerIds by remember(worldMap, gameState.playerOrder) {
         mutableStateOf(activePlayerIds(currentState.map))
     }
@@ -46,7 +47,7 @@ fun GameScreen(
         )
     }
     SideEffect {
-        worldMapScene.update(currentState, uiState)
+        worldMapScene.update(currentState, uiState, draftedTroopsByCountry)
     }
 
     val kubriko = remember(worldMap) {
@@ -235,5 +236,33 @@ fun GameScreen(
 
 private fun activePlayerIds(countries: Map<String, CountryState>): Set<Int> =
     countries.values.map { it.ownerId }.toSet()
+
+private fun currentDraftTroopsByCountry(
+    actions: List<GameAction>,
+    currentState: GameState,
+): Map<String, Int> {
+    if (currentState.phase != TurnPhase.Draft) {
+        return emptyMap()
+    }
+
+    val draftStartIndex = actions.indexOfLast { action ->
+        when (action) {
+            is GameAction.StartTurn -> action.playerId == currentState.playerId
+            is GameAction.ResumeDraft -> true
+            else -> false
+        }
+    }
+    if (draftStartIndex < 0) {
+        return emptyMap()
+    }
+
+    val draftedTroopsByCountry = mutableMapOf<String, Int>()
+    actions.drop(draftStartIndex + 1)
+        .filterIsInstance<GameAction.AdjustDraftTroops>()
+        .forEach { action ->
+            draftedTroopsByCountry[action.country] = (draftedTroopsByCountry[action.country] ?: 0) + action.numberTroops
+        }
+    return draftedTroopsByCountry.filterValues { draftedTroops -> draftedTroops > 0 }
+}
 
 private fun playerLabel(playerId: Int): String = "Player ${playerId + 1}"

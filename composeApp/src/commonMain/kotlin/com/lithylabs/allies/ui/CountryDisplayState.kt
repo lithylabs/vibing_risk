@@ -10,4 +10,5 @@ data class CountryDisplayState(
     val isSelected: Boolean,
     val isTargeted: Boolean,
     val isHighlighted: Boolean,
+    val draftedTroops: Int,
 )

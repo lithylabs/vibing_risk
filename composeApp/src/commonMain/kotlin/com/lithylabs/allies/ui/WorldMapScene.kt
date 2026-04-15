@@ -27,6 +27,7 @@ class WorldMapScene(
                 isSelected = false,
                 isTargeted = false,
                 isHighlighted = false,
+                draftedTroops = 0,
             ),
         )
     }
@@ -78,6 +79,7 @@ class WorldMapScene(
     fun update(
         currentState: GameState,
         uiState: UiState,
+        draftedTroopsByCountry: Map<String, Int>,
     ) {
         this.currentState = currentState
 
@@ -101,6 +103,7 @@ class WorldMapScene(
                     isSelected = countryId == selectedCountryId,
                     isTargeted = countryId == targetCountryId,
                     isHighlighted = countryId in highlightedCountryIds,
+                    draftedTroops = draftedTroopsByCountry[countryId] ?: 0,
                 )
             )
         }
