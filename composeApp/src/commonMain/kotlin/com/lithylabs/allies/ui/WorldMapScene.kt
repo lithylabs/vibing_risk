@@ -13,6 +13,9 @@ class WorldMapScene(
     private val textMeasurer: TextMeasurer,
 ) {
     private val geometry = WorldMapGeometry(worldMap)
+    private var latestUiState = UiState()
+    private var latestDraftedTroopsByCountry: Map<String, Int> = emptyMap()
+    private var attackSelectionHold: Pair<String, String>? = null
     private val countryActors = geometry.countries.associate { shape ->
         val countryState = currentState.map.getValue(shape.country.id)
         val playerColors = PlayerColorPalettes.colorsFor(players.getValue(countryState.ownerId))
@@ -91,15 +94,53 @@ class WorldMapScene(
         )
     }
 
+    fun createAttackSelectionHoldActor(
+        attackerCountryId: String,
+        defenderCountryId: String,
+        onFinished: (AttackSelectionHoldActor) -> Unit,
+    ): AttackSelectionHoldActor {
+        holdAttackSelection(attackerCountryId, defenderCountryId)
+        return AttackSelectionHoldActor(
+            geometry = geometry,
+            attackerCountryId = attackerCountryId,
+            defenderCountryId = defenderCountryId,
+            worldMapScene = this,
+            onFinished = onFinished,
+        )
+    }
+
     fun update(
         currentState: GameState,
         uiState: UiState,
         draftedTroopsByCountry: Map<String, Int>,
     ) {
         this.currentState = currentState
+        latestUiState = uiState
+        latestDraftedTroopsByCountry = draftedTroopsByCountry
+        updateActors()
+    }
 
-        val selectedCountryId = uiState.selectedCountry
-        val targetCountryId = uiState.targetCountry
+    fun holdAttackSelection(
+        attackerCountryId: String,
+        defenderCountryId: String,
+    ) {
+        attackSelectionHold = attackerCountryId to defenderCountryId
+        updateActors()
+    }
+
+    fun clearAttackSelectionHold(
+        attackerCountryId: String,
+        defenderCountryId: String,
+    ) {
+        if (attackSelectionHold == attackerCountryId to defenderCountryId) {
+            attackSelectionHold = null
+            updateActors()
+        }
+    }
+
+    private fun updateActors() {
+        val selectedCountryId = latestUiState.selectedCountry ?: attackSelectionHold?.first
+        val targetCountryId = latestUiState.targetCountry ?: attackSelectionHold?.second
         val highlightedCountryIds = highlightedCountryIds(selectedCountryId)
         val selectedCountryDarkColor = selectedCountryId
             ?.let { currentState.map[it]?.ownerId }
@@ -118,7 +159,7 @@ class WorldMapScene(
                     isSelected = countryId == selectedCountryId,
                     isTargeted = countryId == targetCountryId,
                     isHighlighted = countryId in highlightedCountryIds,
-                    draftedTroops = draftedTroopsByCountry[countryId] ?: 0,
+                    draftedTroops = latestDraftedTroopsByCountry[countryId] ?: 0,
                 )
             )
         }
