@@ -145,12 +145,14 @@ object UiLogic {
 
         val maxTroops = maxFortifyTroops(selectedCountryState)
         return UiLogicResult(
-            uiState = uiState.copy(targetCountry = country),
-            action = GameAction.FortifyCountry(
+            uiState = uiState.copy(
+                targetCountry = country,
+                troopSliderValue = maxTroops,
+            ),
+            action = GameAction.TargetFortifyCountry(
                 actionIndex = actionIndex,
                 sourceCountry = selectedCountry,
                 targetCountry = country,
-                numberTroops = uiState.troopSliderValue.coerceIn(1, maxTroops),
             ),
         )
     }

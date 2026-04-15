@@ -31,6 +31,7 @@ fun GameScreen(
     val currentState = clientState.currentState
     val localPlayerId = clientState.playerId
     val uiState = clientState.uiState
+    val displayState = currentState.withPendingFortifyPreview(uiState)
     val draftedTroopsByCountry = currentDraftTroopsByCountry(clientState.actions, currentState)
     var previousActivePlayerIds by remember(worldMap, gameState.playerOrder) {
         mutableStateOf(activePlayerIds(currentState.map))
@@ -48,7 +49,7 @@ fun GameScreen(
         )
     }
     SideEffect {
-        worldMapScene.update(currentState, uiState, draftedTroopsByCountry)
+        worldMapScene.update(displayState, uiState, draftedTroopsByCountry)
     }
 
     val kubriko = remember(worldMap) {
@@ -228,6 +229,8 @@ fun GameScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 onValueChange = controller::changeTroopSlider,
                 onDefaultClick = controller::showDefaultDraftSlider,
+                onPrimaryAction = controller::submitFortify,
+                onSecondaryAction = controller::cancelFortify,
             )
         }
         outcomeOverlay?.let { state ->
@@ -251,5 +254,32 @@ private fun currentDraftTroopsByCountry(
     actions: List<GameAction>,
     currentState: GameState,
 ): Map<String, Int> = GameLogic.currentDraftTroopsByCountry(actions, currentState)
+
+private fun GameState.withPendingFortifyPreview(uiState: UiState): GameState {
+    if (phase != TurnPhase.Fortify) {
+        return this
+    }
+
+    val sourceCountry = uiState.selectedCountry ?: return this
+    val targetCountry = uiState.targetCountry ?: return this
+    if (sourceCountry == targetCountry) {
+        return this
+    }
+
+    val sourceState = map[sourceCountry] ?: return this
+    val targetState = map[targetCountry] ?: return this
+    if (sourceState.ownerId != playerId || targetState.ownerId != playerId) {
+        return this
+    }
+    if (sourceState.troopCount <= 1) {
+        return this
+    }
+
+    val movedTroops = uiState.troopSliderValue.coerceIn(1, sourceState.troopCount - 1)
+    return copy(
+        map = map + (sourceCountry to sourceState.copy(troopCount = sourceState.troopCount - movedTroops)) +
+            (targetCountry to targetState.copy(troopCount = targetState.troopCount + movedTroops)),
+    )
+}
 
 private fun playerLabel(playerId: Int): String = "Player ${playerId + 1}"

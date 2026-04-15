@@ -591,16 +591,29 @@ class GameLogicTest {
             startingResources = 0,
         )
 
-        val updatedState = GameLogic.applyAction(
+        val targeted = GameLogic.applyActionWithActions(
             gameState = gameState,
             mapConfig = testMapConfig(),
-            action = GameAction.FortifyCountry(
+            action = GameAction.TargetFortifyCountry(
                 actionIndex = 2,
                 sourceCountry = "a",
                 targetCountry = "c",
             ),
         )
-        val currentState = GameLogic.projectCurrentState(updatedState)
+        val fortified = GameLogic.applyActionWithActions(
+            gameState = targeted.gameState,
+            mapConfig = testMapConfig(),
+            action = GameAction.FortifyCountry(
+                actionIndex = 3,
+                sourceCountry = "a",
+                targetCountry = "c",
+            ),
+            actionHistory = listOf(
+                GameAction.EndDraft(actionIndex = 0),
+                GameAction.EndAttack(actionIndex = 1),
+            ) + targeted.actions,
+        )
+        val currentState = GameLogic.projectCurrentState(fortified.gameState)
 
         assertEquals(2, currentState.map.getValue("a").troopCount)
         assertEquals(2, currentState.map.getValue("c").troopCount)

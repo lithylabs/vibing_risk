@@ -6,4 +6,6 @@ data class ClientTroopSlider(
     val max: Int,
     val value: Int,
     val defaultClickValue: Int? = null,
+    val primaryActionLabel: String? = null,
+    val secondaryActionLabel: String? = null,
 )

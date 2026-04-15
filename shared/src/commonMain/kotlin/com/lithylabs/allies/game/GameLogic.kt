@@ -212,6 +212,20 @@ object GameLogic {
         return draftedTroopsByCountry.filterValues { draftedTroops -> draftedTroops > 0 }
     }
 
+    fun pendingFortifyTarget(actions: List<GameAction>): Pair<String, String>? {
+        var pendingTarget: Pair<String, String>? = null
+        actions.sinceLastStartTurn().forEach { action ->
+            when (action) {
+                is GameAction.TargetFortifyCountry -> pendingTarget = action.sourceCountry to action.targetCountry
+                is GameAction.CancelFortify,
+                is GameAction.FortifyCountry,
+                is GameAction.EndTurn -> pendingTarget = null
+                else -> Unit
+            }
+        }
+        return pendingTarget
+    }
+
     fun endAttack(gameState: GameState): GameState {
         val actionIndex = nextActionIndex()
         return applyAction(gameState, mapConfig = emptyMapConfig(), action = GameAction.EndAttack(actionIndex))
@@ -424,23 +438,26 @@ object GameLogic {
 
         is GameAction.AwardCard -> action
 
+        is GameAction.TargetFortifyCountry -> {
+            require(currentState.phase == TurnPhase.Fortify) { "Countries can only be targeted for fortify during the fortify phase." }
+            require(!actionHistory.sinceLastStartTurn().any { it is GameAction.FortifyCountry }) { "Can only fortify once per turn." }
+            requireCanFortify(currentState, mapConfig, action.sourceCountry, action.targetCountry)
+            action
+        }
+
+        is GameAction.CancelFortify -> {
+            require(currentState.phase == TurnPhase.Fortify) { "Can only cancel fortify during the fortify phase." }
+            action
+        }
+
         is GameAction.FortifyCountry -> {
             require(currentState.phase == TurnPhase.Fortify) { "Countries can only be fortified during the fortify phase." }
             require(action.numberTroops > 0) { "Must fortify with at least one troop." }
             require(!actionHistory.sinceLastStartTurn().any { it is GameAction.FortifyCountry }) { "Can only fortify once per turn." }
-            val sourceState = currentState.map.getValue(action.sourceCountry)
-            val targetState = currentState.map.getValue(action.targetCountry)
-            require(sourceState.ownerId == currentState.playerId) { "Player ${currentState.playerId} does not own ${action.sourceCountry}." }
-            require(targetState.ownerId == currentState.playerId) { "Player ${currentState.playerId} does not own ${action.targetCountry}." }
-            require(action.sourceCountry != action.targetCountry) { "Source and target countries must differ." }
-            val connectedOwnedCountryIds = MapLogic.connectedOwnedCountryIds(
-                mapConfig = mapConfig,
-                countries = currentState.map,
-                sourceCountry = action.sourceCountry,
-            )
-            require(action.targetCountry in connectedOwnedCountryIds) {
-                "${action.sourceCountry} is not connected to ${action.targetCountry}."
+            require(pendingFortifyTarget(actionHistory) == action.sourceCountry to action.targetCountry) {
+                "Fortify must match the targeted fortify countries."
             }
+            val sourceState = requireCanFortify(currentState, mapConfig, action.sourceCountry, action.targetCountry)
             require(sourceState.troopCount > action.numberTroops) { "Source country must keep at least one troop." }
             action
         }
@@ -537,6 +554,10 @@ object GameLogic {
         is GameAction.ResumeDraft -> gameState.copy(phase = TurnPhase.Draft)
 
         is GameAction.AwardCard -> gameState
+
+        is GameAction.TargetFortifyCountry -> gameState
+
+        is GameAction.CancelFortify -> gameState
 
         is GameAction.FortifyCountry -> gameState.copy(
             map = gameState.map
@@ -757,6 +778,26 @@ object GameLogic {
         require(sourceCountry != targetCountry) { "Source and target countries must differ." }
         require(MapLogic.areAdjacent(mapConfig, sourceCountry, targetCountry)) { "$sourceCountry is not connected to $targetCountry." }
         require(sourceState.troopCount > 1) { "Source country must keep at least one troop." }
+    }
+
+    private fun requireCanFortify(
+        currentState: GameState,
+        mapConfig: MapConfig,
+        sourceCountry: String,
+        targetCountry: String,
+    ): CountryState {
+        val sourceState = currentState.map.getValue(sourceCountry)
+        val targetState = currentState.map.getValue(targetCountry)
+        require(sourceState.ownerId == currentState.playerId) { "Player ${currentState.playerId} does not own $sourceCountry." }
+        require(targetState.ownerId == currentState.playerId) { "Player ${currentState.playerId} does not own $targetCountry." }
+        require(sourceCountry != targetCountry) { "Source and target countries must differ." }
+        val connectedOwnedCountryIds = MapLogic.connectedOwnedCountryIds(
+            mapConfig = mapConfig,
+            countries = currentState.map,
+            sourceCountry = sourceCountry,
+        )
+        require(targetCountry in connectedOwnedCountryIds) { "$sourceCountry is not connected to $targetCountry." }
+        return sourceState
     }
 
     private fun nextPlayerTurn(

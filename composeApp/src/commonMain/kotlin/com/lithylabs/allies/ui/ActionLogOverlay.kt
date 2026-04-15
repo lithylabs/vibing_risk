@@ -84,6 +84,8 @@ private fun describeAction(
         is GameAction.PlayerEliminated -> "$playerLabel eliminated Player ${action.playerId + 1}"
         is GameAction.ResumeDraft -> "$playerLabel resumed draft"
         is GameAction.AwardCard -> "$playerLabel drew a card"
+        is GameAction.TargetFortifyCountry -> "$playerLabel targeted fortify to ${countryName(action.targetCountry)}"
+        is GameAction.CancelFortify -> "$playerLabel canceled fortify"
         is GameAction.FortifyCountry -> "$playerLabel fortified ${countryName(action.targetCountry)}"
         is GameAction.TradeCards -> "$playerLabel traded cards for ${action.troopBonus} troops"
         is GameAction.EndDraft -> "$playerLabel ended draft"

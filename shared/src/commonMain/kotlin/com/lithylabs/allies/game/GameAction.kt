@@ -72,6 +72,16 @@ sealed interface GameAction {
         val cardId: String,
     ) : GameAction
 
+    data class TargetFortifyCountry(
+        override val actionIndex: Int,
+        val sourceCountry: String,
+        val targetCountry: String,
+    ) : GameAction
+
+    data class CancelFortify(
+        override val actionIndex: Int,
+    ) : GameAction
+
     data class FortifyCountry(
         override val actionIndex: Int,
         val sourceCountry: String,

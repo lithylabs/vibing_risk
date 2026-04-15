@@ -71,7 +71,7 @@ class UiLogicTest {
     }
 
     @Test
-    fun `fortify creates fortify action after selecting two owned countries`() {
+    fun `fortify targets country after selecting two owned countries`() {
         val gameState = testGameState(
             countries = testCountries() + ("b" to CountryState(ownerId = 0, troopCount = 1)),
             actions = listOf(
@@ -97,7 +97,8 @@ class UiLogicTest {
             actionIndex = 2,
         )
 
-        assertEquals(GameAction.FortifyCountry(2, "a", "b", 2), fortifyResult.action)
+        assertEquals(UiState(selectedCountry = "a", targetCountry = "b", troopSliderValue = 2), fortifyResult.uiState)
+        assertEquals(GameAction.TargetFortifyCountry(2, "a", "b"), fortifyResult.action)
     }
 
     @Test
@@ -131,6 +132,7 @@ class UiLogicTest {
             actionIndex = 2,
         )
 
-        assertEquals(GameAction.FortifyCountry(2, "a", "c", 2), fortifyResult.action)
+        assertEquals(UiState(selectedCountry = "a", targetCountry = "c", troopSliderValue = 2), fortifyResult.uiState)
+        assertEquals(GameAction.TargetFortifyCountry(2, "a", "c"), fortifyResult.action)
     }
 }

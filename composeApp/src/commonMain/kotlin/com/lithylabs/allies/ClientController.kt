@@ -27,6 +27,10 @@ class ClientController(
             return
         }
 
+        if (clientState.currentState.phase == TurnPhase.Fortify && hasPendingFortify(clientState)) {
+            return
+        }
+
         val result = UiLogic.clickCountry(
             uiState = uiState,
             currentState = clientState.currentState,
@@ -54,6 +58,9 @@ class ClientController(
             return
         }
 
+        if (clientState.currentState.phase == TurnPhase.Fortify && hasPendingFortify(clientState)) {
+            return
+        }
         clearSelection()
     }
 
@@ -75,7 +82,12 @@ class ClientController(
         val action = when (clientState.currentState.phase) {
             TurnPhase.Draft -> GameAction.EndDraft(actionIndex)
             TurnPhase.Attack -> GameAction.EndAttack(actionIndex)
-            TurnPhase.Fortify -> GameAction.EndTurn(actionIndex)
+            TurnPhase.Fortify -> {
+                if (hasPendingFortify(clientState) && !commitPendingFortify(clientState)) {
+                    return
+                }
+                GameAction.EndTurn(GameLogic.nextActionIndex(state.value.actions))
+            }
         }
         if (submitAction(action) is GameActionResult.Accepted) {
             uiState = UiState()
@@ -165,6 +177,52 @@ class ClientController(
             targetCountry = null,
         )
         refreshState()
+    }
+
+    fun submitFortify() {
+        val clientState = state.value
+        if (!commitPendingFortify(clientState)) {
+            return
+        }
+        if (submitAction(GameAction.EndTurn(GameLogic.nextActionIndex(state.value.actions))) is GameActionResult.Accepted) {
+            uiState = UiState()
+            refreshState()
+        }
+    }
+
+    private fun commitPendingFortify(clientState: ClientState): Boolean {
+        if (!clientState.inputEnabled || clientState.currentState.phase != TurnPhase.Fortify) {
+            return false
+        }
+        val pendingTarget = pendingFortifyTarget(clientState) ?: return false
+        val selectedCountry = pendingTarget.first
+        val targetCountry = pendingTarget.second
+        val selectedCountryState = clientState.currentState.map[selectedCountry] ?: return false
+        val maxTroops = selectedCountryState.troopCount - 1
+        if (maxTroops < 1) {
+            return false
+        }
+        val result = submitAction(
+            GameAction.FortifyCountry(
+                actionIndex = GameLogic.nextActionIndex(clientState.actions),
+                sourceCountry = selectedCountry,
+                targetCountry = targetCountry,
+                numberTroops = uiState.troopSliderValue.coerceIn(1, maxTroops),
+            )
+        )
+        return result is GameActionResult.Accepted
+    }
+
+    fun cancelFortify() {
+        val clientState = state.value
+        if (!clientState.inputEnabled || clientState.currentState.phase != TurnPhase.Fortify) {
+            return
+        }
+
+        if (hasPendingFortify(clientState)) {
+            submitAction(GameAction.CancelFortify(GameLogic.nextActionIndex(clientState.actions)))
+        }
+        clearSelection()
     }
 
     fun submitAction(action: GameAction): GameActionResult {
@@ -278,11 +336,18 @@ class ClientController(
             val selectedCountryState = currentState.map[selectedCountry] ?: return null
             if (selectedCountryState.ownerId == currentState.playerId && selectedCountryState.troopCount > 1) {
                 val maxTroops = selectedCountryState.troopCount - 1
+                val targetCountry = uiState.targetCountry
                 return ClientTroopSlider(
-                    label = "Fortify troops",
+                    label = if (targetCountry == null) {
+                        "Fortify from ${countryLabel(selectedCountry)}"
+                    } else {
+                        "Fortify ${countryLabel(selectedCountry)} to ${countryLabel(targetCountry)}"
+                    },
                     min = 1,
                     max = maxTroops,
                     value = uiState.troopSliderValue.coerceIn(1, maxTroops),
+                    primaryActionLabel = targetCountry?.let { "Fortify" },
+                    secondaryActionLabel = "Cancel fortify",
                 )
             }
         }
@@ -292,6 +357,16 @@ class ClientController(
 
     private fun countryLabel(countryId: String): String =
         mapConfig.countries.firstOrNull { it.id == countryId }?.name ?: countryId.replace('_', ' ')
+
+    private fun hasPendingFortify(clientState: ClientState): Boolean =
+        pendingFortifyTarget(clientState) != null
+
+    private fun pendingFortifyTarget(clientState: ClientState): Pair<String, String>? =
+        if (uiState.selectedCountry != null && uiState.targetCountry != null) {
+            uiState.selectedCountry!! to uiState.targetCountry!!
+        } else {
+            GameLogic.pendingFortifyTarget(clientState.actions)
+        }
 
     private fun latestConqueredAttack(clientState: ClientState): GameAction.AttackCountry? {
         val latestAttack = clientState.actions

@@ -14,6 +14,8 @@ internal fun TroopSliderOverlay(
     modifier: Modifier = Modifier,
     onValueChange: (Int) -> Unit,
     onDefaultClick: (() -> Unit)? = null,
+    onPrimaryAction: (() -> Unit)? = null,
+    onSecondaryAction: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier
@@ -66,6 +68,29 @@ internal fun TroopSliderOverlay(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Default click: ${state.defaultClickValue}")
+                }
+            }
+            if (state.primaryActionLabel != null || state.secondaryActionLabel != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (state.secondaryActionLabel != null && onSecondaryAction != null) {
+                        OutlinedButton(
+                            onClick = onSecondaryAction,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(state.secondaryActionLabel)
+                        }
+                    }
+                    if (state.primaryActionLabel != null && onPrimaryAction != null) {
+                        Button(
+                            onClick = onPrimaryAction,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(state.primaryActionLabel)
+                        }
+                    }
                 }
             }
         }
