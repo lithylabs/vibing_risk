@@ -13,6 +13,7 @@ internal fun TroopSliderOverlay(
     state: ClientTroopSlider,
     modifier: Modifier = Modifier,
     onValueChange: (Int) -> Unit,
+    onDefaultClick: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier
@@ -58,6 +59,14 @@ internal fun TroopSliderOverlay(
                 SliderQuickButton(label = "50%", value = percentValue(state, 0.50f), state = state, onValueChange = onValueChange)
                 SliderQuickButton(label = "75%", value = percentValue(state, 0.75f), state = state, onValueChange = onValueChange)
                 SliderQuickButton(label = "Max", value = state.max, state = state, onValueChange = onValueChange)
+            }
+            if (state.defaultClickValue != null && onDefaultClick != null) {
+                OutlinedButton(
+                    onClick = onDefaultClick,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Default click: ${state.defaultClickValue}")
+                }
             }
         }
     }

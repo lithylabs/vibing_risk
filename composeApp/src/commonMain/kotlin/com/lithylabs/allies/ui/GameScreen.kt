@@ -218,6 +218,7 @@ fun GameScreen(
                 state = it,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 onValueChange = controller::changeTroopSlider,
+                onDefaultClick = controller::showDefaultDraftSlider,
             )
         }
         outcomeOverlay?.let { state ->
@@ -240,29 +241,6 @@ private fun activePlayerIds(countries: Map<String, CountryState>): Set<Int> =
 private fun currentDraftTroopsByCountry(
     actions: List<GameAction>,
     currentState: GameState,
-): Map<String, Int> {
-    if (currentState.phase != TurnPhase.Draft) {
-        return emptyMap()
-    }
-
-    val draftStartIndex = actions.indexOfLast { action ->
-        when (action) {
-            is GameAction.StartTurn -> action.playerId == currentState.playerId
-            is GameAction.ResumeDraft -> true
-            else -> false
-        }
-    }
-    if (draftStartIndex < 0) {
-        return emptyMap()
-    }
-
-    val draftedTroopsByCountry = mutableMapOf<String, Int>()
-    actions.drop(draftStartIndex + 1)
-        .filterIsInstance<GameAction.AdjustDraftTroops>()
-        .forEach { action ->
-            draftedTroopsByCountry[action.country] = (draftedTroopsByCountry[action.country] ?: 0) + action.numberTroops
-        }
-    return draftedTroopsByCountry.filterValues { draftedTroops -> draftedTroops > 0 }
-}
+): Map<String, Int> = GameLogic.currentDraftTroopsByCountry(actions, currentState)
 
 private fun playerLabel(playerId: Int): String = "Player ${playerId + 1}"

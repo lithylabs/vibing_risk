@@ -155,6 +155,52 @@ class GameLogicTest {
     }
 
     @Test
+    fun `negative draft adjustment refunds resources up to drafted troops this phase`() {
+        val gameState = testGameState()
+
+        val drafted = GameLogic.applyActionWithActions(
+            gameState = gameState,
+            mapConfig = testMapConfig(),
+            action = GameAction.AdjustDraftTroops(
+                actionIndex = 0,
+                country = "a",
+                numberTroops = 2,
+            ),
+        )
+        val refunded = GameLogic.applyActionWithActions(
+            gameState = drafted.gameState,
+            mapConfig = testMapConfig(),
+            action = GameAction.AdjustDraftTroops(
+                actionIndex = 1,
+                country = "a",
+                numberTroops = -1,
+            ),
+            actionHistory = drafted.actions,
+        )
+        val currentState = GameLogic.projectCurrentState(refunded.gameState)
+
+        assertEquals(4, currentState.map.getValue("a").troopCount)
+        assertEquals(2, currentState.resources)
+    }
+
+    @Test
+    fun `negative draft adjustment cannot remove preexisting troops`() {
+        val gameState = testGameState()
+
+        assertFailsWith<IllegalArgumentException> {
+            GameLogic.applyActionWithActions(
+                gameState = gameState,
+                mapConfig = testMapConfig(),
+                action = GameAction.AdjustDraftTroops(
+                    actionIndex = 0,
+                    country = "a",
+                    numberTroops = -1,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `turn advances draft attack fortify and next player`() {
         val draftedState = testGameState(startingResources = 0)
 

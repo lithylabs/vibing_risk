@@ -98,7 +98,50 @@ class ClientController(
                 )
             )
         }
+
+        if (clientState.currentState.phase == TurnPhase.Draft) {
+            val selectedCountry = uiState.selectedCountry
+            if (selectedCountry != null && clientState.currentState.map[selectedCountry]?.ownerId == clientState.currentState.playerId) {
+                val draftedTroops = GameLogic.currentDraftTroopsByCountry(
+                    actions = clientState.actions,
+                    currentState = clientState.currentState,
+                )[selectedCountry] ?: 0
+                val maxTroops = draftedTroops + clientState.currentState.resources
+                val adjustedTroops = value.coerceIn(0, maxTroops)
+                val delta = adjustedTroops - draftedTroops
+                if (delta != 0) {
+                    submitAction(
+                        GameAction.AdjustDraftTroops(
+                            actionIndex = GameLogic.nextActionIndex(clientState.actions),
+                            country = selectedCountry,
+                            numberTroops = delta,
+                        )
+                    )
+                } else {
+                    refreshState()
+                }
+                return
+            }
+
+            uiState = uiState.copy(troopSliderValue = value)
+            refreshState()
+            return
+        }
+
         uiState = uiState.copy(troopSliderValue = value)
+        refreshState()
+    }
+
+    fun showDefaultDraftSlider() {
+        val clientState = state.value
+        if (!clientState.inputEnabled || clientState.currentState.phase != TurnPhase.Draft) {
+            return
+        }
+
+        uiState = uiState.copy(
+            selectedCountry = null,
+            targetCountry = null,
+        )
         refreshState()
     }
 
@@ -178,7 +221,28 @@ class ClientController(
             }
         }
 
-        if (currentState.phase == TurnPhase.Draft && currentState.resources > 0) {
+        if (currentState.phase == TurnPhase.Draft) {
+            val selectedCountry = uiState.selectedCountry
+            if (selectedCountry != null && currentState.map[selectedCountry]?.ownerId == currentState.playerId) {
+                val draftedTroops = GameLogic.currentDraftTroopsByCountry(
+                    actions = gameHost.actions.value,
+                    currentState = currentState,
+                )[selectedCountry] ?: 0
+                val maxTroops = draftedTroops + currentState.resources
+                if (maxTroops > 0) {
+                    return ClientTroopSlider(
+                        label = "Draft on ${countryLabel(selectedCountry)}",
+                        min = 0,
+                        max = maxTroops,
+                        value = draftedTroops.coerceIn(0, maxTroops),
+                        defaultClickValue = uiState.troopSliderValue,
+                    )
+                }
+            }
+
+            if (currentState.resources <= 0) {
+                return null
+            }
             return ClientTroopSlider(
                 label = "Draft troops",
                 min = 1,
@@ -203,6 +267,9 @@ class ClientController(
 
         return null
     }
+
+    private fun countryLabel(countryId: String): String =
+        mapConfig.countries.firstOrNull { it.id == countryId }?.name ?: countryId.replace('_', ' ')
 
     private fun latestConqueredAttack(clientState: ClientState): GameAction.AttackCountry? {
         val latestAttack = clientState.actions

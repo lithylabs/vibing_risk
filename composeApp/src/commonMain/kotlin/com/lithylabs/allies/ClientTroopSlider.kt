@@ -5,4 +5,5 @@ data class ClientTroopSlider(
     val min: Int,
     val max: Int,
     val value: Int,
+    val defaultClickValue: Int? = null,
 )

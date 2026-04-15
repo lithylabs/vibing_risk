@@ -43,8 +43,8 @@ class CountryActor(
 
     override fun DrawScope.draw() {
         val fillColor = when {
-            displayState.draftedTroops > 0 -> displayState.baseColor
             displayState.isSelected || displayState.isHighlighted || displayState.isTargeted -> displayState.highlightColor
+            displayState.draftedTroops > 0 -> displayState.baseColor
             else -> displayState.baseColor
         }
         val borderColor = when {

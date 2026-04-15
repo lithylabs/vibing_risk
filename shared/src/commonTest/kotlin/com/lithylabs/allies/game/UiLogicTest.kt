@@ -39,7 +39,7 @@ class UiLogicTest {
     }
 
     @Test
-    fun `draft click adjusts draft troops without selecting country`() {
+    fun `draft click adjusts draft troops and selects country`() {
         val currentState = GameLogic.projectCurrentState(testGameState())
 
         val result = UiLogic.clickCountry(
@@ -50,7 +50,7 @@ class UiLogicTest {
             actionIndex = 0,
         )
 
-        assertEquals(UiState(troopSliderValue = 2), result.uiState)
+        assertEquals(UiState(selectedCountry = "a", troopSliderValue = 2), result.uiState)
         assertEquals(GameAction.AdjustDraftTroops(0, "a", 2), result.action)
     }
 

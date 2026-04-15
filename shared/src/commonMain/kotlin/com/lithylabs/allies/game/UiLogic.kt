@@ -28,15 +28,16 @@ object UiLogic {
             return UiLogicResult(uiState)
         }
 
+        val draftedTroops = uiState.troopSliderValue.coerceIn(1, currentState.resources)
         return UiLogicResult(
             uiState = uiState.copy(
-                selectedCountry = null,
+                selectedCountry = country,
                 targetCountry = null,
             ),
             action = GameAction.AdjustDraftTroops(
                 actionIndex = actionIndex,
                 country = country,
-                numberTroops = uiState.troopSliderValue.coerceIn(1, currentState.resources),
+                numberTroops = draftedTroops,
             ),
         )
     }

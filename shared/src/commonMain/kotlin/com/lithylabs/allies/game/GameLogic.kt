@@ -187,6 +187,31 @@ object GameLogic {
         return applyAction(gameState, mapConfig = emptyMapConfig(), action = GameAction.EndDraft(actionIndex))
     }
 
+    fun currentDraftTroopsByCountry(
+        actions: List<GameAction>,
+        currentState: GameState,
+    ): Map<String, Int> {
+        if (currentState.phase != TurnPhase.Draft) {
+            return emptyMap()
+        }
+
+        val draftStartIndex = actions.indexOfLast { action ->
+            when (action) {
+                is GameAction.StartTurn -> action.playerId == currentState.playerId
+                is GameAction.ResumeDraft -> true
+                else -> false
+            }
+        }
+        val draftedTroopsByCountry = mutableMapOf<String, Int>()
+        actions.drop((draftStartIndex + 1).coerceAtLeast(0))
+            .filterIsInstance<GameAction.AdjustDraftTroops>()
+            .forEach { action ->
+                draftedTroopsByCountry[action.country] =
+                    (draftedTroopsByCountry[action.country] ?: 0) + action.numberTroops
+            }
+        return draftedTroopsByCountry.filterValues { draftedTroops -> draftedTroops > 0 }
+    }
+
     fun endAttack(gameState: GameState): GameState {
         val actionIndex = nextActionIndex()
         return applyAction(gameState, mapConfig = emptyMapConfig(), action = GameAction.EndAttack(actionIndex))
@@ -341,10 +366,17 @@ object GameLogic {
 
         is GameAction.AdjustDraftTroops -> {
             require(currentState.phase == TurnPhase.Draft) { "Troops can only be adjusted during the draft phase." }
-            require(action.numberTroops > 0) { "Must place at least one troop." }
-            require(currentState.resources >= action.numberTroops) { "Not enough resources remain." }
+            require(action.numberTroops != 0) { "Must adjust at least one troop." }
             val countryState = currentState.map.getValue(action.country)
             require(countryState.ownerId == currentState.playerId) { "Player ${currentState.playerId} does not own ${action.country}." }
+            if (action.numberTroops > 0) {
+                require(currentState.resources >= action.numberTroops) { "Not enough resources remain." }
+            } else {
+                val draftedTroops = currentDraftTroopsByCountry(actionHistory, currentState)[action.country] ?: 0
+                require(draftedTroops >= -action.numberTroops) {
+                    "Cannot remove more troops than were drafted this phase."
+                }
+            }
             action
         }
 
