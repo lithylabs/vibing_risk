@@ -2,11 +2,6 @@ package com.lithylabs.allies
 
 import com.lithylabs.allies.game.*
 
-data class GameHostResult(
-    val game: StoredGame,
-    val result: GameActionResult,
-)
-
 object GameHost {
     fun submitAction(
         game: StoredGame,

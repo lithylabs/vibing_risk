@@ -3,12 +3,14 @@ package com.lithylabs.allies.ui
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.text.*
+import androidx.compose.ui.unit.*
 import com.lithylabs.allies.*
 import com.lithylabs.allies.game.*
 import com.pandulapeter.kubriko.*
@@ -20,11 +22,19 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun GameScreen(
-    controller: ClientController,
+    game: Game,
     worldMap: MapConfig,
     modifier: Modifier = Modifier,
     onExit: () -> Unit = {},
 ) {
+    val scope = rememberCoroutineScope()
+    val controller = remember(game, worldMap, scope) {
+        ClientController(
+            game = game,
+            scope = scope,
+            mapConfig = worldMap,
+        )
+    }
     val score by remember { mutableIntStateOf(0) }
     val clientState by controller.state.collectAsState()
     val gameState = clientState.gameState
@@ -243,6 +253,46 @@ fun GameScreen(
                     }
                 },
             )
+        }
+        if (clientState.replayState is ReplayState.Ready) {
+            ReadyOverlay(
+                replayState = clientState.replayState as ReplayState.Ready,
+                modifier = Modifier.align(Alignment.Center),
+                onReady = controller::startReplay,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReadyOverlay(
+    replayState: ReplayState.Ready,
+    modifier: Modifier = Modifier,
+    onReady: () -> Unit,
+) {
+    Surface(
+        modifier = modifier.widthIn(min = 260.dp, max = 360.dp),
+        shape = MaterialTheme.shapes.small,
+        tonalElevation = 6.dp,
+        shadowElevation = 6.dp,
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "Player ${replayState.playerId + 1}",
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Text(
+                text = "Ready",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Button(onClick = onReady) {
+                Text("Start")
+            }
         }
     }
 }

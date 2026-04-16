@@ -10,8 +10,10 @@ data class ClientState(
     val mode: ClientMode,
     val uiState: UiState,
     val troopSlider: ClientTroopSlider?,
+    val replayState: ReplayState = ReplayState.Idle,
 ) {
     val inputEnabled: Boolean =
-        gameState.players.getValue(currentState.playerId).playerType == PlayerType.Human &&
+        replayState == ReplayState.Idle &&
+            gameState.players.getValue(currentState.playerId).playerType == PlayerType.Human &&
             mode == ClientMode.Playing
 }

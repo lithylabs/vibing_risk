@@ -1,0 +1,71 @@
+package com.lithylabs.allies
+
+import com.lithylabs.allies.game.*
+import kotlinx.coroutines.flow.*
+
+class LocalGame(
+    initialGameState: GameState,
+    private val mapConfig: MapConfig,
+    override val gameId: String = "local",
+) : Game, GameBroadcaster {
+    private val initialActions = GameLogic.initialActions(initialGameState)
+    private val gameStore = InMemoryGameStore(
+        StoredGame(
+            id = gameId,
+            gameState = initialGameState,
+            actions = initialActions,
+        ),
+    )
+    private val commandService = GameCommandService(
+        gameStore = gameStore,
+        gameBroadcaster = this,
+        mapConfig = mapConfig,
+    )
+    private val sessions = mutableMapOf<Int, PlayerGameSession>()
+    private val _activeSession = MutableStateFlow(sessionFor(initialGameState.currentPlayerId))
+    override val activeSession: StateFlow<GameSession> = _activeSession.asStateFlow()
+    private val _handoffState = MutableStateFlow<HandoffState?>(null)
+    override val handoffState: StateFlow<HandoffState?> = _handoffState.asStateFlow()
+
+    init {
+        initialGameState.playerOrder.forEach { playerId -> sessionFor(playerId) }
+    }
+
+    override fun sessionFor(playerId: Int): GameSession =
+        sessions.getOrPut(playerId) {
+            PlayerGameSession(
+                playerId = playerId,
+                submitActionToGame = ::submitAction,
+                initialActions = gameStore.getGame(gameId).actions,
+            )
+        }
+
+    override fun submitAction(action: GameAction): GameActionResult =
+        commandService.submitAction(gameId, action)
+
+    override fun broadcastGame(game: StoredGame, newActions: List<GameAction>) {
+        if (newActions.isEmpty()) return
+
+        val previousSession = _activeSession.value
+        sessions.values.forEach { session -> session.receiveGameUpdate(game, newActions) }
+
+        val latestActionIndex = game.actions.lastOrNull()?.actionIndex ?: previousSession.lastSeenActionIndex
+        previousSession.markSeen(latestActionIndex)
+
+        val nextPlayerId = game.gameState.currentPlayerId
+        val nextPlayer = game.gameState.players.getValue(nextPlayerId)
+        if (nextPlayer.playerType == PlayerType.Human && previousSession.playerId != nextPlayerId) {
+            val nextSession = sessionFor(nextPlayerId)
+            _handoffState.value = HandoffState(
+                playerId = nextPlayerId,
+                fromActionIndex = nextSession.lastSeenActionIndex + 1,
+                toActionIndex = latestActionIndex,
+            )
+            _activeSession.value = nextSession
+        }
+    }
+
+    override fun clearHandoff() {
+        _handoffState.value = null
+    }
+}

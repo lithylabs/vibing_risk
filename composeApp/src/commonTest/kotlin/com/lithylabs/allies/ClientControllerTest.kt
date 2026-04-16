@@ -2,20 +2,17 @@ package com.lithylabs.allies
 
 import com.lithylabs.allies.game.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.*
 import kotlin.test.*
 
 class ClientControllerTest {
 
     @Test
-    fun `client plays only when local player is current`() {
-        val backend = testBackend(testGameState(startingResources = 0), testMapConfig())
+    fun `client shows ready after local player changes`() {
+        val game = LocalGame(testGameState(startingResources = 0), testMapConfig())
         val controller = ClientController(
-            actions = backend.actions,
+            game = game,
             scope = CoroutineScope(SupervisorJob()),
-            submitActionToHost = backend::submitAction,
             mapConfig = testMapConfig(),
-            playerId = 0,
         )
 
         assertEquals(ClientMode.Playing, controller.state.value.mode)
@@ -24,14 +21,19 @@ class ClientControllerTest {
         controller.submitAction(GameAction.EndAttack(actionIndex = 3))
         controller.submitAction(GameAction.EndTurn(actionIndex = 4))
 
-        assertEquals(ClientMode.Watching(playerId = 1), controller.state.value.mode)
+        assertEquals(1, controller.playerId)
+        assertEquals(0, controller.state.value.currentState.playerId)
+        assertTrue(
+            controller.state.value.replayState is ReplayState.Ready,
+            "Expected ready state, was ${controller.state.value.replayState}",
+        )
     }
 
     @Test
     fun `game host applies actions without the screen mutating game state directly`() {
-        val backend = testBackend(testGameState(), testMapConfig())
+        val game = LocalGame(testGameState(), testMapConfig())
 
-        val result = backend.submitAction(
+        val result = game.submitAction(
             GameAction.AdjustDraftTroops(
                 actionIndex = 2,
                 country = "a",
@@ -40,12 +42,12 @@ class ClientControllerTest {
         )
 
         assertTrue(result is GameActionResult.Accepted)
-        assertEquals(4, GameLogic.projectActions(backend.actions.value).map.getValue("a").troopCount)
+        assertEquals(4, GameLogic.projectActions(game.activeSession.value.actions.value).map.getValue("a").troopCount)
     }
 
     @Test
     fun `game host processes ai turns immediately after human action`() {
-        val backend = testBackend(
+        val game = LocalGame(
             initialGameState = testGameState(
                 startingResources = 0,
                 playerControllers = mapOf(1 to PlayerController.RandomAi),
@@ -53,11 +55,9 @@ class ClientControllerTest {
             mapConfig = isolatedMapConfig(),
         )
         val controller = ClientController(
-            actions = backend.actions,
+            game = game,
             scope = CoroutineScope(SupervisorJob()),
-            submitActionToHost = backend::submitAction,
             mapConfig = isolatedMapConfig(),
-            playerId = 0,
         )
 
         controller.submitAction(GameAction.EndDraft(actionIndex = 2))
@@ -65,38 +65,54 @@ class ClientControllerTest {
         controller.submitAction(GameAction.EndTurn(actionIndex = 4))
 
         assertEquals(ClientMode.Playing, controller.state.value.mode)
-        assertTrue(backend.actions.value.any { it.playerId == 1 })
+        assertEquals(0, controller.playerId)
+        assertEquals(0, controller.state.value.currentState.playerId)
+        assertEquals(ReplayState.Idle, controller.state.value.replayState)
+        assertTrue(game.activeSession.value.actions.value.any { it.playerId == 1 })
     }
-}
 
-private class TestBackend(
-    private val commandService: GameCommandService,
-    private val gameId: String,
-    val actions: StateFlow<List<GameAction>>,
-) {
-    fun submitAction(action: GameAction): GameActionResult =
-        commandService.submitAction(gameId, action)
-}
+    @Test
+    fun `remote session stub updates local action flow where server response would arrive`() {
+        val game = RemoteGame(testGameState(), testMapConfig())
 
-private fun testBackend(
-    initialGameState: GameState,
-    mapConfig: MapConfig,
-): TestBackend {
-    val initialActions = GameLogic.initialActions(initialGameState)
-    val gameId = "test"
-    val broadcaster = StateFlowGameBroadcaster(initialActions)
-    val commandService = GameCommandService(
-        gameStore = InMemoryGameStore(
-            StoredGame(
-                id = gameId,
-                gameState = initialGameState,
-                actions = initialActions,
+        val result = game.submitAction(
+            GameAction.AdjustDraftTroops(
+                actionIndex = 2,
+                country = "a",
+                numberTroops = 1,
             )
-        ),
-        gameBroadcaster = broadcaster,
-        mapConfig = mapConfig,
-    )
-    return TestBackend(commandService, gameId, broadcaster.actions)
+        )
+
+        assertTrue(result is GameActionResult.Accepted)
+        assertEquals(4, GameLogic.projectActions(game.activeSession.value.actions.value).map.getValue("a").troopCount)
+    }
+
+    @Test
+    fun `controller shows ready state from previous player cursor after session switch`() {
+        val game = LocalGame(
+            initialGameState = testGameState(
+                startingResources = 0,
+                playerControllers = mapOf(1 to PlayerController.Human),
+            ),
+            mapConfig = testMapConfig(),
+        )
+        game.sessionFor(1)
+        val controller = ClientController(
+            game = game,
+            scope = CoroutineScope(SupervisorJob()),
+            mapConfig = testMapConfig(),
+        )
+
+        controller.submitAction(GameAction.EndDraft(actionIndex = 2))
+        controller.submitAction(GameAction.EndAttack(actionIndex = 3))
+        controller.submitAction(GameAction.EndTurn(actionIndex = 4))
+
+        assertTrue(
+            controller.state.value.replayState is ReplayState.Ready,
+            "Expected ready state, was ${controller.state.value.replayState}",
+        )
+        assertEquals(0, controller.state.value.currentState.playerId)
+    }
 }
 
 private fun testMapConfig() = MapConfig(

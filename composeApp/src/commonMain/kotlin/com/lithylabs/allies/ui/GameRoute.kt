@@ -26,38 +26,20 @@ internal fun GameRoute(
             }
         }
     }
-    val scope = rememberCoroutineScope()
-    val controller = remember(worldMap, playerIds, playerControllers, scope) {
+    val game = remember(worldMap, playerIds, playerControllers) {
         val initialGameState = GameLogic.initializeBoard(
             mapConfig = worldMap,
             playerIds = playerIds,
             playerControllers = playerControllers,
         )
-        val initialActions = GameLogic.initialActions(initialGameState)
-        val gameId = "local"
-        val broadcaster = StateFlowGameBroadcaster(initialActions)
-        val commandService = GameCommandService(
-            gameStore = InMemoryGameStore(
-                StoredGame(
-                    id = gameId,
-                    gameState = initialGameState,
-                    actions = initialActions,
-                ),
-            ),
-            gameBroadcaster = broadcaster,
+        LocalGame(
+            initialGameState = initialGameState,
             mapConfig = worldMap,
-        )
-        ClientController(
-            actions = broadcaster.actions,
-            scope = scope,
-            submitActionToHost = { action -> commandService.submitAction(gameId, action) },
-            mapConfig = worldMap,
-            playerId = localPlayerId,
         )
     }
 
     GameScreen(
-        controller = controller,
+        game = game,
         worldMap = worldMap,
         onExit = onExit,
     )
