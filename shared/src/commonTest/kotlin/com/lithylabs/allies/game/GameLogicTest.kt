@@ -453,7 +453,10 @@ class GameLogicTest {
 
         assertEquals(listOf(card), nextPlayerState.cardHands.getValue(0))
         assertTrue(nextPlayerState.cardDeck.isEmpty())
-        assertEquals(GameAction.AwardCard(4, playerId = 0, cardId = card.id), ended.actions.filterIsInstance<GameAction.AwardCard>().single())
+        assertEquals(
+            GameAction.AwardCard(4, awardedPlayerId = 0, cardId = card.id),
+            ended.actions.filterIsInstance<GameAction.AwardCard>().single(),
+        )
     }
 
     @Test
@@ -487,7 +490,7 @@ class GameLogicTest {
         assertEquals(
             GameAction.PlayerEliminated(
                 actionIndex = 2,
-                playerId = 1,
+                eliminatedPlayerId = 1,
                 eliminatedByPlayerId = 0,
                 transferredCardIds = defenderCards.map { it.id },
             ),

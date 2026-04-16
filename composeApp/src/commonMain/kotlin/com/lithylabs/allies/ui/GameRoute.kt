@@ -28,17 +28,29 @@ internal fun GameRoute(
     }
     val scope = rememberCoroutineScope()
     val controller = remember(worldMap, playerIds, playerControllers, scope) {
-        val gameHost = LocalGameHost(
-            initialGameState = GameLogic.initializeBoard(
-                mapConfig = worldMap,
-                playerIds = playerIds,
-                playerControllers = playerControllers,
-            ),
+        val initialGameState = GameLogic.initializeBoard(
             mapConfig = worldMap,
-            scope = scope,
+            playerIds = playerIds,
+            playerControllers = playerControllers,
+        )
+        val initialActions = GameLogic.initialActions(initialGameState)
+        val gameId = "local"
+        val broadcaster = StateFlowGameBroadcaster(initialActions)
+        val commandService = GameCommandService(
+            gameStore = InMemoryGameStore(
+                StoredGame(
+                    id = gameId,
+                    gameState = initialGameState,
+                    actions = initialActions,
+                ),
+            ),
+            gameBroadcaster = broadcaster,
+            mapConfig = worldMap,
         )
         ClientController(
-            gameHost = gameHost,
+            actions = broadcaster.actions,
+            scope = scope,
+            submitActionToHost = { action -> commandService.submitAction(gameId, action) },
             mapConfig = worldMap,
             playerId = localPlayerId,
         )

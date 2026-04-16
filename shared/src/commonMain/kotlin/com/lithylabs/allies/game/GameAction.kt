@@ -2,6 +2,7 @@ package com.lithylabs.allies.game
 
 sealed interface GameAction {
     val actionIndex: Int
+    val playerId: Int
 
     data class InitializeGame(
         override val actionIndex: Int,
@@ -11,11 +12,12 @@ sealed interface GameAction {
         val cardDeck: List<RiskCard>,
         val cardHands: Map<Int, List<RiskCard>>,
         val nextCardTradeBonus: Int,
+        override val playerId: Int = playerOrder.firstOrNull() ?: 0,
     ) : GameAction
 
     data class StartTurn(
         override val actionIndex: Int,
-        val playerId: Int,
+        override val playerId: Int,
         val roundNumber: Int,
         val resources: Int,
     ) : GameAction
@@ -24,12 +26,14 @@ sealed interface GameAction {
         override val actionIndex: Int,
         val country: String,
         val numberTroops: Int,
+        override val playerId: Int = 0,
     ) : GameAction
 
     data class TargetCountry(
         override val actionIndex: Int,
         val sourceCountry: String,
         val targetCountry: String,
+        override val playerId: Int = 0,
     ) : GameAction
 
     data class AttackCountry(
@@ -46,6 +50,7 @@ sealed interface GameAction {
         val defenderLosses: Int = 0,
         val conquered: Boolean = false,
         val movedTroops: Int = 0,
+        override val playerId: Int = 0,
     ) : GameAction
 
     data class MoveConqueredTroops(
@@ -53,33 +58,39 @@ sealed interface GameAction {
         val attackActionIndex: Int,
         val remainingTroops: Int,
         val movedTroops: Int,
+        override val playerId: Int = 0,
     ) : GameAction
 
     data class PlayerEliminated(
         override val actionIndex: Int,
-        val playerId: Int,
+        val eliminatedPlayerId: Int,
         val eliminatedByPlayerId: Int,
         val transferredCardIds: List<String>,
+        override val playerId: Int = eliminatedByPlayerId,
     ) : GameAction
 
     data class ResumeDraft(
         override val actionIndex: Int,
+        override val playerId: Int = 0,
     ) : GameAction
 
     data class AwardCard(
         override val actionIndex: Int,
-        val playerId: Int,
+        val awardedPlayerId: Int,
         val cardId: String,
+        override val playerId: Int = awardedPlayerId,
     ) : GameAction
 
     data class TargetFortifyCountry(
         override val actionIndex: Int,
         val sourceCountry: String,
         val targetCountry: String,
+        override val playerId: Int = 0,
     ) : GameAction
 
     data class CancelFortify(
         override val actionIndex: Int,
+        override val playerId: Int = 0,
     ) : GameAction
 
     data class FortifyCountry(
@@ -87,23 +98,49 @@ sealed interface GameAction {
         val sourceCountry: String,
         val targetCountry: String,
         val numberTroops: Int = 1,
+        override val playerId: Int = 0,
     ) : GameAction
 
     data class TradeCards(
         override val actionIndex: Int,
         val cardIds: List<String>,
         val troopBonus: Int = 0,
+        override val playerId: Int = 0,
     ) : GameAction
 
     data class EndDraft(
         override val actionIndex: Int,
+        override val playerId: Int = 0,
     ) : GameAction
 
     data class EndAttack(
         override val actionIndex: Int,
+        override val playerId: Int = 0,
     ) : GameAction
 
     data class EndTurn(
         override val actionIndex: Int,
+        override val playerId: Int = 0,
     ) : GameAction
+}
+
+fun GameAction.withPlayerId(
+    playerId: Int,
+): GameAction = when (this) {
+    is GameAction.InitializeGame -> copy(playerId = playerId)
+    is GameAction.StartTurn -> copy(playerId = playerId)
+    is GameAction.AdjustDraftTroops -> copy(playerId = playerId)
+    is GameAction.TargetCountry -> copy(playerId = playerId)
+    is GameAction.AttackCountry -> copy(playerId = playerId)
+    is GameAction.MoveConqueredTroops -> copy(playerId = playerId)
+    is GameAction.PlayerEliminated -> copy(playerId = playerId)
+    is GameAction.ResumeDraft -> copy(playerId = playerId)
+    is GameAction.AwardCard -> copy(playerId = playerId)
+    is GameAction.TargetFortifyCountry -> copy(playerId = playerId)
+    is GameAction.CancelFortify -> copy(playerId = playerId)
+    is GameAction.FortifyCountry -> copy(playerId = playerId)
+    is GameAction.TradeCards -> copy(playerId = playerId)
+    is GameAction.EndDraft -> copy(playerId = playerId)
+    is GameAction.EndAttack -> copy(playerId = playerId)
+    is GameAction.EndTurn -> copy(playerId = playerId)
 }

@@ -81,7 +81,7 @@ private fun describeAction(
             "$playerLabel attacked ${countryName(action.defenderCountry)} from ${countryName(action.attackerCountry)}"
         }
         is GameAction.MoveConqueredTroops -> "$playerLabel moved ${action.movedTroops} troops"
-        is GameAction.PlayerEliminated -> "$playerLabel eliminated Player ${action.playerId + 1}"
+        is GameAction.PlayerEliminated -> "$playerLabel eliminated Player ${action.eliminatedPlayerId + 1}"
         is GameAction.ResumeDraft -> "$playerLabel resumed draft"
         is GameAction.AwardCard -> "$playerLabel drew a card"
         is GameAction.TargetFortifyCountry -> "$playerLabel targeted fortify to ${countryName(action.targetCountry)}"

@@ -5,17 +5,19 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class ClientController(
-    private val gameHost: GameHost,
+    private val actions: StateFlow<List<GameAction>>,
+    scope: CoroutineScope,
+    private val submitActionToHost: (GameAction) -> GameActionResult,
     private val mapConfig: MapConfig,
     val playerId: Int,
 ) {
     private var uiState = UiState()
-    private val _state = MutableStateFlow(gameHost.actions.value.toClientState())
+    private val _state = MutableStateFlow(actions.value.toClientState())
     val state: StateFlow<ClientState> = _state.asStateFlow()
 
     init {
-        gameHost.scope.launch {
-            gameHost.actions.collect {
+        scope.launch {
+            actions.collect {
                 refreshState()
             }
         }
@@ -226,7 +228,7 @@ class ClientController(
     }
 
     fun submitAction(action: GameAction): GameActionResult {
-        val result = gameHost.submitAction(action)
+        val result = submitActionToHost(action)
         refreshState()
         return result
     }
@@ -237,7 +239,7 @@ class ClientController(
         }
 
         val resolvedAction = result.resolvedAction
-            ?: gameHost.actions.value.lastOrNull()
+            ?: actions.value.lastOrNull()
         if (resolvedAction is GameAction.AttackCountry && resolvedAction.conquered) {
             uiState = uiState.copy(
                 selectedCountry = resolvedAction.defenderCountry,
@@ -249,7 +251,7 @@ class ClientController(
     }
 
     private fun refreshState() {
-        _state.value = gameHost.actions.value.toClientState()
+        _state.value = actions.value.toClientState()
     }
 
     private fun List<GameAction>.toClientState(): ClientState {
@@ -281,7 +283,7 @@ class ClientController(
             ClientState(
                 playerId = playerId,
                 gameState = gameState,
-                actions = gameHost.actions.value,
+                actions = actions.value,
                 currentState = currentState,
                 mode = modeFor(currentState),
                 uiState = uiState,
@@ -305,7 +307,7 @@ class ClientController(
             val selectedCountry = uiState.selectedCountry
             if (selectedCountry != null && currentState.map[selectedCountry]?.ownerId == currentState.playerId) {
                 val draftedTroops = GameLogic.currentDraftTroopsByCountry(
-                    actions = gameHost.actions.value,
+                    actions = actions.value,
                     currentState = currentState,
                 )[selectedCountry] ?: 0
                 val maxTroops = draftedTroops + currentState.resources
@@ -380,7 +382,7 @@ class ClientController(
 
     private fun latestConqueredTroopMove(
         attack: GameAction.AttackCountry,
-    ): GameAction.MoveConqueredTroops? = gameHost.actions.value
+    ): GameAction.MoveConqueredTroops? = actions.value
         .filterIsInstance<GameAction.MoveConqueredTroops>()
         .lastOrNull { it.attackActionIndex == attack.actionIndex }
 }

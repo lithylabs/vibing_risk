@@ -12,6 +12,6 @@ data class ClientState(
     val troopSlider: ClientTroopSlider?,
 ) {
     val inputEnabled: Boolean =
-        gameState.players.getValue(currentState.playerId).controller == PlayerController.Human &&
+        gameState.players.getValue(currentState.playerId).playerType == PlayerType.Human &&
             mode == ClientMode.Playing
 }

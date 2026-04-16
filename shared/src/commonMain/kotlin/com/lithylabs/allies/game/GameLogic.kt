@@ -266,7 +266,7 @@ object GameLogic {
             cardAward?.let {
                 GameAction.AwardCard(
                     actionIndex = endTurnAction.actionIndex + 1,
-                    playerId = currentState.playerId,
+                    awardedPlayerId = currentState.playerId,
                     cardId = it.card.id,
                 )
             },
@@ -639,7 +639,7 @@ object GameLogic {
     ) {
         fun toAction(actionIndex: Int): GameAction.PlayerEliminated = GameAction.PlayerEliminated(
             actionIndex = actionIndex,
-            playerId = defenderPlayerId,
+            eliminatedPlayerId = defenderPlayerId,
             eliminatedByPlayerId = attackerPlayerId,
             transferredCardIds = transferredCardIds,
         )
@@ -701,12 +701,12 @@ object GameLogic {
     ): GameState {
         val transferredCardIds = action.transferredCardIds.toSet()
         val attackerCards = gameState.cardHands[action.eliminatedByPlayerId].orEmpty()
-        val defenderCards = gameState.cardHands[action.playerId].orEmpty()
+        val defenderCards = gameState.cardHands[action.eliminatedPlayerId].orEmpty()
         val transferredCards = defenderCards.filter { it.id in transferredCardIds }
         return gameState.copy(
             cardHands = gameState.cardHands +
                 (action.eliminatedByPlayerId to (attackerCards + transferredCards)) +
-                (action.playerId to defenderCards.filterNot { it.id in transferredCardIds }),
+                (action.eliminatedPlayerId to defenderCards.filterNot { it.id in transferredCardIds }),
         )
     }
 
@@ -717,10 +717,11 @@ object GameLogic {
         val card = gameState.cardDeck.firstOrNull { it.id == action.cardId }
             ?: gameState.cardDiscards.firstOrNull { it.id == action.cardId }
             ?: return gameState
+        val awardedHand = gameState.cardHands[action.awardedPlayerId].orEmpty() + card
         return gameState.copy(
             cardDeck = gameState.cardDeck.filterNot { it.id == action.cardId },
             cardDiscards = gameState.cardDiscards.filterNot { it.id == action.cardId },
-            cardHands = gameState.cardHands + (action.playerId to (gameState.cardHands[action.playerId].orEmpty() + card)),
+            cardHands = gameState.cardHands + (action.awardedPlayerId to awardedHand),
         )
     }
 

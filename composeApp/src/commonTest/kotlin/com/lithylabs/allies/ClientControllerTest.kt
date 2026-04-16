@@ -2,19 +2,18 @@ package com.lithylabs.allies
 
 import com.lithylabs.allies.game.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import kotlin.test.*
 
 class ClientControllerTest {
 
     @Test
     fun `client plays only when local player is current`() {
-        val host = LocalGameHost(
-            initialGameState = testGameState(startingResources = 0),
-            mapConfig = testMapConfig(),
-            scope = CoroutineScope(SupervisorJob()),
-        )
+        val backend = testBackend(testGameState(startingResources = 0), testMapConfig())
         val controller = ClientController(
-            gameHost = host,
+            actions = backend.actions,
+            scope = CoroutineScope(SupervisorJob()),
+            submitActionToHost = backend::submitAction,
             mapConfig = testMapConfig(),
             playerId = 0,
         )
@@ -29,14 +28,10 @@ class ClientControllerTest {
     }
 
     @Test
-    fun `local host applies actions without the screen mutating game state directly`() {
-        val host = LocalGameHost(
-            initialGameState = testGameState(),
-            mapConfig = testMapConfig(),
-            scope = CoroutineScope(SupervisorJob()),
-        )
+    fun `game host applies actions without the screen mutating game state directly`() {
+        val backend = testBackend(testGameState(), testMapConfig())
 
-        val result = host.submitAction(
+        val result = backend.submitAction(
             GameAction.AdjustDraftTroops(
                 actionIndex = 2,
                 country = "a",
@@ -45,8 +40,63 @@ class ClientControllerTest {
         )
 
         assertTrue(result is GameActionResult.Accepted)
-        assertEquals(4, GameLogic.projectActions(host.actions.value).map.getValue("a").troopCount)
+        assertEquals(4, GameLogic.projectActions(backend.actions.value).map.getValue("a").troopCount)
     }
+
+    @Test
+    fun `game host processes ai turns immediately after human action`() {
+        val backend = testBackend(
+            initialGameState = testGameState(
+                startingResources = 0,
+                playerControllers = mapOf(1 to PlayerController.RandomAi),
+            ),
+            mapConfig = isolatedMapConfig(),
+        )
+        val controller = ClientController(
+            actions = backend.actions,
+            scope = CoroutineScope(SupervisorJob()),
+            submitActionToHost = backend::submitAction,
+            mapConfig = isolatedMapConfig(),
+            playerId = 0,
+        )
+
+        controller.submitAction(GameAction.EndDraft(actionIndex = 2))
+        controller.submitAction(GameAction.EndAttack(actionIndex = 3))
+        controller.submitAction(GameAction.EndTurn(actionIndex = 4))
+
+        assertEquals(ClientMode.Playing, controller.state.value.mode)
+        assertTrue(backend.actions.value.any { it.playerId == 1 })
+    }
+}
+
+private class TestBackend(
+    private val commandService: GameCommandService,
+    private val gameId: String,
+    val actions: StateFlow<List<GameAction>>,
+) {
+    fun submitAction(action: GameAction): GameActionResult =
+        commandService.submitAction(gameId, action)
+}
+
+private fun testBackend(
+    initialGameState: GameState,
+    mapConfig: MapConfig,
+): TestBackend {
+    val initialActions = GameLogic.initialActions(initialGameState)
+    val gameId = "test"
+    val broadcaster = StateFlowGameBroadcaster(initialActions)
+    val commandService = GameCommandService(
+        gameStore = InMemoryGameStore(
+            StoredGame(
+                id = gameId,
+                gameState = initialGameState,
+                actions = initialActions,
+            )
+        ),
+        gameBroadcaster = broadcaster,
+        mapConfig = mapConfig,
+    )
+    return TestBackend(commandService, gameId, broadcaster.actions)
 }
 
 private fun testMapConfig() = MapConfig(
@@ -68,8 +118,28 @@ private fun testMapConfig() = MapConfig(
     ),
 )
 
+private fun isolatedMapConfig() = MapConfig(
+    width = 100.0,
+    height = 100.0,
+    countries = listOf(
+        MapCountryConfig(
+            id = "a",
+            name = "A",
+            path = "",
+            connectedCountries = emptyList(),
+        ),
+        MapCountryConfig(
+            id = "b",
+            name = "B",
+            path = "",
+            connectedCountries = emptyList(),
+        ),
+    ),
+)
+
 private fun testGameState(
     startingResources: Int = 3,
+    playerControllers: Map<Int, PlayerController> = emptyMap(),
 ): GameState {
     val countries = linkedMapOf(
         "a" to CountryState(ownerId = 0, troopCount = 3),
@@ -77,8 +147,16 @@ private fun testGameState(
     )
     return GameState(
         players = mapOf(
-            0 to PlayerState(id = 0, colorPaletteIndex = 0),
-            1 to PlayerState(id = 1, colorPaletteIndex = 1),
+            0 to PlayerState(
+                id = 0,
+                colorPaletteIndex = 0,
+                controller = playerControllers[0] ?: PlayerController.Human,
+            ),
+            1 to PlayerState(
+                id = 1,
+                colorPaletteIndex = 1,
+                controller = playerControllers[1] ?: PlayerController.Human,
+            ),
         ),
         playerOrder = listOf(0, 1),
         map = countries,
