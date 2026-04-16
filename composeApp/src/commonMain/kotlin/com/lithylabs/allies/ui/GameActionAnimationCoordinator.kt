@@ -8,6 +8,7 @@ class GameActionAnimationCoordinator(
     private val worldMapScene: WorldMapScene,
     private val actorManager: ActorManager,
     private val handlers: List<GameActionAnimationHandler> = listOf(
+        PlayerStartAnimationHandler(),
         DraftTroopAnimationHandler(),
         AttackSelectionHoldAnimationHandler(),
         AttackTroopLossAnimationHandler(),

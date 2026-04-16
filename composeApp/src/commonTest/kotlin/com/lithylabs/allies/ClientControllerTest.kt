@@ -67,11 +67,7 @@ class ClientControllerTest {
         assertEquals(0, controller.playerId)
         assertEquals(0, controller.state.value.currentState.playerId)
         assertEquals(TurnPhase.Fortify, controller.state.value.currentState.phase)
-        assertTrue(
-            controller.state.value.replayState is ReplayState.Ready,
-            "Expected ready state, was ${controller.state.value.replayState}",
-        )
-        assertTrue(game.activeSession.value.hasUnseenActions())
+        assertFalse(controller.state.value.replayState is ReplayState.Ready)
     }
 
     @Test

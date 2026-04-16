@@ -1,0 +1,20 @@
+package com.lithylabs.allies.ui
+
+import com.lithylabs.allies.game.*
+
+class PlayerStartAnimationHandler : GameActionAnimationHandler {
+    override fun handle(
+        action: GameAction,
+        context: GameActionAnimationContext,
+    ) {
+        if (action !is GameAction.StartTurn) {
+            return
+        }
+
+        context.worldMapScene.createPlayerStartActor(
+            playerId = action.playerId,
+            isLocalPlayer = action.playerId == context.localPlayerId,
+            onFinished = { actor -> context.actorManager.remove(actor) },
+        )?.let { actor -> context.actorManager.add(actor) }
+    }
+}

@@ -18,6 +18,8 @@ class RemoteGame(
     override val activeSession: StateFlow<GameSession> = _activeSession.asStateFlow()
     private val _handoffState = MutableStateFlow<HandoffState?>(null)
     override val handoffState: StateFlow<HandoffState?> = _handoffState.asStateFlow()
+    override val requiresReadyHandoff: Boolean =
+        initialGameState.players.values.count { it.playerType == PlayerType.Human } > 1
 
     init {
         initialGameState.playerOrder.forEach { playerId -> sessionFor(playerId) }

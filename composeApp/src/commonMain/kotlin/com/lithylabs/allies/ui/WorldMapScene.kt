@@ -66,6 +66,25 @@ class WorldMapScene(
         )
     }
 
+    fun createPlayerStartActor(
+        playerId: Int,
+        isLocalPlayer: Boolean,
+        onFinished: (PlayerStartActor) -> Unit,
+    ): PlayerStartActor? {
+        val player = players[playerId] ?: return null
+        val playerColors = PlayerColorPalettes.colorsFor(player)
+        return PlayerStartActor(
+            geometry = geometry,
+            worldWidth = worldMap.width.toFloat(),
+            worldHeight = worldMap.height.toFloat(),
+            playerLabel = if (isLocalPlayer) "Your turn" else "Player ${playerId + 1}",
+            playerColor = Color(playerColors.baseArgb),
+            textColor = Color(playerColors.textArgb),
+            textMeasurer = textMeasurer,
+            onFinished = onFinished,
+        )
+    }
+
     fun createTargetCountryArrowActor(
         sourceCountryId: String,
         targetCountryId: String,

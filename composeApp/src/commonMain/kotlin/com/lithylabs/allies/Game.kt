@@ -7,6 +7,7 @@ interface Game {
     val gameId: String
     val activeSession: StateFlow<GameSession>
     val handoffState: StateFlow<HandoffState?>
+    val requiresReadyHandoff: Boolean
 
     fun sessionFor(playerId: Int): GameSession
     fun submitAction(action: GameAction): GameActionResult

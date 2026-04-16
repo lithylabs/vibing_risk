@@ -254,7 +254,7 @@ fun GameScreen(
                 },
             )
         }
-        if (clientState.replayState is ReplayState.Ready) {
+        if (game.requiresReadyHandoff && clientState.replayState is ReplayState.Ready) {
             ReadyOverlay(
                 replayState = clientState.replayState as ReplayState.Ready,
                 modifier = Modifier.align(Alignment.Center),

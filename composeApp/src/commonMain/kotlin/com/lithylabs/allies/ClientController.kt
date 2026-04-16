@@ -245,6 +245,7 @@ class ClientController(
             replayState = replayStateFor(activeSession)
         }
         refreshState()
+        maybeAutoStartReplay()
         return result
     }
 
@@ -253,15 +254,28 @@ class ClientController(
             return
         }
 
+        val firstActionIndex = activeSession.advanceVisibleAction()
+        if (firstActionIndex == null) {
+            replayState = ReplayState.Idle
+            game.clearHandoff()
+            refreshState()
+            return
+        }
+        replayState = ReplayState.Replaying(
+            currentActionIndex = firstActionIndex,
+            toActionIndex = activeSession.latestActionIndex,
+        )
+        refreshState()
+
         replayJob = scope.launch {
             while (activeSession.hasUnseenActions()) {
+                delay(REPLAY_ACTION_DELAY)
                 val nextActionIndex = activeSession.advanceVisibleAction() ?: break
                 replayState = ReplayState.Replaying(
                     currentActionIndex = nextActionIndex,
                     toActionIndex = activeSession.latestActionIndex,
                 )
                 refreshState()
-                delay(REPLAY_ACTION_DELAY)
             }
             activeSession.markSeen(activeSession.visibleActionIndex)
             replayState = ReplayState.Idle
@@ -463,7 +477,14 @@ class ClientController(
                     }
                 }
                 refreshState()
+                maybeAutoStartReplay()
             }
+        }
+    }
+
+    private fun maybeAutoStartReplay() {
+        if (!game.requiresReadyHandoff && replayState is ReplayState.Ready) {
+            startReplay()
         }
     }
 
