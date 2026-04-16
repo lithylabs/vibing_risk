@@ -40,18 +40,41 @@ class LocalGame(
             )
         }
 
-    override fun submitAction(action: GameAction): GameActionResult =
-        commandService.submitAction(gameId, action)
+    override fun submitAction(action: GameAction): GameActionResult {
+        val previousSession = _activeSession.value as PlayerGameSession
+        val shouldPauseVisualUpdates = action is GameAction.EndTurn
+        if (shouldPauseVisualUpdates) {
+            previousSession.pauseVisualUpdates()
+        }
+
+        val result = commandService.submitAction(gameId, action)
+        if (result is GameActionResult.Accepted) {
+            val updatedGame = gameStore.getGame(gameId)
+            val latestActionIndex = updatedGame.actions.lastOrNull()?.actionIndex ?: previousSession.lastSeenActionIndex
+            if (shouldPauseVisualUpdates) {
+                switchSessionAfterEndTurn(updatedGame, previousSession, latestActionIndex)
+            } else {
+                previousSession.markSeen(latestActionIndex)
+            }
+        }
+
+        if (shouldPauseVisualUpdates) {
+            previousSession.resumeVisualUpdates()
+        }
+        return result
+    }
 
     override fun broadcastGame(game: StoredGame, newActions: List<GameAction>) {
         if (newActions.isEmpty()) return
 
-        val previousSession = _activeSession.value
         sessions.values.forEach { session -> session.receiveGameUpdate(game, newActions) }
+    }
 
-        val latestActionIndex = game.actions.lastOrNull()?.actionIndex ?: previousSession.lastSeenActionIndex
-        previousSession.markSeen(latestActionIndex)
-
+    private fun switchSessionAfterEndTurn(
+        game: StoredGame,
+        previousSession: PlayerGameSession,
+        latestActionIndex: Int,
+    ) {
         val nextPlayerId = game.gameState.currentPlayerId
         val nextPlayer = game.gameState.players.getValue(nextPlayerId)
         if (nextPlayer.playerType == PlayerType.Human && previousSession.playerId != nextPlayerId) {

@@ -244,6 +244,7 @@ class ClientController(
             switchSession(game.activeSession.value)
         } else if (submittedSession == activeSession) {
             displayActionIndex = maxOf(displayActionIndex, activeSession.lastSeenActionIndex)
+            replayState = replayStateFor(activeSession)
         }
         refreshState()
         return result

@@ -64,10 +64,13 @@ class ClientControllerTest {
         controller.submitAction(GameAction.EndAttack(actionIndex = 3))
         controller.submitAction(GameAction.EndTurn(actionIndex = 4))
 
-        assertEquals(ClientMode.Playing, controller.state.value.mode)
         assertEquals(0, controller.playerId)
         assertEquals(0, controller.state.value.currentState.playerId)
-        assertEquals(ReplayState.Idle, controller.state.value.replayState)
+        assertEquals(TurnPhase.Fortify, controller.state.value.currentState.phase)
+        assertTrue(
+            controller.state.value.replayState is ReplayState.Ready,
+            "Expected ready state, was ${controller.state.value.replayState}",
+        )
         assertTrue(game.activeSession.value.actions.value.any { it.playerId == 1 })
     }
 

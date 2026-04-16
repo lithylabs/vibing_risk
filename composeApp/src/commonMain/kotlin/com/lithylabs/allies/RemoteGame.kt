@@ -33,11 +33,27 @@ class RemoteGame(
         }
 
     override fun submitAction(action: GameAction): GameActionResult {
+        val previousSession = _activeSession.value as PlayerGameSession
+        val shouldPauseVisualUpdates = action is GameAction.EndTurn
+        if (shouldPauseVisualUpdates) {
+            previousSession.pauseVisualUpdates()
+        }
+
         val previousGame = currentGame
         val response = submitActionToServer(action)
         if (response.result is GameActionResult.Accepted) {
             val newActions = response.game.actions.drop(previousGame.actions.size)
             broadcastGame(response.game, newActions)
+            val latestActionIndex = response.game.actions.lastOrNull()?.actionIndex ?: previousSession.lastSeenActionIndex
+            if (shouldPauseVisualUpdates) {
+                switchSessionAfterEndTurn(response.game, previousSession, latestActionIndex)
+            } else {
+                previousSession.markSeen(latestActionIndex)
+            }
+        }
+
+        if (shouldPauseVisualUpdates) {
+            previousSession.resumeVisualUpdates()
         }
         return response.result
     }
@@ -46,12 +62,14 @@ class RemoteGame(
         if (newActions.isEmpty()) return
 
         currentGame = game
-        val previousSession = _activeSession.value
         sessions.values.forEach { session -> session.receiveGameUpdate(game, newActions) }
+    }
 
-        val latestActionIndex = game.actions.lastOrNull()?.actionIndex ?: previousSession.lastSeenActionIndex
-        previousSession.markSeen(latestActionIndex)
-
+    private fun switchSessionAfterEndTurn(
+        game: StoredGame,
+        previousSession: PlayerGameSession,
+        latestActionIndex: Int,
+    ) {
         val nextPlayerId = game.gameState.currentPlayerId
         val nextPlayer = game.gameState.players.getValue(nextPlayerId)
         if (nextPlayer.playerType == PlayerType.Human && previousSession.playerId != nextPlayerId) {
