@@ -71,7 +71,7 @@ class ClientControllerTest {
             controller.state.value.replayState is ReplayState.Ready,
             "Expected ready state, was ${controller.state.value.replayState}",
         )
-        assertTrue(game.activeSession.value.actions.value.any { it.playerId == 1 })
+        assertTrue(game.activeSession.value.hasUnseenActions())
     }
 
     @Test

@@ -28,6 +28,7 @@ class RemoteGame(
             GameSession(
                 playerId = playerId,
                 submitActionToGame = ::submitAction,
+                initialGameState = currentGame.gameState,
                 initialActions = currentGame.actions,
             )
         }
@@ -48,7 +49,7 @@ class RemoteGame(
             if (shouldPauseVisualUpdates) {
                 switchSessionAfterEndTurn(response.game, previousSession, latestActionIndex)
             } else {
-                previousSession.markSeen(latestActionIndex)
+                previousSession.showLatest(markSeen = true)
             }
         }
 

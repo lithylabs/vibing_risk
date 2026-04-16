@@ -36,6 +36,7 @@ class LocalGame(
             GameSession(
                 playerId = playerId,
                 submitActionToGame = ::submitAction,
+                initialGameState = gameStore.getGame(gameId).gameState,
                 initialActions = gameStore.getGame(gameId).actions,
             )
         }
@@ -54,7 +55,7 @@ class LocalGame(
             if (shouldPauseVisualUpdates) {
                 switchSessionAfterEndTurn(updatedGame, previousSession, latestActionIndex)
             } else {
-                previousSession.markSeen(latestActionIndex)
+                previousSession.showLatest(markSeen = true)
             }
         }
 

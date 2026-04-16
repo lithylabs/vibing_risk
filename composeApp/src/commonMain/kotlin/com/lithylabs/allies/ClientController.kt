@@ -12,14 +12,13 @@ class ClientController(
 ) {
     private var uiState = UiState()
     private var activeSession = game.activeSession.value
-    private var displayActionIndex = activeSession.lastSeenActionIndex
     private var replayState: ReplayState = replayStateFor(activeSession)
     private var actionsJob: Job? = null
     private var replayJob: Job? = null
     val playerId: Int
         get() = activeSession.playerId
 
-    private val _state = MutableStateFlow(displayActions().toClientState())
+    private val _state = MutableStateFlow(toClientState())
     val state: StateFlow<ClientState> = _state.asStateFlow()
 
     init {
@@ -243,7 +242,6 @@ class ClientController(
         if (game.activeSession.value != activeSession) {
             switchSession(game.activeSession.value)
         } else if (submittedSession == activeSession) {
-            displayActionIndex = maxOf(displayActionIndex, activeSession.lastSeenActionIndex)
             replayState = replayStateFor(activeSession)
         }
         refreshState()
@@ -256,17 +254,16 @@ class ClientController(
         }
 
         replayJob = scope.launch {
-            while (displayActionIndex < latestActionIndex(activeSession)) {
-                val nextActionIndex = displayActionIndex + 1
+            while (activeSession.hasUnseenActions()) {
+                val nextActionIndex = activeSession.advanceVisibleAction() ?: break
                 replayState = ReplayState.Replaying(
                     currentActionIndex = nextActionIndex,
-                    toActionIndex = latestActionIndex(activeSession),
+                    toActionIndex = activeSession.latestActionIndex,
                 )
-                displayActionIndex = nextActionIndex
                 refreshState()
                 delay(REPLAY_ACTION_DELAY)
             }
-            activeSession.markSeen(displayActionIndex)
+            activeSession.markSeen(activeSession.visibleActionIndex)
             replayState = ReplayState.Idle
             game.clearHandoff()
             refreshState()
@@ -291,16 +288,17 @@ class ClientController(
     }
 
     private fun refreshState() {
-        _state.value = displayActions().toClientState()
+        _state.value = toClientState()
     }
 
-    private fun List<GameAction>.toClientState(): ClientState {
-        val gameState = GameLogic.projectActions(this)
+    private fun toClientState(): ClientState {
+        val gameState = activeSession.gameState.value
+        val actions = activeSession.actions.value
         val currentState = GameLogic.projectCurrentState(gameState)
         return ClientState(
             playerId = activeSession.playerId,
             gameState = gameState,
-            actions = this,
+            actions = actions,
             currentState = currentState,
             mode = modeFor(currentState),
             uiState = uiState,
@@ -324,7 +322,7 @@ class ClientController(
             ClientState(
                 playerId = activeSession.playerId,
                 gameState = gameState,
-                actions = displayActions(),
+                actions = activeSession.actions.value,
                 currentState = currentState,
                 mode = modeFor(currentState),
                 uiState = uiState,
@@ -348,7 +346,7 @@ class ClientController(
             val selectedCountry = uiState.selectedCountry
             if (selectedCountry != null && currentState.map[selectedCountry]?.ownerId == currentState.playerId) {
                 val draftedTroops = GameLogic.currentDraftTroopsByCountry(
-                    actions = displayActions(),
+                    actions = activeSession.actions.value,
                     currentState = currentState,
                 )[selectedCountry] ?: 0
                 val maxTroops = draftedTroops + currentState.resources
@@ -423,7 +421,7 @@ class ClientController(
 
     private fun latestConqueredTroopMove(
         attack: GameAction.AttackCountry,
-    ): GameAction.MoveConqueredTroops? = displayActions()
+    ): GameAction.MoveConqueredTroops? = activeSession.actions.value
         .filterIsInstance<GameAction.MoveConqueredTroops>()
         .lastOrNull { it.attackActionIndex == attack.actionIndex }
 
@@ -433,14 +431,12 @@ class ClientController(
         replayJob?.cancel()
         val handoffState = game.handoffState.value
         if (handoffState?.playerId == session.playerId) {
-            displayActionIndex = handoffState.fromActionIndex - 1
             replayState = ReplayState.Ready(
                 playerId = handoffState.playerId,
                 fromActionIndex = handoffState.fromActionIndex,
                 toActionIndex = handoffState.toActionIndex,
             )
         } else {
-            displayActionIndex = session.lastSeenActionIndex
             replayState = replayStateFor(session)
         }
         observeSessionActions(session)
@@ -457,14 +453,12 @@ class ClientController(
                 if (replayState !is ReplayState.Replaying) {
                     val handoffState = game.handoffState.value
                     if (handoffState?.playerId == session.playerId) {
-                        displayActionIndex = minOf(displayActionIndex, handoffState.fromActionIndex - 1)
                         replayState = ReplayState.Ready(
                             playerId = handoffState.playerId,
                             fromActionIndex = handoffState.fromActionIndex,
                             toActionIndex = handoffState.toActionIndex,
                         )
                     } else {
-                        displayActionIndex = maxOf(displayActionIndex, session.lastSeenActionIndex)
                         replayState = replayStateFor(session)
                     }
                 }
@@ -474,23 +468,17 @@ class ClientController(
     }
 
     private fun replayStateFor(session: GameSession): ReplayState {
-        val latestActionIndex = latestActionIndex(session)
-        return if (displayActionIndex < latestActionIndex) {
+        val latestActionIndex = session.latestActionIndex
+        return if (session.visibleActionIndex < latestActionIndex) {
             ReplayState.Ready(
                 playerId = session.playerId,
-                fromActionIndex = displayActionIndex + 1,
+                fromActionIndex = session.visibleActionIndex + 1,
                 toActionIndex = latestActionIndex,
             )
         } else {
             ReplayState.Idle
         }
     }
-
-    private fun displayActions(): List<GameAction> =
-        activeSession.actions.value.filter { action -> action.actionIndex <= displayActionIndex }
-
-    private fun latestActionIndex(session: GameSession): Int =
-        session.actions.value.lastOrNull()?.actionIndex ?: -1
 
     private companion object {
         val REPLAY_ACTION_DELAY = 650.milliseconds
