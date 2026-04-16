@@ -13,7 +13,7 @@ class RemoteGame(
         gameState = initialGameState,
         actions = GameLogic.initialActions(initialGameState),
     )
-    private val sessions = mutableMapOf<Int, PlayerGameSession>()
+    private val sessions = mutableMapOf<Int, GameSession>()
     private val _activeSession = MutableStateFlow(sessionFor(initialGameState.currentPlayerId))
     override val activeSession: StateFlow<GameSession> = _activeSession.asStateFlow()
     private val _handoffState = MutableStateFlow<HandoffState?>(null)
@@ -25,7 +25,7 @@ class RemoteGame(
 
     override fun sessionFor(playerId: Int): GameSession =
         sessions.getOrPut(playerId) {
-            PlayerGameSession(
+            GameSession(
                 playerId = playerId,
                 submitActionToGame = ::submitAction,
                 initialActions = currentGame.actions,
@@ -33,7 +33,7 @@ class RemoteGame(
         }
 
     override fun submitAction(action: GameAction): GameActionResult {
-        val previousSession = _activeSession.value as PlayerGameSession
+        val previousSession = _activeSession.value
         val shouldPauseVisualUpdates = action is GameAction.EndTurn
         if (shouldPauseVisualUpdates) {
             previousSession.pauseVisualUpdates()
@@ -62,12 +62,12 @@ class RemoteGame(
         if (newActions.isEmpty()) return
 
         currentGame = game
-        sessions.values.forEach { session -> session.receiveGameUpdate(game, newActions) }
+        sessions.values.forEach { session -> session.receiveGameUpdate(game) }
     }
 
     private fun switchSessionAfterEndTurn(
         game: StoredGame,
-        previousSession: PlayerGameSession,
+        previousSession: GameSession,
         latestActionIndex: Int,
     ) {
         val nextPlayerId = game.gameState.currentPlayerId

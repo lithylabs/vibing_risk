@@ -21,7 +21,7 @@ class LocalGame(
         gameBroadcaster = this,
         mapConfig = mapConfig,
     )
-    private val sessions = mutableMapOf<Int, PlayerGameSession>()
+    private val sessions = mutableMapOf<Int, GameSession>()
     private val _activeSession = MutableStateFlow(sessionFor(initialGameState.currentPlayerId))
     override val activeSession: StateFlow<GameSession> = _activeSession.asStateFlow()
     private val _handoffState = MutableStateFlow<HandoffState?>(null)
@@ -33,7 +33,7 @@ class LocalGame(
 
     override fun sessionFor(playerId: Int): GameSession =
         sessions.getOrPut(playerId) {
-            PlayerGameSession(
+            GameSession(
                 playerId = playerId,
                 submitActionToGame = ::submitAction,
                 initialActions = gameStore.getGame(gameId).actions,
@@ -41,7 +41,7 @@ class LocalGame(
         }
 
     override fun submitAction(action: GameAction): GameActionResult {
-        val previousSession = _activeSession.value as PlayerGameSession
+        val previousSession = _activeSession.value
         val shouldPauseVisualUpdates = action is GameAction.EndTurn
         if (shouldPauseVisualUpdates) {
             previousSession.pauseVisualUpdates()
@@ -67,12 +67,12 @@ class LocalGame(
     override fun broadcastGame(game: StoredGame, newActions: List<GameAction>) {
         if (newActions.isEmpty()) return
 
-        sessions.values.forEach { session -> session.receiveGameUpdate(game, newActions) }
+        sessions.values.forEach { session -> session.receiveGameUpdate(game) }
     }
 
     private fun switchSessionAfterEndTurn(
         game: StoredGame,
-        previousSession: PlayerGameSession,
+        previousSession: GameSession,
         latestActionIndex: Int,
     ) {
         val nextPlayerId = game.gameState.currentPlayerId
