@@ -1,5 +1,11 @@
 package com.lithylabs.allies.game
 
+import com.lithylabs.allies.shared.game.logic.*
+import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.game.model.cards.*
+import com.lithylabs.allies.shared.game.model.map.*
+import com.lithylabs.allies.shared.game.model.player.*
+
 import kotlin.random.*
 import kotlin.test.*
 

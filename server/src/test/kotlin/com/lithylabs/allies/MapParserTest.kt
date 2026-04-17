@@ -1,6 +1,6 @@
 package com.lithylabs.allies
 
-import com.lithylabs.allies.game.*
+import com.lithylabs.allies.shared.game.model.map.*
 import kotlinx.serialization.json.*
 import java.nio.file.*
 import kotlin.test.*

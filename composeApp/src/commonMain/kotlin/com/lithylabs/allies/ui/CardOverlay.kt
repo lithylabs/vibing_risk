@@ -5,7 +5,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.unit.*
-import com.lithylabs.allies.game.*
+import com.lithylabs.allies.shared.game.logic.*
+import com.lithylabs.allies.shared.game.model.cards.*
 
 @Composable
 internal fun CardOverlay(

@@ -2,7 +2,7 @@ package com.lithylabs.allies.ui
 
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
-import com.lithylabs.allies.game.*
+import com.lithylabs.allies.shared.game.model.map.*
 
 data class CountryShape(
     val country: MapCountryConfig,

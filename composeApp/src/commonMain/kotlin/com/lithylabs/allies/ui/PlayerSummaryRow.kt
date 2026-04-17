@@ -7,7 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.*
-import com.lithylabs.allies.game.*
+import com.lithylabs.allies.shared.game.model.player.*
 
 @Composable
 internal fun PlayerSummaryRow(

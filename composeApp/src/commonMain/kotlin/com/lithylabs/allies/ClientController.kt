@@ -1,6 +1,11 @@
 package com.lithylabs.allies
 
-import com.lithylabs.allies.game.*
+import com.lithylabs.allies.shared.game.host.*
+import com.lithylabs.allies.shared.game.logic.*
+import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.game.model.cards.*
+import com.lithylabs.allies.shared.game.model.map.*
+import com.lithylabs.allies.shared.game.model.view.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.time.Duration.Companion.milliseconds

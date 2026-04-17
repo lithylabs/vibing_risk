@@ -2,7 +2,9 @@ package com.lithylabs.allies.ui
 
 import androidx.compose.runtime.*
 import com.lithylabs.allies.*
-import com.lithylabs.allies.game.*
+import com.lithylabs.allies.shared.game.logic.*
+import com.lithylabs.allies.shared.game.model.map.*
+import com.lithylabs.allies.shared.game.model.player.*
 
 @Composable
 internal fun GameRoute(

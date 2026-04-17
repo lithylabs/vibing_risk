@@ -12,7 +12,10 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.*
 import com.lithylabs.allies.*
-import com.lithylabs.allies.game.*
+import com.lithylabs.allies.shared.game.logic.*
+import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.game.model.map.*
+import com.lithylabs.allies.shared.game.model.view.*
 import com.pandulapeter.kubriko.*
 import com.pandulapeter.kubriko.manager.*
 import com.pandulapeter.kubriko.types.*

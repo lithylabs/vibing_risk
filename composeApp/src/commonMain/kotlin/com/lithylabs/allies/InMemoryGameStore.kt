@@ -1,5 +1,7 @@
 package com.lithylabs.allies
 
+import com.lithylabs.allies.shared.game.host.store.*
+
 class InMemoryGameStore(
     initialGame: StoredGame,
 ) : GameStore {

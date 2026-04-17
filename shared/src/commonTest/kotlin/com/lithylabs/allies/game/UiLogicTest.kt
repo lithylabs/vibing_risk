@@ -1,5 +1,9 @@
 package com.lithylabs.allies.game
 
+import com.lithylabs.allies.shared.game.logic.*
+import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.game.model.view.*
+
 import kotlin.test.*
 
 class UiLogicTest {

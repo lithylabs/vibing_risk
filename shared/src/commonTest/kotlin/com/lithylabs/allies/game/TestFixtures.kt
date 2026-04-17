@@ -1,5 +1,10 @@
 package com.lithylabs.allies.game
 
+import com.lithylabs.allies.shared.game.logic.*
+import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.game.model.map.*
+import com.lithylabs.allies.shared.game.model.player.*
+
 fun testMapConfig() = MapConfig(
     width = 100.0,
     height = 100.0,

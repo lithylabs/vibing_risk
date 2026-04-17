@@ -3,7 +3,7 @@ package com.lithylabs.allies.ui
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.tooling.preview.*
-import com.lithylabs.allies.game.*
+import com.lithylabs.allies.shared.game.logic.*
 
 @Composable
 @Preview

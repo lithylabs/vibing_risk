@@ -1,7 +1,7 @@
 package com.lithylabs.allies.ui
 
 import allies.composeapp.generated.resources.*
-import com.lithylabs.allies.game.*
+import com.lithylabs.allies.shared.game.model.map.*
 import kotlinx.serialization.json.*
 import org.jetbrains.compose.resources.*
 
