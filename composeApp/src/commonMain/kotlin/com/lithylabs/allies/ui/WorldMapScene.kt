@@ -5,24 +5,24 @@ import androidx.compose.ui.text.*
 import com.lithylabs.allies.shared.game.logic.*
 import com.lithylabs.allies.shared.game.model.*
 import com.lithylabs.allies.shared.game.model.map.*
-import com.lithylabs.allies.shared.game.model.player.*
 import com.lithylabs.allies.shared.game.model.view.*
 import com.pandulapeter.kubriko.actor.traits.*
 import com.pandulapeter.kubriko.types.*
 
 class WorldMapScene(
     private val worldMap: MapConfig,
-    private var currentState: GameState,
-    private val players: Map<Int, PlayerState>,
+    private var currentState: GameView,
+    players: List<PlayerView>,
     private val textMeasurer: TextMeasurer,
 ) {
     private val geometry = WorldMapGeometry(worldMap)
+    private val playerById = players.associateBy(PlayerView::id)
     private var latestUiState = UiState()
     private var latestDraftedTroopsByCountry: Map<String, Int> = emptyMap()
     private var attackSelectionHold: Pair<String, String>? = null
     private val countryActors = geometry.countries.associate { shape ->
         val countryState = currentState.map.getValue(shape.country.id)
-        val playerColors = PlayerColorPalettes.colorsFor(players.getValue(countryState.ownerId))
+        val playerColors = PlayerColorPalettes.colorsFor(playerById.getValue(countryState.ownerId))
         shape.country.id to CountryActor(
             shape = shape,
             geometry = geometry,
@@ -40,7 +40,7 @@ class WorldMapScene(
     }
     private val troopLabelActors = geometry.countries.associate { shape ->
         val countryState = currentState.map.getValue(shape.country.id)
-        val playerColors = PlayerColorPalettes.colorsFor(players.getValue(countryState.ownerId))
+        val playerColors = PlayerColorPalettes.colorsFor(playerById.getValue(countryState.ownerId))
         shape.country.id to TroopLabelActor(
             shape = shape,
             geometry = geometry,
@@ -75,7 +75,7 @@ class WorldMapScene(
         isLocalPlayer: Boolean,
         onFinished: (PlayerStartActor) -> Unit,
     ): PlayerStartActor? {
-        val player = players[playerId] ?: return null
+        val player = playerById[playerId] ?: return null
         val playerColors = PlayerColorPalettes.colorsFor(player)
         return PlayerStartActor(
             geometry = geometry,
@@ -133,7 +133,7 @@ class WorldMapScene(
     }
 
     fun update(
-        currentState: GameState,
+        currentState: GameView,
         uiState: UiState,
         draftedTroopsByCountry: Map<String, Int>,
     ) {
@@ -167,12 +167,12 @@ class WorldMapScene(
         val highlightedCountryIds = highlightedCountryIds(selectedCountryId)
         val selectedCountryDarkColor = selectedCountryId
             ?.let { currentState.map[it]?.ownerId }
-            ?.let { ownerId -> players[ownerId] }
+            ?.let { ownerId -> playerById[ownerId] }
             ?.let { player -> Color(PlayerColorPalettes.colorsFor(player).darkArgb) }
 
         countryActors.forEach { (countryId, actor) ->
             val countryState = currentState.map.getValue(countryId)
-            val playerColors = PlayerColorPalettes.colorsFor(players.getValue(countryState.ownerId))
+            val playerColors = PlayerColorPalettes.colorsFor(playerById.getValue(countryState.ownerId))
             actor.update(
                 CountryDisplayState(
                     baseColor = Color(playerColors.baseArgb),
@@ -188,7 +188,7 @@ class WorldMapScene(
         }
         troopLabelActors.forEach { (countryId, actor) ->
             val countryState = currentState.map.getValue(countryId)
-            val playerColors = PlayerColorPalettes.colorsFor(players.getValue(countryState.ownerId))
+            val playerColors = PlayerColorPalettes.colorsFor(playerById.getValue(countryState.ownerId))
             actor.update(
                 TroopLabelDisplayState(
                     baseColor = Color(playerColors.baseArgb),

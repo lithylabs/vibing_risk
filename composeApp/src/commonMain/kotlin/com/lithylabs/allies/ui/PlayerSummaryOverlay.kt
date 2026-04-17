@@ -5,7 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.unit.*
-import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.game.model.view.*
 
 @Composable
 internal fun PlayerSummaryOverlay(
@@ -41,15 +41,15 @@ internal fun PlayerSummaryOverlay(
 }
 
 internal fun playerSummaries(
-    gameState: GameState,
-    currentState: GameState,
-): List<PlayerSummary> = gameState.playerOrder.mapNotNull { playerId ->
-    val player = gameState.players[playerId] ?: return@mapNotNull null
+    gameView: GameView,
+    currentState: GameView,
+): List<PlayerSummary> = gameView.players.map { player ->
+    val playerId = player.id
     val countries = currentState.map.values.filter { it.ownerId == playerId }
     PlayerSummary(
         player = player,
         countryCount = countries.size,
         troopCount = countries.sumOf { it.troopCount },
-        cardCount = gameState.cardHands[playerId].orEmpty().size,
+        cardCount = player.cardCount,
     )
 }

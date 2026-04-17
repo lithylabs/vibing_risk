@@ -8,10 +8,11 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.*
 import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.game.model.view.*
 
 @Composable
 internal fun TurnOverlay(
-    currentState: GameState,
+    currentState: GameView,
     playerColor: Color,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,

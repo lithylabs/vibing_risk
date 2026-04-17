@@ -1,6 +1,6 @@
 package com.lithylabs.allies.shared.game.model
 
 data class CountryState(
-    val ownerId: Int,
-    val troopCount: Int,
-)
+    override val ownerId: Int,
+    override val troopCount: Int,
+) : CountryData

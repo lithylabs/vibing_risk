@@ -1,6 +1,6 @@
 package com.lithylabs.allies.ui
 
-import com.lithylabs.allies.shared.game.model.player.*
+import com.lithylabs.allies.shared.game.model.view.*
 
 object PlayerColorPalettes {
     private val default = listOf(
@@ -42,6 +42,6 @@ object PlayerColorPalettes {
         ),
     )
 
-    fun colorsFor(player: PlayerState): PlayerColors =
+    fun colorsFor(player: PlayerView): PlayerColors =
         default[player.colorPaletteIndex.mod(default.size)]
 }

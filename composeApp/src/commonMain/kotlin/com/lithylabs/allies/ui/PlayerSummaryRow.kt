@@ -8,6 +8,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.*
 import com.lithylabs.allies.shared.game.model.player.*
+import com.lithylabs.allies.shared.game.model.view.*
 
 @Composable
 internal fun PlayerSummaryRow(
@@ -66,10 +67,10 @@ internal fun PlayerSummaryRow(
     }
 }
 
-private fun playerSummaryName(player: PlayerState): String {
-    val controllerLabel = when (player.controller) {
-        PlayerController.Human -> "Human"
-        PlayerController.RandomAi -> "AI"
+private fun playerSummaryName(player: PlayerView): String {
+    val controllerLabel = when (player.playerType) {
+        PlayerType.Human -> "Human"
+        PlayerType.AI -> "AI"
     }
     return "Player ${player.id + 1} $controllerLabel"
 }

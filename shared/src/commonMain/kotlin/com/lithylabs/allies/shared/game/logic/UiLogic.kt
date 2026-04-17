@@ -7,7 +7,7 @@ import com.lithylabs.allies.shared.game.model.view.*
 object UiLogic {
     fun clickCountry(
         uiState: UiState,
-        currentState: GameState,
+        currentState: GameView,
         mapConfig: MapConfig,
         country: String,
         actionIndex: Int,
@@ -23,9 +23,9 @@ object UiLogic {
 
     private fun clickDraftCountry(
         uiState: UiState,
-        currentState: GameState,
+        currentState: GameView,
         country: String,
-        countryState: CountryState,
+        countryState: CountryView,
         actionIndex: Int,
     ): UiLogicResult {
         if (countryState.ownerId != currentState.playerId) {
@@ -53,10 +53,10 @@ object UiLogic {
 
     private fun clickAttackCountry(
         uiState: UiState,
-        currentState: GameState,
+        currentState: GameView,
         mapConfig: MapConfig,
         country: String,
-        countryState: CountryState,
+        countryState: CountryView,
         actionIndex: Int,
         isDoubleClick: Boolean,
     ): UiLogicResult {
@@ -101,10 +101,10 @@ object UiLogic {
 
     private fun clickFortifyCountry(
         uiState: UiState,
-        currentState: GameState,
+        currentState: GameView,
         mapConfig: MapConfig,
         country: String,
-        countryState: CountryState,
+        countryState: CountryView,
         actionIndex: Int,
     ): UiLogicResult {
         if (countryState.ownerId != currentState.playerId) {
@@ -161,5 +161,5 @@ object UiLogic {
         )
     }
 
-    private fun maxFortifyTroops(countryState: CountryState): Int = maxOf(1, countryState.troopCount - 1)
+    private fun maxFortifyTroops(countryState: CountryView): Int = maxOf(1, countryState.troopCount - 1)
 }

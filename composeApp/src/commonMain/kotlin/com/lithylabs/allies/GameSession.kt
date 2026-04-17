@@ -4,6 +4,7 @@ import com.lithylabs.allies.shared.game.host.*
 import com.lithylabs.allies.shared.game.host.store.*
 import com.lithylabs.allies.shared.game.logic.*
 import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.game.model.view.*
 import kotlinx.coroutines.flow.*
 
 class GameSession(
@@ -13,13 +14,13 @@ class GameSession(
     initialActions: List<GameAction>,
 ) {
     private val _actions = MutableStateFlow(initialActions)
-    private val _gameState = MutableStateFlow(initialGameState)
+    private val _gameView = MutableStateFlow(initialGameState.toView(playerId))
     private var visualUpdatesPaused = false
     private var latestActions = initialActions
     private var latestGameState = initialGameState
 
     val actions: StateFlow<List<GameAction>> = _actions.asStateFlow()
-    val gameState: StateFlow<GameState> = _gameState.asStateFlow()
+    val gameView: StateFlow<GameView> = _gameView.asStateFlow()
     var lastSeenActionIndex: Int = initialActions.lastOrNull()?.actionIndex ?: -1
         private set
     val visibleActionIndex: Int
@@ -71,10 +72,10 @@ class GameSession(
 
     private fun showThrough(actionIndex: Int) {
         val visibleActions = latestActions.filter { action -> action.actionIndex <= actionIndex }
-        _gameState.value = if (actionIndex >= latestActionIndex) {
-            latestGameState
+        _gameView.value = if (actionIndex >= latestActionIndex) {
+            latestGameState.toView(playerId)
         } else {
-            GameLogic.projectActions(visibleActions)
+            GameLogic.projectActions(visibleActions).toView(playerId)
         }
         _actions.value = visibleActions
     }

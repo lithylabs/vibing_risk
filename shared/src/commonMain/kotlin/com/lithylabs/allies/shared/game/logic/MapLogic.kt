@@ -31,10 +31,19 @@ object MapLogic {
 
     fun connectedOwnedCountryIds(
         mapConfig: MapConfig,
-        countries: Map<String, CountryState>,
+        countries: Map<String, CountryData>,
         sourceCountry: String,
+    ): Set<String> = connectedOwnedCountryIds(
+        mapConfig = mapConfig,
+        sourceCountry = sourceCountry,
+    ) { countryId -> countries[countryId]?.ownerId }
+
+    private fun connectedOwnedCountryIds(
+        mapConfig: MapConfig,
+        sourceCountry: String,
+        ownerIdFor: (String) -> Int?,
     ): Set<String> {
-        val ownerId = countries[sourceCountry]?.ownerId ?: return emptySet()
+        val ownerId = ownerIdFor(sourceCountry) ?: return emptySet()
         val visited = mutableSetOf<String>()
         val pending = ArrayDeque<String>()
         pending.add(sourceCountry)
@@ -44,7 +53,7 @@ object MapLogic {
             if (!visited.add(countryId)) continue
 
             adjacentCountryIds(mapConfig, countryId)
-                .filter { adjacentCountryId -> countries[adjacentCountryId]?.ownerId == ownerId }
+                .filter { adjacentCountryId -> ownerIdFor(adjacentCountryId) == ownerId }
                 .filterNot { adjacentCountryId -> adjacentCountryId in visited }
                 .forEach { adjacentCountryId -> pending.add(adjacentCountryId) }
         }

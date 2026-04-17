@@ -311,22 +311,22 @@ class ClientController(
     }
 
     private fun toClientState(): ClientState {
-        val gameState = activeSession.gameState.value
+        val gameView = activeSession.gameView.value
         val actions = activeSession.actions.value
-        val currentState = GameLogic.projectCurrentState(gameState)
+        val currentState = gameView
         return ClientState(
             playerId = activeSession.playerId,
-            gameState = gameState,
+            gameView = gameView,
             actions = actions,
             currentState = currentState,
             mode = modeFor(currentState),
             uiState = uiState,
-            troopSlider = troopSliderFor(gameState, currentState),
+            troopSlider = troopSliderFor(gameView, currentState),
             replayState = replayState,
         )
     }
 
-    private fun modeFor(currentState: GameState): ClientMode =
+    private fun modeFor(currentState: GameView): ClientMode =
         if (currentState.playerId == playerId) {
             ClientMode.Playing
         } else {
@@ -334,13 +334,13 @@ class ClientController(
         }
 
     private fun troopSliderFor(
-        gameState: GameState,
-        currentState: GameState,
+        gameView: GameView,
+        currentState: GameView,
     ): ClientTroopSlider? {
         val conqueredAttack = latestConqueredAttack(
             ClientState(
                 playerId = activeSession.playerId,
-                gameState = gameState,
+                gameView = gameView,
                 actions = activeSession.actions.value,
                 currentState = currentState,
                 mode = modeFor(currentState),

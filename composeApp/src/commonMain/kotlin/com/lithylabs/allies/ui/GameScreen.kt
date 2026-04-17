@@ -40,16 +40,16 @@ fun GameScreen(
     }
     val score by remember { mutableIntStateOf(0) }
     val clientState by controller.state.collectAsState()
-    val gameState = clientState.gameState
+    val gameView = clientState.gameView
     val currentState = clientState.currentState
     val localPlayerId = clientState.playerId
     val uiState = clientState.uiState
     val displayState = currentState.withPendingFortifyPreview(uiState)
     val draftedTroopsByCountry = currentDraftTroopsByCountry(clientState.actions, currentState)
-    var previousActivePlayerIds by remember(worldMap, gameState.playerOrder) {
+    var previousActivePlayerIds by remember(worldMap, gameView.players) {
         mutableStateOf(activePlayerIds(currentState.map))
     }
-    var outcomeOverlay by remember(worldMap, gameState.playerOrder) {
+    var outcomeOverlay by remember(worldMap, gameView.players) {
         mutableStateOf<GameOutcomeOverlayState?>(null)
     }
     val textMeasurer = rememberTextMeasurer()
@@ -57,7 +57,7 @@ fun GameScreen(
         WorldMapScene(
             worldMap = worldMap,
             currentState = currentState,
-            players = gameState.players,
+            players = gameView.players,
             textMeasurer = textMeasurer,
         )
     }
@@ -180,7 +180,7 @@ fun GameScreen(
                         )
                     }
                 }
-                .pointerInput(worldMapScene, viewportTopLeft, viewportScaleFactor, gameState, currentState, uiState, inputEnabled) {
+                .pointerInput(worldMapScene, viewportTopLeft, viewportScaleFactor, gameView, currentState, uiState, inputEnabled) {
                     fun sceneOffset(tapOffset: Offset) = viewportTopLeft + SceneOffset(
                         Offset(
                             x = tapOffset.x / viewportScaleFactor.horizontal,
@@ -209,15 +209,15 @@ fun GameScreen(
         ScoreOverlay(score = score)
         TurnOverlay(
             currentState = currentState,
-            playerColor = Color(PlayerColorPalettes.colorsFor(gameState.players.getValue(currentState.playerId)).baseArgb),
+            playerColor = Color(PlayerColorPalettes.colorsFor(gameView.playerById.getValue(currentState.playerId)).baseArgb),
             modifier = Modifier.align(Alignment.TopCenter),
             enabled = inputEnabled,
             onTransition = { controller.endPhase() },
         )
         if (currentState.phase == TurnPhase.Draft) {
             CardOverlay(
-                cards = GameLogic.currentPlayerCards(gameState),
-                nextTradeBonus = gameState.nextCardTradeBonus,
+                cards = GameLogic.currentPlayerCards(gameView),
+                nextTradeBonus = gameView.nextCardTradeBonus,
                 modifier = Modifier.align(Alignment.TopEnd),
                 enabled = inputEnabled,
                 onTrade = { cards -> controller.tradeCards(cards) },
@@ -228,7 +228,7 @@ fun GameScreen(
             modifier = Modifier.align(Alignment.BottomStart),
         )
         PlayerSummaryOverlay(
-            summaries = playerSummaries(gameState, currentState),
+            summaries = playerSummaries(gameView, currentState),
             currentPlayerId = currentState.playerId,
             modifier = Modifier.align(Alignment.CenterEnd),
         )
@@ -300,15 +300,15 @@ private fun ReadyOverlay(
     }
 }
 
-private fun activePlayerIds(countries: Map<String, CountryState>): Set<Int> =
+private fun activePlayerIds(countries: Map<String, CountryView>): Set<Int> =
     countries.values.map { it.ownerId }.toSet()
 
 private fun currentDraftTroopsByCountry(
     actions: List<GameAction>,
-    currentState: GameState,
+    currentState: GameView,
 ): Map<String, Int> = GameLogic.currentDraftTroopsByCountry(actions, currentState)
 
-private fun GameState.withPendingFortifyPreview(uiState: UiState): GameState {
+private fun GameView.withPendingFortifyPreview(uiState: UiState): GameView {
     if (phase != TurnPhase.Fortify) {
         return this
     }

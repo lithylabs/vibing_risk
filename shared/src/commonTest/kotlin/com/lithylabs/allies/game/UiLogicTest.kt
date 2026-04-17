@@ -14,7 +14,7 @@ class UiLogicTest {
             actions = listOf(GameAction.EndDraft(actionIndex = 0)),
             startingResources = 0,
         )
-        val currentState = GameLogic.projectCurrentState(gameState)
+        val currentState = GameLogic.projectCurrentState(gameState).toView(gameState.currentPlayerId)
         val selectedSource = UiLogic.clickCountry(
             uiState = UiState(),
             currentState = currentState,
@@ -44,7 +44,8 @@ class UiLogicTest {
 
     @Test
     fun `draft click adjusts draft troops and selects country`() {
-        val currentState = GameLogic.projectCurrentState(testGameState())
+        val gameState = testGameState()
+        val currentState = GameLogic.projectCurrentState(gameState).toView(gameState.currentPlayerId)
 
         val result = UiLogic.clickCountry(
             uiState = UiState(troopSliderValue = 2),
@@ -60,7 +61,8 @@ class UiLogicTest {
 
     @Test
     fun `draft click selects owned country without adjusting when resources are spent`() {
-        val currentState = GameLogic.projectCurrentState(testGameState(startingResources = 0))
+        val gameState = testGameState(startingResources = 0)
+        val currentState = GameLogic.projectCurrentState(gameState).toView(gameState.currentPlayerId)
 
         val result = UiLogic.clickCountry(
             uiState = UiState(troopSliderValue = 2),
@@ -84,7 +86,7 @@ class UiLogicTest {
             ),
             startingResources = 0,
         )
-        val currentState = GameLogic.projectCurrentState(gameState)
+        val currentState = GameLogic.projectCurrentState(gameState).toView(gameState.currentPlayerId)
         val selectedSource = UiLogic.clickCountry(
             uiState = UiState(),
             currentState = currentState,
@@ -119,7 +121,7 @@ class UiLogicTest {
             ),
             startingResources = 0,
         )
-        val currentState = GameLogic.projectCurrentState(gameState)
+        val currentState = GameLogic.projectCurrentState(gameState).toView(gameState.currentPlayerId)
         val selectedSource = UiLogic.clickCountry(
             uiState = UiState(),
             currentState = currentState,

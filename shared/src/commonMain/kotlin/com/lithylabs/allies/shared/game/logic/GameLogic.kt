@@ -4,6 +4,7 @@ import com.lithylabs.allies.shared.game.model.*
 import com.lithylabs.allies.shared.game.model.cards.*
 import com.lithylabs.allies.shared.game.model.map.*
 import com.lithylabs.allies.shared.game.model.player.*
+import com.lithylabs.allies.shared.game.model.view.*
 
 import kotlin.random.*
 
@@ -217,6 +218,31 @@ object GameLogic {
         return draftedTroopsByCountry.filterValues { draftedTroops -> draftedTroops > 0 }
     }
 
+    fun currentDraftTroopsByCountry(
+        actions: List<GameAction>,
+        currentState: GameView,
+    ): Map<String, Int> {
+        if (currentState.phase != TurnPhase.Draft) {
+            return emptyMap()
+        }
+
+        val draftStartIndex = actions.indexOfLast { action ->
+            when (action) {
+                is GameAction.StartTurn -> action.playerId == currentState.playerId
+                is GameAction.ResumeDraft -> true
+                else -> false
+            }
+        }
+        val draftedTroopsByCountry = mutableMapOf<String, Int>()
+        actions.drop((draftStartIndex + 1).coerceAtLeast(0))
+            .filterIsInstance<GameAction.AdjustDraftTroops>()
+            .forEach { action ->
+                draftedTroopsByCountry[action.country] =
+                    (draftedTroopsByCountry[action.country] ?: 0) + action.numberTroops
+            }
+        return draftedTroopsByCountry.filterValues { draftedTroops -> draftedTroops > 0 }
+    }
+
     fun pendingFortifyTarget(actions: List<GameAction>): Pair<String, String>? {
         var pendingTarget: Pair<String, String>? = null
         actions.sinceLastStartTurn().forEach { action ->
@@ -334,6 +360,8 @@ object GameLogic {
         val currentState = projectCurrentState(gameState)
         return gameState.cardHands[currentState.playerId].orEmpty()
     }
+
+    fun currentPlayerCards(gameView: GameView): List<RiskCard> = gameView.visibleCards
 
     fun canTradeCards(cards: List<RiskCard>): Boolean = cards.size == 3 && isValidTradeSet(cards)
 
