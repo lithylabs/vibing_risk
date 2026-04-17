@@ -6,13 +6,14 @@ import com.lithylabs.allies.shared.game.logic.*
 import com.lithylabs.allies.shared.game.model.*
 import com.lithylabs.allies.shared.game.model.map.*
 import com.lithylabs.allies.shared.game.model.player.*
+import com.lithylabs.allies.shared.game.model.view.*
 import kotlinx.coroutines.flow.*
 
 class LocalGame(
     initialGameState: GameState,
     private val mapConfig: MapConfig,
     override val gameId: String = "local",
-) : Game, GameBroadcaster {
+) : Game {
     private val initialActions = GameLogic.initialActions(initialGameState)
     private val gameStore = InMemoryGameStore(
         StoredGame(
@@ -21,9 +22,10 @@ class LocalGame(
             actions = initialActions,
         ),
     )
+    private val subscriptionHub = LocalGameSubscriptionHub()
     private val commandService = GameCommandService(
         gameStore = gameStore,
-        gameBroadcaster = this,
+        gameSubscriptionHub = subscriptionHub,
         mapConfig = mapConfig,
     )
     private val sessions = mutableMapOf<Int, GameSession>()
@@ -43,9 +45,11 @@ class LocalGame(
             GameSession(
                 playerId = playerId,
                 submitActionToGame = ::submitAction,
-                initialGameState = gameStore.getGame(gameId).gameState,
-                initialActions = gameStore.getGame(gameId).actions,
-            )
+                initialView = gameStore.getGame(gameId).gameState.toView(playerId),
+                initialSteps = gameStore.getGame(gameId).toSteps(playerId),
+            ).also { session ->
+                subscriptionHub.register(playerId, session)
+            }
         }
 
     override fun submitAction(action: GameAction): GameActionResult {
@@ -70,12 +74,6 @@ class LocalGame(
             previousSession.resumeVisualUpdates()
         }
         return result
-    }
-
-    override fun broadcastGame(game: StoredGame, newActions: List<GameAction>) {
-        if (newActions.isEmpty()) return
-
-        sessions.values.forEach { session -> session.receiveGameUpdate(game) }
     }
 
     private fun switchSessionAfterEndTurn(

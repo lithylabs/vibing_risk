@@ -7,13 +7,16 @@ import com.lithylabs.allies.shared.game.model.view.*
 data class ClientState(
     val playerId: Int,
     val gameView: GameView,
-    val actions: List<GameAction>,
+    val steps: List<GameStep>,
     val currentState: GameView,
     val mode: ClientMode,
     val uiState: UiState,
     val troopSlider: ClientTroopSlider?,
     val replayState: ReplayState = ReplayState.Idle,
 ) {
+    val actions: List<GameAction>
+        get() = steps.map(GameStep::action)
+
     val inputEnabled: Boolean =
         replayState == ReplayState.Idle &&
             gameView.playerById.getValue(currentState.playerId).playerType == PlayerType.Human &&

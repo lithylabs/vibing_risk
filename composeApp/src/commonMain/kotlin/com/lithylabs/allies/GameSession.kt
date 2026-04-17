@@ -1,8 +1,6 @@
 package com.lithylabs.allies
 
 import com.lithylabs.allies.shared.game.host.*
-import com.lithylabs.allies.shared.game.host.store.*
-import com.lithylabs.allies.shared.game.logic.*
 import com.lithylabs.allies.shared.game.model.*
 import com.lithylabs.allies.shared.game.model.view.*
 import kotlinx.coroutines.flow.*
@@ -10,23 +8,22 @@ import kotlinx.coroutines.flow.*
 class GameSession(
     val playerId: Int,
     private val submitActionToGame: (GameAction) -> GameActionResult,
-    initialGameState: GameState,
-    initialActions: List<GameAction>,
-) {
-    private val _actions = MutableStateFlow(initialActions)
-    private val _gameView = MutableStateFlow(initialGameState.toView(playerId))
+    initialView: GameView,
+    initialSteps: List<GameStep>,
+) : GameUpdateListener {
+    private val _steps = MutableStateFlow(initialSteps)
+    private val _gameView = MutableStateFlow(initialSteps.lastOrNull()?.view ?: initialView)
     private var visualUpdatesPaused = false
-    private var latestActions = initialActions
-    private var latestGameState = initialGameState
+    private var latestSteps = initialSteps
 
-    val actions: StateFlow<List<GameAction>> = _actions.asStateFlow()
+    val steps: StateFlow<List<GameStep>> = _steps.asStateFlow()
     val gameView: StateFlow<GameView> = _gameView.asStateFlow()
-    var lastSeenActionIndex: Int = initialActions.lastOrNull()?.actionIndex ?: -1
+    var lastSeenActionIndex: Int = initialSteps.lastOrNull()?.action?.actionIndex ?: -1
         private set
     val visibleActionIndex: Int
-        get() = _actions.value.lastOrNull()?.actionIndex ?: -1
+        get() = _steps.value.lastOrNull()?.action?.actionIndex ?: -1
     val latestActionIndex: Int
-        get() = latestActions.lastOrNull()?.actionIndex ?: -1
+        get() = latestSteps.lastOrNull()?.action?.actionIndex ?: -1
 
     fun submitAction(action: GameAction): GameActionResult =
         submitActionToGame(action)
@@ -35,9 +32,9 @@ class GameSession(
         lastSeenActionIndex = maxOf(lastSeenActionIndex, actionIndex)
     }
 
-    fun receiveGameUpdate(game: StoredGame) {
-        latestActions = game.actions
-        latestGameState = game.gameState
+    override fun receiveGameUpdate(steps: List<GameStep>) {
+        if (steps.isEmpty()) return
+        latestSteps = latestSteps + steps
     }
 
     fun pauseVisualUpdates() {
@@ -71,12 +68,12 @@ class GameSession(
     }
 
     private fun showThrough(actionIndex: Int) {
-        val visibleActions = latestActions.filter { action -> action.actionIndex <= actionIndex }
+        val visibleSteps = latestSteps.filter { step -> step.action.actionIndex <= actionIndex }
         _gameView.value = if (actionIndex >= latestActionIndex) {
-            latestGameState.toView(playerId)
+            latestSteps.lastOrNull()?.view ?: _gameView.value
         } else {
-            GameLogic.projectActions(visibleActions).toView(playerId)
+            visibleSteps.lastOrNull()?.view ?: _gameView.value
         }
-        _actions.value = visibleActions
+        _steps.value = visibleSteps
     }
 }

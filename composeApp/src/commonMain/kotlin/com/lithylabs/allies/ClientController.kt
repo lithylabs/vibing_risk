@@ -295,7 +295,7 @@ class ClientController(
         }
 
         val resolvedAction = result.resolvedAction
-            ?: activeSession.actions.value.lastOrNull()
+            ?: activeSession.steps.value.lastOrNull()?.action
         if (resolvedAction is GameAction.AttackCountry && resolvedAction.conquered) {
             uiState = uiState.copy(
                 selectedCountry = resolvedAction.defenderCountry,
@@ -312,12 +312,12 @@ class ClientController(
 
     private fun toClientState(): ClientState {
         val gameView = activeSession.gameView.value
-        val actions = activeSession.actions.value
+        val steps = activeSession.steps.value
         val currentState = gameView
         return ClientState(
             playerId = activeSession.playerId,
             gameView = gameView,
-            actions = actions,
+            steps = steps,
             currentState = currentState,
             mode = modeFor(currentState),
             uiState = uiState,
@@ -341,7 +341,7 @@ class ClientController(
             ClientState(
                 playerId = activeSession.playerId,
                 gameView = gameView,
-                actions = activeSession.actions.value,
+                steps = activeSession.steps.value,
                 currentState = currentState,
                 mode = modeFor(currentState),
                 uiState = uiState,
@@ -365,7 +365,7 @@ class ClientController(
             val selectedCountry = uiState.selectedCountry
             if (selectedCountry != null && currentState.map[selectedCountry]?.ownerId == currentState.playerId) {
                 val draftedTroops = GameLogic.currentDraftTroopsByCountry(
-                    actions = activeSession.actions.value,
+                    actions = activeSession.steps.value.map(GameStep::action),
                     currentState = currentState,
                 )[selectedCountry] ?: 0
                 val maxTroops = draftedTroops + currentState.resources
@@ -440,7 +440,8 @@ class ClientController(
 
     private fun latestConqueredTroopMove(
         attack: GameAction.AttackCountry,
-    ): GameAction.MoveConqueredTroops? = activeSession.actions.value
+    ): GameAction.MoveConqueredTroops? = activeSession.steps.value
+        .map(GameStep::action)
         .filterIsInstance<GameAction.MoveConqueredTroops>()
         .lastOrNull { it.attackActionIndex == attack.actionIndex }
 
@@ -465,7 +466,7 @@ class ClientController(
     private fun observeSessionActions(session: GameSession) {
         actionsJob?.cancel()
         actionsJob = scope.launch {
-            session.actions.collect {
+            session.steps.collect {
                 if (session != activeSession) {
                     return@collect
                 }

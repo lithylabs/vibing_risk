@@ -3,11 +3,12 @@ package com.lithylabs.allies.shared.game.host
 import com.lithylabs.allies.shared.game.host.store.*
 import com.lithylabs.allies.shared.game.model.*
 import com.lithylabs.allies.shared.game.model.map.*
+import com.lithylabs.allies.shared.game.model.view.*
 
 
 class GameCommandService(
     private val gameStore: GameStore,
-    private val gameBroadcaster: GameBroadcaster,
+    private val gameSubscriptionHub: GameSubscriptionHub,
     private val mapConfig: MapConfig,
 ) {
     fun submitAction(
@@ -24,9 +25,17 @@ class GameCommandService(
             return hosted.result
         }
 
-        val newActions = hosted.game.actions.drop(game.actions.size)
         gameStore.storeGame(hosted.game)
-        gameBroadcaster.broadcastGame(hosted.game, newActions)
+        val subscribedPlayerIds = gameSubscriptionHub.subscribedPlayerIds()
+        if (subscribedPlayerIds.isEmpty()) {
+            return hosted.result
+        }
+        gameSubscriptionHub.broadcastGame(
+            updates = hosted.game.toPlayerUpdates(
+                playerIds = subscribedPlayerIds.toList(),
+                fromActionIndex = game.actions.size,
+            ),
+        )
 
         return hosted.result
     }

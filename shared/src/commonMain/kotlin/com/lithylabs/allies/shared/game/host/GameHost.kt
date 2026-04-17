@@ -23,7 +23,6 @@ object GameHost {
         return GameHostResult(
             game = completedGame,
             result = GameActionResult.Accepted(
-                gameState = completedGame.gameState,
                 resolvedAction = humanResolvedAction,
             ),
         )
@@ -96,7 +95,6 @@ object GameHost {
                 GameHostResult(
                     game = updatedGame,
                     result = GameActionResult.Accepted(
-                        gameState = applied.gameState,
                         resolvedAction = resolvedActions.lastOrNull(),
                     ),
                 )
@@ -106,7 +104,6 @@ object GameHost {
                     game = game,
                     result = GameActionResult.Rejected(
                         reason = error.message ?: "Invalid action.",
-                        gameState = currentGameState,
                     ),
                 )
             },
