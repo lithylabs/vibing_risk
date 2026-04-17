@@ -2,41 +2,24 @@ package com.lithylabs.allies
 
 import com.amazonaws.services.lambda.runtime.*
 import com.amazonaws.services.lambda.runtime.events.*
-import kotlinx.serialization.json.*
+import kotlinx.serialization.builtins.*
 
-class HelloWorldLambda : RequestHandler<APIGatewayProxyRequestEvent, APIGatewayProxyResponseEvent> {
+class HelloWorldLambda : SerializableLambda<HelloWorldRequest?, HelloWorldResponse>(
+    requestSerializer = HelloWorldRequest.serializer().nullable,
+    responseSerializer = HelloWorldResponse.serializer(),
+) {
     override fun handleRequest(
         input: APIGatewayProxyRequestEvent,
+        request: HelloWorldRequest?,
         context: Context,
-    ): APIGatewayProxyResponseEvent {
-        val body = input.body
-            ?.takeIf { it.isNotBlank() }
-            ?.let(::parseRequestBody)
-            ?: emptyMap()
+    ): HelloWorldResponse {
         val name = input.queryStringParameters
             ?.get("name")
             ?.takeIf { it.isNotBlank() }
-            ?: body["name"]?.takeIf { it.isNotBlank() }
+            ?: request?.name?.takeIf { it.isNotBlank() }
             ?: "world"
         context.logger.log("Handling hello request for $name")
 
-        return APIGatewayProxyResponseEvent()
-            .withStatusCode(200)
-            .withHeaders(mapOf("Content-Type" to "application/json"))
-            .withBody(
-                buildJsonObject {
-                    put("message", "Hello, $name!")
-                }.toString()
-            )
+        return HelloWorldResponse(message = "Hello, $name!")
     }
-
-    private fun parseRequestBody(body: String): Map<String, String> =
-        runCatching {
-            Json.parseToJsonElement(body)
-                .jsonObject
-                .mapNotNull { (key, value) ->
-                    value.jsonPrimitive.contentOrNull?.let { key to it }
-                }
-                .toMap()
-        }.getOrElse { throw IllegalArgumentException("Request body must be valid JSON.") }
 }

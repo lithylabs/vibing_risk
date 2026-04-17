@@ -20,3 +20,22 @@ Resources:
             Method: post
     Metadata:
       SkipBuild: true
+
+  GameServiceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: java21
+      Architectures:
+        - arm64
+      CodeUri: build/libs/backend-all.jar
+      Handler: com.lithylabs.allies.GameServiceLambda
+      MemorySize: 1024
+      Timeout: 15
+      Events:
+        GameApi:
+          Type: Api
+          Properties:
+            Path: /game
+            Method: post
+    Metadata:
+      SkipBuild: true
