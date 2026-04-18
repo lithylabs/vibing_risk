@@ -5,6 +5,7 @@ import com.lithylabs.allies.shared.game.model.*
 
 data class StoredGame(
     val id: String,
+    val initialGameState: GameState,
     val gameState: GameState,
     val actions: List<GameAction>,
 )

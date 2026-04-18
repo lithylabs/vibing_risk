@@ -72,7 +72,7 @@ private fun describeAction(
         mapConfig.countries.firstOrNull { it.id == countryId }?.name ?: countryId.replace('_', ' ')
 
     return when (action) {
-        is GameAction.InitializeGame -> "Game initialized"
+        is GameAction.StartGame -> "Game started"
         is GameAction.StartTurn -> "$playerLabel started turn"
         is GameAction.AdjustDraftTroops -> "$playerLabel adjusted ${action.numberTroops} on ${countryName(action.country)}"
         is GameAction.TargetCountry -> "$playerLabel targeted ${countryName(action.targetCountry)}"

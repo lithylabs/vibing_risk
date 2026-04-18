@@ -1,21 +1,12 @@
 package com.lithylabs.allies.shared.game.model
 
-import com.lithylabs.allies.shared.game.model.cards.*
-import com.lithylabs.allies.shared.game.model.player.*
-
 sealed interface GameAction {
     val actionIndex: Int
     val playerId: Int
 
-    data class InitializeGame(
+    data class StartGame(
         override val actionIndex: Int,
-        val players: Map<Int, PlayerState>,
-        val playerOrder: List<Int>,
-        val initialMap: Map<String, CountryState>,
-        val cardDeck: List<RiskCard>,
-        val cardHands: Map<Int, List<RiskCard>>,
-        val nextCardTradeBonus: Int,
-        override val playerId: Int = playerOrder.firstOrNull() ?: 0,
+        override val playerId: Int = 0,
     ) : GameAction
 
     data class StartTurn(
@@ -130,7 +121,7 @@ sealed interface GameAction {
 fun GameAction.withPlayerId(
     playerId: Int,
 ): GameAction = when (this) {
-    is GameAction.InitializeGame -> copy(playerId = playerId)
+    is GameAction.StartGame -> copy(playerId = playerId)
     is GameAction.StartTurn -> copy(playerId = playerId)
     is GameAction.AdjustDraftTroops -> copy(playerId = playerId)
     is GameAction.TargetCountry -> copy(playerId = playerId)

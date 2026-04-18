@@ -8,6 +8,29 @@ import com.lithylabs.allies.shared.game.model.player.*
 
 
 object GameHost {
+    fun createGame(
+        gameId: String,
+        playerIds: List<Int>,
+        playerControllers: Map<Int, PlayerController>,
+        mapConfig: MapConfig,
+        initialTroopsPerPlayer: Int = 0,
+    ): StoredGame {
+        val resolvedInitialTroopsPerPlayer = initialTroopsPerPlayer.takeIf { it > 0 }
+            ?: GameLogic.initialTroopsPerPlayer(playerIds.size)
+        val initialGameState = GameLogic.initializeBoard(
+            mapConfig = mapConfig,
+            playerIds = playerIds,
+            playerControllers = playerControllers,
+            initialTroopsPerPlayer = resolvedInitialTroopsPerPlayer,
+        )
+        return StoredGame(
+            id = gameId,
+            initialGameState = initialGameState,
+            gameState = initialGameState,
+            actions = GameLogic.initialActions(initialGameState),
+        )
+    }
+
     fun submitAction(
         game: StoredGame,
         mapConfig: MapConfig,
@@ -117,7 +140,7 @@ object GameHost {
 
     private fun turnPlayerIdFor(action: GameAction, currentTurnPlayerId: Int): Int =
         when (action) {
-            is GameAction.InitializeGame,
+            is GameAction.StartGame,
             is GameAction.StartTurn -> action.playerId
             else -> currentTurnPlayerId
         }

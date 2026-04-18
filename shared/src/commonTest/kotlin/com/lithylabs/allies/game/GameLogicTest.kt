@@ -51,18 +51,9 @@ class GameLogicTest {
         assertEquals(1, gameState.roundNumber)
         assertEquals(playerIds.first(), gameState.currentPlayerId)
         assertEquals(
-            GameAction.InitializeGame(
-                actionIndex = 0,
-                players = gameState.players,
-                playerOrder = playerIds,
-                initialMap = gameState.map,
-                cardDeck = gameState.cardDeck,
-                cardHands = gameState.cardHands,
-                nextCardTradeBonus = gameState.nextCardTradeBonus,
-            ),
+            GameAction.StartTurn(0, playerId = playerIds.first(), roundNumber = 1, resources = gameState.resourceGain),
             GameLogic.initialActions(gameState)[0],
         )
-        assertEquals(GameAction.StartTurn(1, playerId = playerIds.first(), roundNumber = 1, resources = gameState.resourceGain), GameLogic.initialActions(gameState)[1])
     }
 
     @Test

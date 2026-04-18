@@ -12,7 +12,10 @@ fun StoredGame.toSteps(
     fromActionIndex: Int,
 ): List<GameStep> =
     actions.drop(fromActionIndex).mapIndexed { index, action ->
-        val state = GameLogic.projectActions(actions.take(fromActionIndex + index + 1))
+        val state = GameLogic.projectActions(
+            initialGameState = initialGameState,
+            actions = actions.take(fromActionIndex + index + 1),
+        )
         GameStep(
             action = action,
             view = state.toView(viewerPlayerId),

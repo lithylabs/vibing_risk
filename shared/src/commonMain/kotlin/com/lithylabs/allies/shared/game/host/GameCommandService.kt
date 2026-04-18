@@ -3,7 +3,9 @@ package com.lithylabs.allies.shared.game.host
 import com.lithylabs.allies.shared.game.host.store.*
 import com.lithylabs.allies.shared.game.model.*
 import com.lithylabs.allies.shared.game.model.map.*
+import com.lithylabs.allies.shared.game.model.player.*
 import com.lithylabs.allies.shared.game.model.view.*
+import kotlin.random.*
 
 
 class GameCommandService(
@@ -11,6 +13,47 @@ class GameCommandService(
     private val gameSubscriptionHub: GameSubscriptionHub,
     private val mapConfig: MapConfig,
 ) {
+    @Suppress("unused")
+    fun createGame(request: CreateGameRequest): CreateGameResult {
+        val localPlayerId = 0
+        val playerIds = (0..request.aiCount).toList()
+        val playerControllers = playerIds.associateWith { playerId ->
+            if (playerId == localPlayerId) {
+                PlayerController.Human
+            } else {
+                PlayerController.RandomAi
+            }
+        }
+        val game = createGame(
+            gameId = generateGameId(),
+            playerIds = playerIds,
+            playerControllers = playerControllers,
+            initialTroopsPerPlayer = request.initialTroopsPerPlayer,
+        )
+        return CreateGameResult(
+            gameId = game.id,
+            localPlayerId = localPlayerId,
+            game = game,
+        )
+    }
+
+    fun createGame(
+        gameId: String,
+        playerIds: List<Int>,
+        playerControllers: Map<Int, PlayerController>,
+        initialTroopsPerPlayer: Int = 0,
+    ): StoredGame {
+        val game = GameHost.createGame(
+            gameId = gameId,
+            playerIds = playerIds,
+            playerControllers = playerControllers,
+            mapConfig = mapConfig,
+            initialTroopsPerPlayer = initialTroopsPerPlayer,
+        )
+        gameStore.storeGame(game)
+        return game
+    }
+
     fun submitAction(
         gameId: String,
         action: GameAction,
@@ -39,4 +82,7 @@ class GameCommandService(
 
         return hosted.result
     }
+
+    private fun generateGameId(): String =
+        Random.nextLong().toString(radix = 16)
 }

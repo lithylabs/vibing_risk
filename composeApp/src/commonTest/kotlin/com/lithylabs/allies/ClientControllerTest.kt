@@ -5,6 +5,7 @@ import com.lithylabs.allies.shared.game.logic.*
 import com.lithylabs.allies.shared.game.model.*
 import com.lithylabs.allies.shared.game.model.map.*
 import com.lithylabs.allies.shared.game.model.player.*
+import com.lithylabs.allies.shared.game.model.view.*
 import kotlinx.coroutines.*
 import kotlin.test.*
 
@@ -12,7 +13,7 @@ class ClientControllerTest {
 
     @Test
     fun `client shows ready after local player changes`() {
-        val game = LocalGame(testGameState(startingResources = 0), testMapConfig())
+        val game = localGame(testGameState(startingResources = 0), testMapConfig())
         val controller = ClientController(
             game = game,
             scope = CoroutineScope(SupervisorJob()),
@@ -21,9 +22,9 @@ class ClientControllerTest {
 
         assertEquals(ClientMode.Playing, controller.state.value.mode)
 
-        controller.submitAction(GameAction.EndDraft(actionIndex = 2))
-        controller.submitAction(GameAction.EndAttack(actionIndex = 3))
-        controller.submitAction(GameAction.EndTurn(actionIndex = 4))
+        controller.submitAction(GameAction.EndDraft(actionIndex = 1))
+        controller.submitAction(GameAction.EndAttack(actionIndex = 2))
+        controller.submitAction(GameAction.EndTurn(actionIndex = 3))
 
         assertEquals(1, controller.playerId)
         assertEquals(0, controller.state.value.currentState.playerId)
@@ -35,18 +36,24 @@ class ClientControllerTest {
 
     @Test
     fun `game host applies actions without the screen mutating game state directly`() {
-        val game = LocalGame(testGameState(), testMapConfig())
+        val game = localGame(testGameState(), testMapConfig())
 
         val result = game.submitAction(
             GameAction.AdjustDraftTroops(
-                actionIndex = 2,
+                actionIndex = 1,
                 country = "a",
                 numberTroops = 1,
             )
         )
 
         assertTrue(result is GameActionResult.Accepted)
-        assertEquals(4, GameLogic.projectActions(game.activeSession.value.actions.value).map.getValue("a").troopCount)
+        assertEquals(
+            4,
+            GameLogic.projectActions(
+                testGameState(),
+                game.activeSession.value.steps.value.map(GameStep::action),
+            ).map.getValue("a").troopCount,
+        )
     }
 
     @Test
@@ -64,9 +71,9 @@ class ClientControllerTest {
             mapConfig = isolatedMapConfig(),
         )
 
-        controller.submitAction(GameAction.EndDraft(actionIndex = 2))
-        controller.submitAction(GameAction.EndAttack(actionIndex = 3))
-        controller.submitAction(GameAction.EndTurn(actionIndex = 4))
+        controller.submitAction(GameAction.EndDraft(actionIndex = 1))
+        controller.submitAction(GameAction.EndAttack(actionIndex = 2))
+        controller.submitAction(GameAction.EndTurn(actionIndex = 3))
 
         assertEquals(0, controller.playerId)
         assertEquals(0, controller.state.value.currentState.playerId)
@@ -76,18 +83,24 @@ class ClientControllerTest {
 
     @Test
     fun `remote session stub updates local action flow where server response would arrive`() {
-        val game = RemoteGame(testGameState(), testMapConfig())
+        val game = remoteGame(testGameState(), testMapConfig())
 
         val result = game.submitAction(
             GameAction.AdjustDraftTroops(
-                actionIndex = 2,
+                actionIndex = 1,
                 country = "a",
                 numberTroops = 1,
             )
         )
 
         assertTrue(result is GameActionResult.Accepted)
-        assertEquals(4, GameLogic.projectActions(game.activeSession.value.actions.value).map.getValue("a").troopCount)
+        assertEquals(
+            4,
+            GameLogic.projectActions(
+                testGameState(),
+                game.activeSession.value.steps.value.map(GameStep::action),
+            ).map.getValue("a").troopCount,
+        )
     }
 
     @Test
@@ -106,9 +119,9 @@ class ClientControllerTest {
             mapConfig = testMapConfig(),
         )
 
-        controller.submitAction(GameAction.EndDraft(actionIndex = 2))
-        controller.submitAction(GameAction.EndAttack(actionIndex = 3))
-        controller.submitAction(GameAction.EndTurn(actionIndex = 4))
+        controller.submitAction(GameAction.EndDraft(actionIndex = 1))
+        controller.submitAction(GameAction.EndAttack(actionIndex = 2))
+        controller.submitAction(GameAction.EndTurn(actionIndex = 3))
 
         assertTrue(
             controller.state.value.replayState is ReplayState.Ready,
@@ -117,6 +130,24 @@ class ClientControllerTest {
         assertEquals(0, controller.state.value.currentState.playerId)
     }
 }
+
+private fun localGame(
+    initialGameState: GameState,
+    mapConfig: MapConfig,
+): LocalGame =
+    LocalGame(
+        initialGameState = initialGameState,
+        mapConfig = mapConfig,
+    )
+
+private fun remoteGame(
+    initialGameState: GameState,
+    mapConfig: MapConfig,
+): RemoteGame =
+    RemoteGame(
+        initialGameState = initialGameState,
+        mapConfig = mapConfig,
+    )
 
 private fun testMapConfig() = MapConfig(
     width = 100.0,

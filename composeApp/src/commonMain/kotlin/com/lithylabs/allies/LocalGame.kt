@@ -10,34 +10,35 @@ import com.lithylabs.allies.shared.game.model.view.*
 import kotlinx.coroutines.flow.*
 
 class LocalGame(
-    initialGameState: GameState,
+    playerIds: List<Int>,
+    playerControllers: Map<Int, PlayerController>,
     private val mapConfig: MapConfig,
     override val gameId: String = "local",
+    initialGameOverride: StoredGame? = null,
 ) : Game {
-    private val initialActions = GameLogic.initialActions(initialGameState)
-    private val gameStore = InMemoryGameStore(
-        StoredGame(
-            id = gameId,
-            gameState = initialGameState,
-            actions = initialActions,
-        ),
-    )
+    private val gameStore = InMemoryGameStore()
     private val subscriptionHub = LocalGameSubscriptionHub()
     private val commandService = GameCommandService(
         gameStore = gameStore,
         gameSubscriptionHub = subscriptionHub,
         mapConfig = mapConfig,
     )
+    private val initialGame = initialGameOverride ?: commandService.createGame(
+        gameId = gameId,
+        playerIds = playerIds,
+        playerControllers = playerControllers,
+    )
+    private val storedInitialGame = initialGame.also(gameStore::storeGame)
     private val sessions = mutableMapOf<Int, GameSession>()
-    private val _activeSession = MutableStateFlow(sessionFor(initialGameState.currentPlayerId))
+    private val _activeSession = MutableStateFlow(sessionFor(storedInitialGame.gameState.currentPlayerId))
     override val activeSession: StateFlow<GameSession> = _activeSession.asStateFlow()
     private val _handoffState = MutableStateFlow<HandoffState?>(null)
     override val handoffState: StateFlow<HandoffState?> = _handoffState.asStateFlow()
     override val requiresReadyHandoff: Boolean =
-        initialGameState.players.values.count { it.playerType == PlayerType.Human } > 1
+        storedInitialGame.gameState.players.values.count { it.playerType == PlayerType.Human } > 1
 
     init {
-        initialGameState.playerOrder.forEach { playerId -> sessionFor(playerId) }
+        storedInitialGame.gameState.playerOrder.forEach { playerId -> sessionFor(playerId) }
     }
 
     override fun sessionFor(playerId: Int): GameSession =
@@ -97,4 +98,21 @@ class LocalGame(
     override fun clearHandoff() {
         _handoffState.value = null
     }
+
+    internal constructor(
+        initialGameState: GameState,
+        mapConfig: MapConfig,
+        gameId: String = "local",
+    ) : this(
+        playerIds = initialGameState.playerOrder,
+        playerControllers = initialGameState.players.mapValues { (_, player) -> player.controller },
+        mapConfig = mapConfig,
+        gameId = gameId,
+        initialGameOverride = StoredGame(
+            id = gameId,
+            initialGameState = initialGameState,
+            gameState = initialGameState,
+            actions = GameLogic.initialActions(initialGameState),
+        ),
+    )
 }

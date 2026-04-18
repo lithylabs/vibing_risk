@@ -88,40 +88,19 @@ object GameLogic {
     }
 
     fun initialActions(gameState: GameState): List<GameAction> = listOf(
-        GameAction.InitializeGame(
-            actionIndex = 0,
-            players = gameState.players,
-            playerOrder = gameState.playerOrder,
-            initialMap = gameState.map,
-            cardDeck = gameState.cardDeck,
-            cardHands = gameState.cardHands,
-            nextCardTradeBonus = gameState.nextCardTradeBonus,
-        ),
         GameAction.StartTurn(
-            actionIndex = 1,
+            actionIndex = 0,
             playerId = gameState.currentPlayerId,
             roundNumber = gameState.roundNumber,
             resources = gameState.resources,
         ),
     )
 
-    fun projectActions(actions: List<GameAction>): GameState {
-        val initializeGame = actions.firstOrNull() as? GameAction.InitializeGame
-            ?: throw IllegalArgumentException("Action stream must start with InitializeGame.")
-        var gameState = GameState(
-            players = initializeGame.players,
-            playerOrder = initializeGame.playerOrder,
-            map = initializeGame.initialMap,
-            turnIndex = 0,
-            roundNumber = 1,
-            currentPlayerId = initializeGame.playerOrder.first(),
-            phase = TurnPhase.Draft,
-            resources = 0,
-            resourceGain = 0,
-            cardDeck = initializeGame.cardDeck,
-            cardHands = initializeGame.cardHands,
-            nextCardTradeBonus = initializeGame.nextCardTradeBonus,
-        )
+    fun projectActions(
+        initialGameState: GameState,
+        actions: List<GameAction>,
+    ): GameState {
+        var gameState = initialGameState
         val previousActions = mutableListOf<GameAction>()
         actions.forEach { action ->
             gameState = applyActionResult(gameState, action, previousActions)
@@ -407,7 +386,7 @@ object GameLogic {
         action: GameAction,
         random: Random,
     ): GameAction = when (action) {
-        is GameAction.InitializeGame -> action
+        is GameAction.StartGame -> action
 
         is GameAction.StartTurn -> action
 
@@ -531,7 +510,7 @@ object GameLogic {
         action: GameAction,
         previousActions: List<GameAction> = emptyList(),
     ): GameState = when (action) {
-        is GameAction.InitializeGame -> gameState
+        is GameAction.StartGame -> gameState
 
         is GameAction.StartTurn -> gameState.copy(
             turnIndex = previousActions.count { it is GameAction.StartTurn },

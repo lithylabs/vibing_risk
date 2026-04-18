@@ -29,13 +29,9 @@ internal fun GameRoute(
         }
     }
     val game = remember(worldMap, playerIds, playerControllers) {
-        val initialGameState = GameLogic.initializeBoard(
-            mapConfig = worldMap,
+        LocalGame(
             playerIds = playerIds,
             playerControllers = playerControllers,
-        )
-        LocalGame(
-            initialGameState = initialGameState,
             mapConfig = worldMap,
         )
     }
