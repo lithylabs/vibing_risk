@@ -15,7 +15,7 @@ class LocalGame(
     playerControllers: Map<Int, PlayerController>,
     private val mapConfig: MapConfig,
     override val gameId: String = "local",
-    initialGameOverride: StoredGame? = null,
+    initialGameOverride: GameEntity? = null,
 ) : Game {
     private val gameStore = InMemoryGameStore()
     private val updateSubscriptionHub = LocalUpdateSubscriptionHub()
@@ -81,7 +81,7 @@ class LocalGame(
     }
 
     private fun switchSessionAfterEndTurn(
-        game: StoredGame,
+        game: GameEntity,
         previousSession: GameSession,
         latestActionIndex: Int,
     ) {
@@ -111,11 +111,31 @@ class LocalGame(
         playerControllers = initialGameState.players.mapValues { (_, player) -> player.controller },
         mapConfig = mapConfig,
         gameId = gameId,
-        initialGameOverride = StoredGame(
-            id = gameId,
+        initialGameOverride = initialGameEntity(
+            gameId = gameId,
             initialGameState = initialGameState,
-            gameState = initialGameState,
-            actions = GameLogic.initialActions(initialGameState),
         ),
     )
+
+    companion object {
+        private fun initialGameEntity(
+            gameId: String,
+            initialGameState: GameState,
+        ): GameEntity {
+            val initialActions = GameLogic.initialActions(initialGameState)
+            return GameEntity(
+                id = gameId,
+                initialGameState = initialGameState,
+                steps = initialActions.mapIndexed { index, action ->
+                    GameStep(
+                        action = action,
+                        gameState = GameLogic.projectActions(
+                            initialGameState = initialGameState,
+                            actions = initialActions.take(index + 1),
+                        ),
+                    )
+                },
+            )
+        }
+    }
 }

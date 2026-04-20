@@ -6,5 +6,5 @@ data class RemoteGameBootstrap(
     val gameId: String,
     val playerId: Int,
     val initialView: GameView,
-    val initialSteps: List<GameStep>,
+    val initialSteps: List<GameViewStep>,
 )

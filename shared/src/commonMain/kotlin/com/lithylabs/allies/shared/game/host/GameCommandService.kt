@@ -45,7 +45,7 @@ class GameCommandService(
         playerIds: List<Int>,
         playerControllers: Map<Int, PlayerController>,
         initialTroopsPerPlayer: Int = 0,
-    ): StoredGame {
+    ): GameEntity {
         val game = GameHost.createGame(
             gameId = gameId,
             playerIds = playerIds,

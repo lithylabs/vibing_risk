@@ -34,7 +34,7 @@ class SimulatedGameApiTest {
 
         val result = game.submitAction(
             GameAction.AdjustDraftTroops(
-                actionIndex = GameLogic.nextActionIndex(game.activeSession.value.steps.value.map(GameStep::action)),
+                actionIndex = GameLogic.nextActionIndex(game.activeSession.value.steps.value.map(GameViewStep::action)),
                 country = ownedCountry,
                 numberTroops = 1,
             )

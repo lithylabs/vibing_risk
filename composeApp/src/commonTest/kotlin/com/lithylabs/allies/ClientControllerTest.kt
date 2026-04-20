@@ -51,7 +51,7 @@ class ClientControllerTest {
             4,
             GameLogic.projectActions(
                 testGameState(),
-                game.activeSession.value.steps.value.map(GameStep::action),
+                game.activeSession.value.steps.value.map(GameViewStep::action),
             ).map.getValue("a").troopCount,
         )
     }

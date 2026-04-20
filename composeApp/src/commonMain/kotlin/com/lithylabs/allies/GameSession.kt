@@ -10,14 +10,14 @@ class GameSession(
     val playerId: Int,
     private val submitActionToGame: (GameAction) -> GameActionResult,
     initialView: GameView,
-    initialSteps: List<GameStep>,
+    initialSteps: List<GameViewStep>,
 ) : UpdateListener {
     private val _steps = MutableStateFlow(initialSteps)
     private val _gameView = MutableStateFlow(initialSteps.lastOrNull()?.view ?: initialView)
     private var visualUpdatesPaused = false
     private var latestSteps = initialSteps
 
-    val steps: StateFlow<List<GameStep>> = _steps.asStateFlow()
+    val steps: StateFlow<List<GameViewStep>> = _steps.asStateFlow()
     val gameView: StateFlow<GameView> = _gameView.asStateFlow()
     var lastSeenActionIndex: Int = initialSteps.lastOrNull()?.action?.actionIndex ?: -1
         private set

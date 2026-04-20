@@ -14,7 +14,7 @@ object GameHost {
         playerControllers: Map<Int, PlayerController>,
         mapConfig: MapConfig,
         initialTroopsPerPlayer: Int = 0,
-    ): StoredGame {
+    ): GameEntity {
         val resolvedInitialTroopsPerPlayer = initialTroopsPerPlayer.takeIf { it > 0 }
             ?: GameLogic.initialTroopsPerPlayer(playerIds.size)
         val initialGameState = GameLogic.initializeBoard(
@@ -23,16 +23,18 @@ object GameHost {
             playerControllers = playerControllers,
             initialTroopsPerPlayer = resolvedInitialTroopsPerPlayer,
         )
-        return StoredGame(
+        return GameEntity(
             id = gameId,
             initialGameState = initialGameState,
-            gameState = initialGameState,
-            actions = GameLogic.initialActions(initialGameState),
+            steps = buildSteps(
+                initialGameState = initialGameState,
+                actions = GameLogic.initialActions(initialGameState),
+            ),
         )
     }
 
     fun submitAction(
-        game: StoredGame,
+        game: GameEntity,
         mapConfig: MapConfig,
         action: GameAction,
     ): GameHostResult {
@@ -52,9 +54,9 @@ object GameHost {
     }
 
     private fun continueAiTurns(
-        startGame: StoredGame,
+        startGame: GameEntity,
         mapConfig: MapConfig,
-    ): StoredGame {
+    ): GameEntity {
         var game = startGame
         var processedAiActions = 0
 
@@ -85,7 +87,7 @@ object GameHost {
     }
 
     private fun applyAction(
-        game: StoredGame,
+        game: GameEntity,
         mapConfig: MapConfig,
         action: GameAction,
     ): GameHostResult {
@@ -112,8 +114,10 @@ object GameHost {
                     resolvedAction.withPlayerId(turnPlayerIdFor(resolvedAction, turnPlayerId))
                 }
                 val updatedGame = game.copy(
-                    gameState = applied.gameState,
-                    actions = game.actions + resolvedActions,
+                    steps = game.steps + buildSteps(
+                        initialGameState = currentGameState,
+                        actions = resolvedActions,
+                    ),
                 )
                 GameHostResult(
                     game = updatedGame,
@@ -143,6 +147,20 @@ object GameHost {
             is GameAction.StartGame,
             is GameAction.StartTurn -> action.playerId
             else -> currentTurnPlayerId
+        }
+
+    private fun buildSteps(
+        initialGameState: GameState,
+        actions: List<GameAction>,
+    ): List<GameStep> =
+        actions.mapIndexed { index, action ->
+            GameStep(
+                action = action,
+                gameState = GameLogic.projectActions(
+                    initialGameState = initialGameState,
+                    actions = actions.take(index + 1),
+                ),
+            )
         }
 
     private const val MAX_AI_ACTIONS_PER_SUBMISSION = 500

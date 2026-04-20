@@ -367,7 +367,7 @@ class ClientController(
             val selectedCountry = uiState.selectedCountry
             if (selectedCountry != null && currentState.map[selectedCountry]?.ownerId == currentState.playerId) {
                 val draftedTroops = GameLogic.currentDraftTroopsByCountry(
-                    actions = activeSession.steps.value.map(GameStep::action),
+                    actions = activeSession.steps.value.map(GameViewStep::action),
                     currentState = currentState,
                 )[selectedCountry] ?: 0
                 val maxTroops = draftedTroops + currentState.resources
@@ -443,7 +443,7 @@ class ClientController(
     private fun latestConqueredTroopMove(
         attack: GameAction.AttackCountry,
     ): GameAction.MoveConqueredTroops? = activeSession.steps.value
-        .map(GameStep::action)
+        .map(GameViewStep::action)
         .filterIsInstance<GameAction.MoveConqueredTroops>()
         .lastOrNull { it.attackActionIndex == attack.actionIndex }
 

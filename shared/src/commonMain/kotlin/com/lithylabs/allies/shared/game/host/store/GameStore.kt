@@ -1,7 +1,7 @@
 package com.lithylabs.allies.shared.game.host.store
 
 interface GameStore {
-    fun getGame(gameId: String): StoredGame
+    fun getGame(gameId: String): GameEntity
 
-    fun storeGame(game: StoredGame)
+    fun storeGame(game: GameEntity)
 }
