@@ -1,5 +1,6 @@
 package com.lithylabs.allies
 
+import com.lithylabs.allies.local.*
 import com.lithylabs.allies.shared.game.host.*
 import com.lithylabs.allies.shared.game.logic.*
 import com.lithylabs.allies.shared.game.model.*
@@ -82,28 +83,6 @@ class ClientControllerTest {
     }
 
     @Test
-    fun `remote session stub updates local action flow where server response would arrive`() {
-        val game = remoteGame(testGameState(), testMapConfig())
-
-        val result = game.submitAction(
-            GameAction.AdjustDraftTroops(
-                actionIndex = 1,
-                country = "a",
-                numberTroops = 1,
-            )
-        )
-
-        assertTrue(result is GameActionResult.Accepted)
-        assertEquals(
-            4,
-            GameLogic.projectActions(
-                testGameState(),
-                game.activeSession.value.steps.value.map(GameStep::action),
-            ).map.getValue("a").troopCount,
-        )
-    }
-
-    @Test
     fun `controller shows ready state from previous player cursor after session switch`() {
         val game = LocalGame(
             initialGameState = testGameState(
@@ -136,15 +115,6 @@ private fun localGame(
     mapConfig: MapConfig,
 ): LocalGame =
     LocalGame(
-        initialGameState = initialGameState,
-        mapConfig = mapConfig,
-    )
-
-private fun remoteGame(
-    initialGameState: GameState,
-    mapConfig: MapConfig,
-): RemoteGame =
-    RemoteGame(
         initialGameState = initialGameState,
         mapConfig = mapConfig,
     )

@@ -1,4 +1,4 @@
-package com.lithylabs.allies
+package com.lithylabs.allies.local
 
 import com.lithylabs.allies.shared.game.host.store.*
 

@@ -3,6 +3,7 @@ package com.lithylabs.allies
 import com.lithylabs.allies.shared.game.host.*
 import com.lithylabs.allies.shared.game.model.*
 import com.lithylabs.allies.shared.game.model.view.*
+import com.lithylabs.allies.shared.game.service.*
 import kotlinx.coroutines.flow.*
 
 class GameSession(
@@ -10,7 +11,7 @@ class GameSession(
     private val submitActionToGame: (GameAction) -> GameActionResult,
     initialView: GameView,
     initialSteps: List<GameStep>,
-) : GameUpdateListener {
+) : UpdateListener {
     private val _steps = MutableStateFlow(initialSteps)
     private val _gameView = MutableStateFlow(initialSteps.lastOrNull()?.view ?: initialView)
     private var visualUpdatesPaused = false
@@ -32,9 +33,12 @@ class GameSession(
         lastSeenActionIndex = maxOf(lastSeenActionIndex, actionIndex)
     }
 
-    override fun receiveGameUpdate(steps: List<GameStep>) {
-        if (steps.isEmpty()) return
-        latestSteps = latestSteps + steps
+    override fun receive(message: UpdateMessage) {
+        val update = (message as? GameUpdateMessage)?.update ?: return
+        if (update.playerId != playerId || update.steps.isEmpty()) {
+            return
+        }
+        latestSteps = latestSteps + update.steps
     }
 
     fun pauseVisualUpdates() {

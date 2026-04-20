@@ -12,7 +12,8 @@ import com.lithylabs.allies.shared.game.logic.*
 fun HomeScreen(
     playerCount: Int,
     onPlayerCountChange: (Int) -> Unit,
-    onStart: () -> Unit,
+    onStartLocal: () -> Unit,
+    onStartRemote: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -45,8 +46,15 @@ fun HomeScreen(
             text = "1 person, ${playerCount - 1} random AI",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Button(onClick = onStart) {
-            Text("Start")
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Button(onClick = onStartLocal) {
+                Text("Local")
+            }
+            Button(onClick = onStartRemote) {
+                Text("Remote Play")
+            }
         }
     }
 }

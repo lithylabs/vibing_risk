@@ -5,12 +5,13 @@ import com.lithylabs.allies.shared.game.model.*
 import com.lithylabs.allies.shared.game.model.map.*
 import com.lithylabs.allies.shared.game.model.player.*
 import com.lithylabs.allies.shared.game.model.view.*
+import com.lithylabs.allies.shared.game.service.*
 import kotlin.random.*
 
 
 class GameCommandService(
     private val gameStore: GameStore,
-    private val gameSubscriptionHub: GameSubscriptionHub,
+    private val updateSubscriptionHub: UpdateSubscriptionHub,
     private val mapConfig: MapConfig,
 ) {
     @Suppress("unused")
@@ -69,11 +70,12 @@ class GameCommandService(
         }
 
         gameStore.storeGame(hosted.game)
-        val subscribedPlayerIds = gameSubscriptionHub.subscribedPlayerIds()
+        val subscribedPlayerIds = updateSubscriptionHub.subscribedPlayerIds(gameId)
         if (subscribedPlayerIds.isEmpty()) {
             return hosted.result
         }
-        gameSubscriptionHub.broadcastGame(
+        updateSubscriptionHub.sendToGameSubscribers(
+            gameId = gameId,
             updates = hosted.game.toPlayerUpdates(
                 playerIds = subscribedPlayerIds.toList(),
                 fromActionIndex = game.actions.size,

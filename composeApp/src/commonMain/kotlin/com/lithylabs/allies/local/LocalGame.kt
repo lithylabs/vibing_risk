@@ -1,5 +1,6 @@
-package com.lithylabs.allies
+package com.lithylabs.allies.local
 
+import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.game.host.*
 import com.lithylabs.allies.shared.game.host.store.*
 import com.lithylabs.allies.shared.game.logic.*
@@ -9,18 +10,18 @@ import com.lithylabs.allies.shared.game.model.player.*
 import com.lithylabs.allies.shared.game.model.view.*
 import kotlinx.coroutines.flow.*
 
-class RemoteGame(
+class LocalGame(
     playerIds: List<Int>,
     playerControllers: Map<Int, PlayerController>,
     private val mapConfig: MapConfig,
-    override val gameId: String = "remote-stub",
+    override val gameId: String = "local",
     initialGameOverride: StoredGame? = null,
 ) : Game {
     private val gameStore = InMemoryGameStore()
-    private val subscriptionHub = LocalGameSubscriptionHub()
+    private val updateSubscriptionHub = LocalUpdateSubscriptionHub()
     private val commandService = GameCommandService(
         gameStore = gameStore,
-        gameSubscriptionHub = subscriptionHub,
+        updateSubscriptionHub = updateSubscriptionHub,
         mapConfig = mapConfig,
     )
     private val initialGame = initialGameOverride ?: commandService.createGame(
@@ -49,7 +50,9 @@ class RemoteGame(
                 initialView = gameStore.getGame(gameId).gameState.toView(playerId),
                 initialSteps = gameStore.getGame(gameId).toSteps(playerId),
             ).also { session ->
-                subscriptionHub.register(playerId, session)
+                val connectionId = "local-$gameId-$playerId"
+                updateSubscriptionHub.registerConnection(connectionId, session)
+                updateSubscriptionHub.subscribeToGame(connectionId, gameId, playerId)
             }
         }
 
@@ -60,8 +63,8 @@ class RemoteGame(
             previousSession.pauseVisualUpdates()
         }
 
-        val response = submitActionToServer(action)
-        if (response is GameActionResult.Accepted) {
+        val result = commandService.submitAction(gameId, action)
+        if (result is GameActionResult.Accepted) {
             val updatedGame = gameStore.getGame(gameId)
             val latestActionIndex = updatedGame.actions.lastOrNull()?.actionIndex ?: previousSession.lastSeenActionIndex
             if (shouldPauseVisualUpdates) {
@@ -74,7 +77,7 @@ class RemoteGame(
         if (shouldPauseVisualUpdates) {
             previousSession.resumeVisualUpdates()
         }
-        return response
+        return result
     }
 
     private fun switchSessionAfterEndTurn(
@@ -99,15 +102,10 @@ class RemoteGame(
         _handoffState.value = null
     }
 
-    private fun submitActionToServer(action: GameAction): GameActionResult {
-        // Future remote implementation will make the network request here.
-        return commandService.submitAction(gameId, action)
-    }
-
     internal constructor(
         initialGameState: GameState,
         mapConfig: MapConfig,
-        gameId: String = "remote-stub",
+        gameId: String = "local",
     ) : this(
         playerIds = initialGameState.playerOrder,
         playerControllers = initialGameState.players.mapValues { (_, player) -> player.controller },
