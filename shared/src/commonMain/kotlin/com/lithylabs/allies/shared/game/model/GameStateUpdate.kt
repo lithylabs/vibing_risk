@@ -1,7 +1,8 @@
 package com.lithylabs.allies.shared.game.model
 
-import com.lithylabs.allies.shared.game.model.cards.*
-import com.lithylabs.allies.shared.game.model.player.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 data class GameStateUpdate(
     val players: Map<Int, PlayerState> = emptyMap(),

@@ -1,5 +1,6 @@
 package com.lithylabs.allies.shared.game.host.store
 
+import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.game.model.*
 
 

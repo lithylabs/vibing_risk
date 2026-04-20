@@ -1,7 +1,9 @@
 package com.lithylabs.allies.shared.game.logic
 
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.game.model.*
-import com.lithylabs.allies.shared.game.model.map.*
 import com.lithylabs.allies.shared.game.model.view.*
 
 object UiLogic {

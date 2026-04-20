@@ -1,6 +1,7 @@
 package com.lithylabs.allies.shared.game.model.view
 
-import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 fun GameState.toView(viewerPlayerId: Int): GameView =
     GameView(

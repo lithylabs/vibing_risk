@@ -1,8 +1,9 @@
 package com.lithylabs.allies.shared.game.model.view
 
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.game.host.*
 import com.lithylabs.allies.shared.game.host.store.*
-import com.lithylabs.allies.shared.game.logic.*
 
 fun StoredGame.toSteps(viewerPlayerId: Int): List<GameStep> =
     toSteps(viewerPlayerId, fromActionIndex = 0)

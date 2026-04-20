@@ -6,9 +6,9 @@ import androidx.compose.ui.tooling.preview.*
 import com.lithylabs.allies.*
 import com.lithylabs.allies.local.*
 import com.lithylabs.allies.remote.*
-import com.lithylabs.allies.shared.game.logic.*
-import com.lithylabs.allies.shared.game.model.map.*
-import com.lithylabs.allies.shared.game.model.player.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.game.service.*
 import kotlinx.coroutines.*
 

@@ -1,7 +1,7 @@
 package com.lithylabs.allies
 
+import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.game.model.*
-import com.lithylabs.allies.shared.game.model.player.*
 import com.lithylabs.allies.shared.game.model.view.*
 
 data class ClientState(

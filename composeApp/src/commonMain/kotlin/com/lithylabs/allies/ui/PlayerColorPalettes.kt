@@ -1,6 +1,6 @@
 package com.lithylabs.allies.ui
 
-import com.lithylabs.allies.shared.game.model.view.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
 
 object PlayerColorPalettes {
     private val default = listOf(

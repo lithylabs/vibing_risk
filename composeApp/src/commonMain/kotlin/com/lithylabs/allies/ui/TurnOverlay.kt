@@ -7,8 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.*
-import com.lithylabs.allies.shared.game.model.*
-import com.lithylabs.allies.shared.game.model.view.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
 
 @Composable
 internal fun TurnOverlay(

@@ -1,9 +1,10 @@
 package com.lithylabs.allies.remote
 
 import com.lithylabs.allies.local.*
+import com.lithylabs.allies.shared.feature.game.api.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.game.host.*
-import com.lithylabs.allies.shared.game.model.map.*
-import com.lithylabs.allies.shared.game.model.player.*
 import com.lithylabs.allies.shared.game.model.view.*
 import com.lithylabs.allies.shared.game.service.*
 

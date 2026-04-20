@@ -1,6 +1,6 @@
 package com.lithylabs.allies.ui
 
-import com.lithylabs.allies.shared.game.model.view.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
 
 internal data class PlayerSummary(
     val player: PlayerView,

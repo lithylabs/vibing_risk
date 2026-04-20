@@ -1,7 +1,6 @@
 package com.lithylabs.allies.game
 
-import com.lithylabs.allies.shared.game.logic.*
-
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import kotlin.random.*
 import kotlin.test.*
 

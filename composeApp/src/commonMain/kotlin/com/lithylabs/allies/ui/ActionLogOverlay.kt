@@ -5,8 +5,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.unit.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.game.model.*
-import com.lithylabs.allies.shared.game.model.map.*
 
 @Composable
 internal fun ActionLogOverlay(

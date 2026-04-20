@@ -1,10 +1,12 @@
 package com.lithylabs.allies
 
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.game.host.*
 import com.lithylabs.allies.shared.game.logic.*
 import com.lithylabs.allies.shared.game.model.*
-import com.lithylabs.allies.shared.game.model.cards.*
-import com.lithylabs.allies.shared.game.model.map.*
 import com.lithylabs.allies.shared.game.model.view.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
