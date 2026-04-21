@@ -21,16 +21,15 @@ class PlayerSessionController(
     interface Coordinator {
         val requiresReadyHandoff: Boolean
         fun submitAction(action: GameAction): GameActionResult
-        fun clearHandoff()
     }
 
     private var coordinator: Coordinator? = null
     private var visibleSteps = initialSteps
     private var latestSteps = initialSteps
     private var uiState = UiState()
+    private var isActive = false
     private var replayState: ReplayState = ReplayState.Idle
     private var replayJob: Job? = null
-    private var handoffState: HandoffState? = null
     private val listeners = mutableSetOf<(PlayerSessionUiState) -> Unit>()
     var lastViewedStep: Int = initialSteps.lastOrNull()?.action?.actionIndex ?: -1
         private set
@@ -44,12 +43,9 @@ class PlayerSessionController(
         get() = visibleSteps.lastOrNull()?.action?.actionIndex ?: -1
     val latestActionIndex: Int
         get() = latestSteps.lastOrNull()?.action?.actionIndex ?: -1
-    val latestCurrentPlayerId: Int
-        get() = latestSteps.lastOrNull()?.view?.currentPlayerId ?: currentView.currentPlayerId
 
     fun bindCoordinator(coordinator: Coordinator) {
         this.coordinator = coordinator
-        updateReplayState()
         publishState()
     }
 
@@ -62,16 +58,28 @@ class PlayerSessionController(
     fun activate() {
         uiState = UiState()
         replayJob?.cancel()
-        updateReplayState()
+        replayJob = null
+        isActive = true
+        replayState = if (hasUnseenActions()) {
+            ReplayState.Ready(
+                playerId = playerId,
+                fromActionIndex = visibleActionIndex + 1,
+                toActionIndex = latestActionIndex,
+            )
+        } else {
+            ReplayState.Idle
+        }
         publishState()
         maybeAutoStartReplay()
     }
 
-    fun setHandoffState(handoffState: HandoffState?) {
-        this.handoffState = handoffState?.takeIf { it.playerId == playerId }
-        updateReplayState()
+    fun deactivate() {
+        isActive = false
+        replayJob?.cancel()
+        replayJob = null
+        replayState = ReplayState.Idle
+        uiState = UiState()
         publishState()
-        maybeAutoStartReplay()
     }
 
     fun clickCountry(countryId: String, isDoubleClick: Boolean) {
@@ -257,7 +265,6 @@ class PlayerSessionController(
         val firstActionIndex = advanceVisibleAction()
         if (firstActionIndex == null) {
             replayState = ReplayState.Idle
-            coordinator?.clearHandoff()
             publishState()
             return
         }
@@ -279,8 +286,6 @@ class PlayerSessionController(
             }
             markViewed(visibleActionIndex)
             replayState = ReplayState.Idle
-            handoffState = null
-            coordinator?.clearHandoff()
             publishState()
         }
     }
@@ -290,9 +295,10 @@ class PlayerSessionController(
         if (markViewed) {
             markViewed(latestActionIndex)
         }
-        updateReplayState()
+        if (replayState !is ReplayState.Replaying) {
+            replayState = ReplayState.Idle
+        }
         publishState()
-        maybeAutoStartReplay()
     }
 
     fun markViewed(actionIndex: Int) {
@@ -319,7 +325,24 @@ class PlayerSessionController(
             return
         }
         latestSteps = latestSteps + update.steps
-        updateReplayState()
+        when {
+            !isActive -> Unit
+            replayState is ReplayState.Replaying -> {
+                val replayingState = replayState as ReplayState.Replaying
+                replayState = replayingState.copy(toActionIndex = latestActionIndex)
+            }
+            replayState is ReplayState.Ready -> {
+                replayState = ReplayState.Ready(
+                    playerId = playerId,
+                    fromActionIndex = visibleActionIndex + 1,
+                    toActionIndex = latestActionIndex,
+                )
+            }
+            else -> {
+                showLatest(markViewed = true)
+                return
+            }
+        }
         publishState()
     }
 
@@ -338,6 +361,7 @@ class PlayerSessionController(
             gameView = currentView,
             currentState = currentState,
             steps = visibleSteps,
+            isActive = isActive,
             mode = if (currentState.playerId == playerId) ClientMode.Playing else ClientMode.Watching(currentState.playerId),
             uiState = uiState,
             troopSlider = troopSliderFor(currentState),
@@ -354,11 +378,7 @@ class PlayerSessionController(
     private fun submitAction(action: GameAction): GameActionResult {
         val coordinator = coordinator ?: error("PlayerSessionController coordinator is not bound")
         val result = coordinator.submitAction(action)
-        if (replayState !is ReplayState.Replaying) {
-            updateReplayState()
-        }
         publishState()
-        maybeAutoStartReplay()
         return result
     }
 
@@ -386,6 +406,7 @@ class PlayerSessionController(
             gameView = currentView,
             currentState = currentState,
             steps = visibleSteps,
+            isActive = isActive,
             mode = if (currentState.playerId == playerId) ClientMode.Playing else ClientMode.Watching(currentState.playerId),
             uiState = uiState,
             troopSlider = null,
@@ -518,23 +539,6 @@ class PlayerSessionController(
             nextVisibleSteps.lastOrNull()?.view ?: currentView
         }
         visibleSteps = nextVisibleSteps
-    }
-
-    private fun updateReplayState() {
-        replayState = when {
-            replayState is ReplayState.Replaying -> replayState
-            handoffState != null -> ReplayState.Ready(
-                playerId = handoffState!!.playerId,
-                fromActionIndex = handoffState!!.fromActionIndex,
-                toActionIndex = handoffState!!.toActionIndex,
-            )
-            visibleActionIndex < latestActionIndex -> ReplayState.Ready(
-                playerId = playerId,
-                fromActionIndex = visibleActionIndex + 1,
-                toActionIndex = latestActionIndex,
-            )
-            else -> ReplayState.Idle
-        }
     }
 
     private fun maybeAutoStartReplay() {

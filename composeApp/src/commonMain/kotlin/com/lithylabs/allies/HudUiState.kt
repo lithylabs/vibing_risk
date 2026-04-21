@@ -9,5 +9,6 @@ data class HudUiState(
     val inputEnabled: Boolean,
     val troopSlider: ClientTroopSlider?,
     val replayState: ReplayState,
+    val switchOverlayState: SwitchOverlayState?,
     val actions: List<GameAction>,
 )

@@ -26,6 +26,7 @@ class GameControllerTest {
         assertEquals(1, nextHudState.localPlayerId)
         assertEquals(0, nextHudState.currentState.playerId)
         assertTrue(nextHudState.replayState is ReplayState.Ready)
+        assertEquals(SwitchOverlayState.Ready(playerId = 1), nextHudState.switchOverlayState)
     }
 
     @Test

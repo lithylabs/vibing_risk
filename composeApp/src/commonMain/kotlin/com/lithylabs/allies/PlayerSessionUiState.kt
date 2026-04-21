@@ -8,6 +8,7 @@ data class PlayerSessionUiState(
     val gameView: GameView,
     val currentState: GameView,
     val steps: List<GameViewStep>,
+    val isActive: Boolean,
     val mode: ClientMode,
     val uiState: UiState,
     val troopSlider: ClientTroopSlider?,
@@ -17,6 +18,7 @@ data class PlayerSessionUiState(
         get() = steps.map(GameViewStep::action)
 
     val inputEnabled: Boolean =
+        isActive &&
         replayState == ReplayState.Idle &&
             gameView.playerById.getValue(currentState.playerId).playerType == PlayerType.Human &&
             mode == ClientMode.Playing

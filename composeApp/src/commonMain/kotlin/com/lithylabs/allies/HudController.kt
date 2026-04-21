@@ -4,10 +4,11 @@ import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import kotlinx.coroutines.flow.*
 
 class HudController(
-    sessionController: PlayerSessionController,
+    private var sessionController: PlayerSessionController,
+    private val onReady: () -> Unit,
 ) {
-    private var sessionController = sessionController
-    private val _state = MutableStateFlow(sessionController.state.value.toHudUiState())
+    private var switchOverlayState: SwitchOverlayState? = null
+    private val _state = MutableStateFlow(sessionController.state.value.toHudUiState(switchOverlayState))
     val state: StateFlow<HudUiState> = _state.asStateFlow()
     private var unsubscribe = sessionController.addStateListener(::onSessionStateChanged)
 
@@ -36,7 +37,12 @@ class HudController(
     }
 
     fun startReplay() {
-        sessionController.startReplay()
+        onReady()
+    }
+
+    fun setSwitchOverlayState(switchOverlayState: SwitchOverlayState?) {
+        this.switchOverlayState = switchOverlayState
+        _state.value = sessionController.state.value.toHudUiState(switchOverlayState)
     }
 
     fun attachSession(sessionController: PlayerSessionController) {
@@ -45,7 +51,7 @@ class HudController(
         }
         unsubscribe()
         this.sessionController = sessionController
-        _state.value = sessionController.state.value.toHudUiState()
+        _state.value = sessionController.state.value.toHudUiState(switchOverlayState)
         unsubscribe = sessionController.addStateListener(::onSessionStateChanged)
     }
 
@@ -54,11 +60,13 @@ class HudController(
     }
 
     private fun onSessionStateChanged(sessionState: PlayerSessionUiState) {
-        _state.value = sessionState.toHudUiState()
+        _state.value = sessionState.toHudUiState(switchOverlayState)
     }
 }
 
-private fun PlayerSessionUiState.toHudUiState(): HudUiState =
+private fun PlayerSessionUiState.toHudUiState(
+    switchOverlayState: SwitchOverlayState?,
+): HudUiState =
     HudUiState(
         localPlayerId = playerId,
         gameView = gameView,
@@ -66,5 +74,6 @@ private fun PlayerSessionUiState.toHudUiState(): HudUiState =
         inputEnabled = inputEnabled,
         troopSlider = troopSlider,
         replayState = replayState,
+        switchOverlayState = switchOverlayState,
         actions = actions,
     )
