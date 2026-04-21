@@ -1,7 +1,7 @@
 package com.lithylabs.allies.local
 
 import com.lithylabs.allies.shared.game.host.*
-import com.lithylabs.allies.shared.game.service.*
+import com.lithylabs.allies.shared.service.*
 
 class LocalUpdateSubscriptionHub : UpdateSubscriptionHub {
     private val listenersByConnectionId = mutableMapOf<String, MutableSet<UpdateListener>>()

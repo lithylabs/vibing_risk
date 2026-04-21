@@ -7,7 +7,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.game.host.*
 import com.lithylabs.allies.shared.game.model.*
-import com.lithylabs.allies.shared.game.service.*
+import com.lithylabs.allies.shared.service.*
 import kotlin.test.*
 
 class SimulatedGameApiTest {
@@ -16,13 +16,17 @@ class SimulatedGameApiTest {
     fun `simulated api creates remote ai game and applies actions`() {
         val updateSubscriptionHub = LocalUpdateSubscriptionHub()
         val gameApi = SimulatedGameApi(
-            handler = SimulatedGameRpcHandler(
+            lambda = SimulatedGameServiceLambda(
                 mapConfig = testMapConfig(),
                 updateSubscriptionHub = updateSubscriptionHub,
             )
         )
 
-        val bootstrap = gameApi.createAiGame(CreateAiGameRpcRequest(aiCount = 1)).bootstrap
+        val bootstrap = gameApi.createAiGame(
+            GameServiceRequest.CreateAiGame(
+                aiCount = 1,
+            )
+        ).bootstrap
         val game = RemoteGame(
             gameApi = gameApi,
             updateSubscriptionHub = updateSubscriptionHub,

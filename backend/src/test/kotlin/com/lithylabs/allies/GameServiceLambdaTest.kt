@@ -2,26 +2,46 @@ package com.lithylabs.allies
 
 import com.amazonaws.services.lambda.runtime.*
 import com.amazonaws.services.lambda.runtime.events.*
+import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.service.*
+import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class GameServiceLambdaTest {
     private val handler = GameServiceLambda()
+    private val json = Json { classDiscriminator = "type" }
 
     @Test
     fun stubsSubmitActionRequests() {
         val result = handler.handleRequest(
-            input = APIGatewayProxyRequestEvent().withBody("""{"type":"submitAction"}"""),
+            input = APIGatewayProxyRequestEvent().withBody(
+                json.encodeToString(
+                    GameServiceRequest.serializer(),
+                    GameServiceRequest.SubmitAction(
+                        gameId = "game-1",
+                        action = GameAction.EndTurn(
+                            actionIndex = 1,
+                            playerId = 0,
+                        ),
+                    ),
+                )
+            ),
             context = GameServiceTestContext(),
         )
 
         assertEquals(200, result.statusCode)
-        assertEquals("""{"type":"submitAction","status":"stubbed"}""", result.body)
+        assertEquals("""{"type":"submitActionStub","status":"stubbed"}""", result.body)
     }
 
     @Test
     fun stubsSubscribeRequests() {
         val result = handler.handleRequest(
-            input = APIGatewayProxyRequestEvent().withBody("""{"type":"subscribe"}"""),
+            input = APIGatewayProxyRequestEvent().withBody(
+                json.encodeToString(
+                    GameServiceRequest.serializer(),
+                    GameServiceRequest.Subscribe,
+                )
+            ),
             context = GameServiceTestContext(),
         )
 

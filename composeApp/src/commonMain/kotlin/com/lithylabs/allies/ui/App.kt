@@ -9,7 +9,7 @@ import com.lithylabs.allies.remote.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.game.service.*
+import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.*
 
 @Composable
@@ -24,7 +24,7 @@ fun App() {
         val updateSubscriptionHub = remember { LocalUpdateSubscriptionHub() }
         val gameApi = remember(worldMap, updateSubscriptionHub) {
             SimulatedGameApi(
-                handler = SimulatedGameRpcHandler(
+                lambda = SimulatedGameServiceLambda(
                     mapConfig = worldMap,
                     updateSubscriptionHub = updateSubscriptionHub,
                 )
@@ -59,7 +59,7 @@ fun App() {
                 onStartRemote = {
                     scope.launch {
                         val response = gameApi.createAiGame(
-                            CreateAiGameRpcRequest(
+                            GameServiceRequest.CreateAiGame(
                                 aiCount = (playerCount - 1).coerceAtLeast(1),
                             )
                         )

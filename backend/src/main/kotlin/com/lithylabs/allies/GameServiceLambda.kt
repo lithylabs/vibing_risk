@@ -2,7 +2,7 @@ package com.lithylabs.allies
 
 import com.amazonaws.services.lambda.runtime.*
 import com.amazonaws.services.lambda.runtime.events.*
-import com.lithylabs.allies.shared.game.service.*
+import com.lithylabs.allies.shared.service.*
 
 class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResponse>(
     requestSerializer = GameServiceRequest.serializer(),
@@ -13,26 +13,27 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
         request: GameServiceRequest,
         context: Context,
     ): GameServiceResponse {
-        val requestType = GameServiceRequestType.fromWireName(request.type)
-            ?: throw IllegalArgumentException("Request type is required.")
+        context.logger.log("Handling game service request: ${request::class.simpleName}")
 
-        context.logger.log("Handling game service request: ${requestType.wireName}")
-
-        return when (requestType) {
-            GameServiceRequestType.SubmitAction -> buildSubmitActionStubResponse()
-            GameServiceRequestType.Subscribe -> buildSubscribeStubResponse()
+        return when (request) {
+            is GameServiceRequest.CreateAiGame -> buildCreateAiGameStubResponse()
+            is GameServiceRequest.SubmitAction -> buildSubmitActionStubResponse()
+            GameServiceRequest.Subscribe -> buildSubscribeStubResponse()
         }
     }
 
+    private fun buildCreateAiGameStubResponse(): GameServiceResponse =
+        GameServiceResponse.CreateAiGameStub(
+            status = "stubbed",
+        )
+
     private fun buildSubmitActionStubResponse(): GameServiceResponse =
-        GameServiceResponse(
-            type = GameServiceRequestType.SubmitAction.wireName,
+        GameServiceResponse.SubmitActionStub(
             status = "stubbed",
         )
 
     private fun buildSubscribeStubResponse(): GameServiceResponse =
-        GameServiceResponse(
-            type = GameServiceRequestType.Subscribe.wireName,
+        GameServiceResponse.Subscribe(
             status = "stubbed",
         )
 }

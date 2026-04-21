@@ -19,7 +19,7 @@ class LocalGame(
 ) : Game {
     private val gameStore = InMemoryGameStore()
     private val updateSubscriptionHub = LocalUpdateSubscriptionHub()
-    private val commandService = GameCommandService(
+    private val commandService = GameService(
         gameStore = gameStore,
         updateSubscriptionHub = updateSubscriptionHub,
         mapConfig = mapConfig,

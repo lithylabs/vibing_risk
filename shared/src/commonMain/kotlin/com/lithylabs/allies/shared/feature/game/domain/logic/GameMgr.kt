@@ -7,7 +7,7 @@ import com.lithylabs.allies.shared.game.host.*
 import com.lithylabs.allies.shared.game.host.store.*
 import com.lithylabs.allies.shared.game.model.*
 
-object GameHost {
+object GameMgr {
     fun createGame(
         gameId: String,
         playerIds: List<Int>,

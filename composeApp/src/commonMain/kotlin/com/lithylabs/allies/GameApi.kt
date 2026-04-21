@@ -1,9 +1,8 @@
 package com.lithylabs.allies
 
-import com.lithylabs.allies.shared.feature.game.api.*
-import com.lithylabs.allies.shared.game.service.*
+import com.lithylabs.allies.shared.service.*
 
 interface GameApi {
-    fun createAiGame(request: CreateAiGameRpcRequest): CreateAiGameRpcResponse
-    fun submitAction(request: SubmitActionRpcRequest): SubmitActionRpcResponse
+    fun createAiGame(request: GameServiceRequest.CreateAiGame): GameServiceResponse.CreateAiGame
+    fun submitAction(request: GameServiceRequest.SubmitAction): GameServiceResponse.SubmitAction
 }

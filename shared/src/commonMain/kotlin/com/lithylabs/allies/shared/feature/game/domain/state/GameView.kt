@@ -2,7 +2,9 @@ package com.lithylabs.allies.shared.feature.game.domain.state
 
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import kotlinx.serialization.*
 
+@Serializable
 data class GameView(
     val players: List<PlayerView>,
     val map: Map<String, CountryView>,

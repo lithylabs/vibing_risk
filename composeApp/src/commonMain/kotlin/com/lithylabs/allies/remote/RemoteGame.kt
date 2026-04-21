@@ -1,10 +1,9 @@
 package com.lithylabs.allies.remote
 
 import com.lithylabs.allies.*
-import com.lithylabs.allies.shared.feature.game.api.*
 import com.lithylabs.allies.shared.game.host.*
 import com.lithylabs.allies.shared.game.model.*
-import com.lithylabs.allies.shared.game.service.*
+import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.flow.*
 
 class RemoteGame(
@@ -36,7 +35,7 @@ class RemoteGame(
 
     override fun submitAction(action: GameAction): GameActionResult {
         val result = gameApi.submitAction(
-            SubmitActionRpcRequest(
+            GameServiceRequest.SubmitAction(
                 gameId = gameId,
                 action = action,
             )

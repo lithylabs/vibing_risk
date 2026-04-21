@@ -9,7 +9,10 @@ abstract class SerializableLambda<Request, Response>(
     private val requestSerializer: KSerializer<Request>,
     private val responseSerializer: KSerializer<Response>,
 ) : RequestHandler<APIGatewayProxyRequestEvent, APIGatewayProxyResponseEvent> {
-    protected val json = Json { ignoreUnknownKeys = true }
+    protected val json = Json {
+        ignoreUnknownKeys = true
+        classDiscriminator = "type"
+    }
 
     final override fun handleRequest(
         input: APIGatewayProxyRequestEvent,

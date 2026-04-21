@@ -1,14 +1,19 @@
 package com.lithylabs.allies.shared.game.model
 
+import kotlinx.serialization.*
+
+@Serializable
 sealed interface GameAction {
     val actionIndex: Int
     val playerId: Int
 
+    @Serializable
     data class StartGame(
         override val actionIndex: Int,
         override val playerId: Int = 0,
     ) : GameAction
 
+    @Serializable
     data class StartTurn(
         override val actionIndex: Int,
         override val playerId: Int,
@@ -16,6 +21,7 @@ sealed interface GameAction {
         val resources: Int,
     ) : GameAction
 
+    @Serializable
     data class AdjustDraftTroops(
         override val actionIndex: Int,
         val country: String,
@@ -23,6 +29,7 @@ sealed interface GameAction {
         override val playerId: Int = 0,
     ) : GameAction
 
+    @Serializable
     data class TargetCountry(
         override val actionIndex: Int,
         val sourceCountry: String,
@@ -30,6 +37,7 @@ sealed interface GameAction {
         override val playerId: Int = 0,
     ) : GameAction
 
+    @Serializable
     data class AttackCountry(
         override val actionIndex: Int,
         val attackerCountry: String,
@@ -47,6 +55,7 @@ sealed interface GameAction {
         override val playerId: Int = 0,
     ) : GameAction
 
+    @Serializable
     data class MoveConqueredTroops(
         override val actionIndex: Int,
         val attackActionIndex: Int,
@@ -55,6 +64,7 @@ sealed interface GameAction {
         override val playerId: Int = 0,
     ) : GameAction
 
+    @Serializable
     data class PlayerEliminated(
         override val actionIndex: Int,
         val eliminatedPlayerId: Int,
@@ -63,11 +73,13 @@ sealed interface GameAction {
         override val playerId: Int = eliminatedByPlayerId,
     ) : GameAction
 
+    @Serializable
     data class ResumeDraft(
         override val actionIndex: Int,
         override val playerId: Int = 0,
     ) : GameAction
 
+    @Serializable
     data class AwardCard(
         override val actionIndex: Int,
         val awardedPlayerId: Int,
@@ -75,6 +87,7 @@ sealed interface GameAction {
         override val playerId: Int = awardedPlayerId,
     ) : GameAction
 
+    @Serializable
     data class TargetFortifyCountry(
         override val actionIndex: Int,
         val sourceCountry: String,
@@ -82,11 +95,13 @@ sealed interface GameAction {
         override val playerId: Int = 0,
     ) : GameAction
 
+    @Serializable
     data class CancelFortify(
         override val actionIndex: Int,
         override val playerId: Int = 0,
     ) : GameAction
 
+    @Serializable
     data class FortifyCountry(
         override val actionIndex: Int,
         val sourceCountry: String,
@@ -95,6 +110,7 @@ sealed interface GameAction {
         override val playerId: Int = 0,
     ) : GameAction
 
+    @Serializable
     data class TradeCards(
         override val actionIndex: Int,
         val cardIds: List<String>,
@@ -102,16 +118,19 @@ sealed interface GameAction {
         override val playerId: Int = 0,
     ) : GameAction
 
+    @Serializable
     data class EndDraft(
         override val actionIndex: Int,
         override val playerId: Int = 0,
     ) : GameAction
 
+    @Serializable
     data class EndAttack(
         override val actionIndex: Int,
         override val playerId: Int = 0,
     ) : GameAction
 
+    @Serializable
     data class EndTurn(
         override val actionIndex: Int,
         override val playerId: Int = 0,
