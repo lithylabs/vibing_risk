@@ -5,20 +5,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.tooling.preview.*
 import com.lithylabs.allies.local.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
-import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 @Composable
 @Preview
 fun App() {
     MaterialTheme {
-        val worldMapState by produceState<MapConfig?>(initialValue = null) {
-            value = loadMapConfig()
-        }
-        val worldMap = worldMapState ?: return@MaterialTheme
         val clientGameService = remember { LocalClientGameService() }
-        SideEffect {
-            clientGameService.configureMap(worldMap)
-        }
         var screen by remember { mutableStateOf(AppScreen.HOME) }
         var playerCount by remember { mutableStateOf(GameLogic.DEFAULT_PLAYER_IDS.size) }
         var currentGameId by remember { mutableStateOf<String?>(null) }

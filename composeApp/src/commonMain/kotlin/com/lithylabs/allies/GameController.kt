@@ -55,28 +55,28 @@ class GameController(
         if (!clientGameService.submitAction(gameId, action)) {
             return GameActionResult.Rejected("Action was rejected")
         }
-        synchronizeSessions(markActiveViewed = true)
+        synchronizeSessions()
         return GameActionResult.Accepted(action)
     }
 
     override fun clearHandoff() {
-        synchronizeSessions(markActiveViewed = true)
+        synchronizeSessions()
     }
 
     private fun bindSession(sessionController: PlayerSessionController) {
         sessionController.bindCoordinator(this)
     }
 
-    private fun synchronizeSessions(markActiveViewed: Boolean) {
+    private fun synchronizeSessions() {
         val currentSession = activeSessionController
         val nextPlayerId = currentSession.latestCurrentPlayerId
         if (nextPlayerId == currentSession.playerId) {
-            currentSession.showLatest(markViewed = markActiveViewed)
+            currentSession.showLatest(markViewed = true)
             return
         }
 
         val nextSession = sessionsByPlayerId[nextPlayerId] ?: run {
-            currentSession.showLatest(markViewed = markActiveViewed)
+            currentSession.showLatest(markViewed = true)
             return
         }
         nextSession.setHandoffState(

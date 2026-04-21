@@ -27,7 +27,6 @@ class PlayerSessionController(
     private var coordinator: Coordinator? = null
     private var visibleSteps = initialSteps
     private var latestSteps = initialSteps
-    private var visualUpdatesPaused = false
     private var uiState = UiState()
     private var replayState: ReplayState = ReplayState.Idle
     private var replayJob: Job? = null
@@ -286,17 +285,7 @@ class PlayerSessionController(
         }
     }
 
-    fun pauseVisualUpdates() {
-        visualUpdatesPaused = true
-    }
-
-    fun resumeVisualUpdates() {
-        visualUpdatesPaused = false
-    }
-
     fun showLatest(markViewed: Boolean) {
-        if (visualUpdatesPaused) return
-
         showThrough(latestActionIndex)
         if (markViewed) {
             markViewed(latestActionIndex)

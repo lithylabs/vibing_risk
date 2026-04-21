@@ -5,10 +5,13 @@ import com.lithylabs.allies.remote.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
+import com.lithylabs.allies.ui.*
+import kotlinx.coroutines.*
 
 class LocalClientGameService : ClientGameService {
     override val playerId: Int = -1
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var mapConfig: MapConfig? = null
     private val updateSubscriptionHub = LocalUpdateSubscriptionHub()
     private val gameApi by lazy {
@@ -21,8 +24,10 @@ class LocalClientGameService : ClientGameService {
     }
     private val joinedGames = mutableMapOf<String, JoinedConnection>()
 
-    fun configureMap(mapConfig: MapConfig) {
-        this.mapConfig = mapConfig
+    init {
+        serviceScope.launch {
+            mapConfig = loadMapConfig()
+        }
     }
 
     override fun createGame(playerId: Int, numberAis: Int): String =
@@ -56,15 +61,20 @@ class LocalClientGameService : ClientGameService {
     }
 
     override fun leaveGame(gameId: String, playerIds: List<Int>) {
-        gameApi.leaveGame(
-            GameServiceRequest.LeaveGame(
-                gameId = gameId,
-                playerIds = playerIds,
+        val joinedConnection = joinedGames.remove(gameId)
+        try {
+            gameApi.leaveGame(
+                GameServiceRequest.LeaveGame(
+                    gameId = gameId,
+                    playerIds = playerIds,
+                )
             )
-        )
-        val joinedConnection = joinedGames.remove(gameId) ?: return
-        updateSubscriptionHub.unsubscribeFromGame(joinedConnection.connectionId, gameId)
-        updateSubscriptionHub.unregisterConnection(joinedConnection.connectionId, joinedConnection.updateListener)
+        } finally {
+            if (joinedConnection != null) {
+                updateSubscriptionHub.unsubscribeFromGame(joinedConnection.connectionId, gameId)
+                updateSubscriptionHub.unregisterConnection(joinedConnection.connectionId, joinedConnection.updateListener)
+            }
+        }
     }
 
     override fun submitAction(gameId: String, action: GameAction): Boolean =
