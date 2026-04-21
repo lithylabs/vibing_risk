@@ -1,12 +1,8 @@
-package com.lithylabs.allies.shared.game.host
+package com.lithylabs.allies.shared.service
 
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.game.host.store.*
-import com.lithylabs.allies.shared.game.model.*
-import com.lithylabs.allies.shared.game.model.view.*
-import com.lithylabs.allies.shared.service.*
 import kotlin.random.*
 
 
@@ -21,12 +17,18 @@ class GameService(
         playerControllers: Map<Int, PlayerController>,
         initialTroopsPerPlayer: Int = 0,
     ): GameEntity {
-        val game = GameMgr.createGame(
-            gameId = gameId,
+        val resolvedInitialTroopsPerPlayer = initialTroopsPerPlayer.takeIf { it > 0 }
+            ?: GameLogic.initialTroopsPerPlayer(playerIds.size)
+        val initialGameState = GameLogic.initializeBoard(
+            mapConfig = mapConfig,
             playerIds = playerIds,
             playerControllers = playerControllers,
-            mapConfig = mapConfig,
-            initialTroopsPerPlayer = initialTroopsPerPlayer,
+            initialTroopsPerPlayer = resolvedInitialTroopsPerPlayer,
+        )
+        val game = GameEntity(
+            id = gameId,
+            initialGameState = initialGameState,
+            steps = GameMgr.createGame(initialGameState),
         )
         gameStore.storeGame(game)
         return game
@@ -37,29 +39,32 @@ class GameService(
         action: GameAction,
     ): GameActionResult {
         val game = gameStore.getGame(gameId)
-        val hosted = GameMgr.submitAction(
-            game = game,
+        val newSteps = GameMgr.submitAction(
+            existingSteps = game.steps,
             mapConfig = mapConfig,
             action = action,
         )
-        if (hosted.result is GameActionResult.Rejected) {
-            return hosted.result
-        }
-
-        gameStore.storeGame(hosted.game)
+        val updatedGame = game.copy(
+            steps = game.steps + newSteps,
+        )
+        gameStore.storeGame(updatedGame)
         val subscribedPlayerIds = updateSubscriptionHub.subscribedPlayerIds(gameId)
         if (subscribedPlayerIds.isEmpty()) {
-            return hosted.result
+            return GameActionResult.Accepted(
+                resolvedAction = newSteps.firstOrNull()?.action,
+            )
         }
         updateSubscriptionHub.sendToGameSubscribers(
             gameId = gameId,
-            updates = hosted.game.toPlayerUpdates(
+            updates = GameMgr.toPlayerUpdates(
+                steps = newSteps,
                 playerIds = subscribedPlayerIds.toList(),
-                fromActionIndex = game.actions.size,
             ),
         )
 
-        return hosted.result
+        return GameActionResult.Accepted(
+            resolvedAction = newSteps.firstOrNull()?.action,
+        )
     }
 
     private fun generateGameId(): String =

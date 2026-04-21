@@ -1,6 +1,6 @@
 package com.lithylabs.allies.ui
 
-import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.pandulapeter.kubriko.manager.*
 
 data class GameActionAnimationContext(

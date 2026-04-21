@@ -4,10 +4,7 @@ import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.game.host.*
-import com.lithylabs.allies.shared.game.host.store.*
-import com.lithylabs.allies.shared.game.model.*
-import com.lithylabs.allies.shared.game.model.view.*
+import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.flow.*
 
 class LocalGame(
@@ -15,7 +12,6 @@ class LocalGame(
     playerControllers: Map<Int, PlayerController>,
     private val mapConfig: MapConfig,
     override val gameId: String = "local",
-    initialGameOverride: GameEntity? = null,
 ) : Game {
     private val gameStore = InMemoryGameStore()
     private val updateSubscriptionHub = LocalUpdateSubscriptionHub()
@@ -24,12 +20,11 @@ class LocalGame(
         updateSubscriptionHub = updateSubscriptionHub,
         mapConfig = mapConfig,
     )
-    private val initialGame = initialGameOverride ?: commandService.createGame(
+    private val storedInitialGame = commandService.createGame(
         gameId = gameId,
         playerIds = playerIds,
         playerControllers = playerControllers,
     )
-    private val storedInitialGame = initialGame.also(gameStore::storeGame)
     private val sessions = mutableMapOf<Int, GameSession>()
     private val _activeSession = MutableStateFlow(sessionFor(storedInitialGame.gameState.currentPlayerId))
     override val activeSession: StateFlow<GameSession> = _activeSession.asStateFlow()
@@ -47,7 +42,7 @@ class LocalGame(
             GameSession(
                 playerId = playerId,
                 submitActionToGame = ::submitAction,
-                initialView = gameStore.getGame(gameId).gameState.toView(playerId),
+                initialView = GameMgr.convertToView(gameStore.getGame(gameId).gameState, playerId),
                 initialSteps = gameStore.getGame(gameId).toSteps(playerId),
             ).also { session ->
                 val connectionId = "local-$gameId-$playerId"
@@ -100,42 +95,5 @@ class LocalGame(
 
     override fun clearHandoff() {
         _handoffState.value = null
-    }
-
-    internal constructor(
-        initialGameState: GameState,
-        mapConfig: MapConfig,
-        gameId: String = "local",
-    ) : this(
-        playerIds = initialGameState.playerOrder,
-        playerControllers = initialGameState.players.mapValues { (_, player) -> player.controller },
-        mapConfig = mapConfig,
-        gameId = gameId,
-        initialGameOverride = initialGameEntity(
-            gameId = gameId,
-            initialGameState = initialGameState,
-        ),
-    )
-
-    companion object {
-        private fun initialGameEntity(
-            gameId: String,
-            initialGameState: GameState,
-        ): GameEntity {
-            val initialActions = GameLogic.initialActions(initialGameState)
-            return GameEntity(
-                id = gameId,
-                initialGameState = initialGameState,
-                steps = initialActions.mapIndexed { index, action ->
-                    GameStep(
-                        action = action,
-                        gameState = GameLogic.projectActions(
-                            initialGameState = initialGameState,
-                            actions = initialActions.take(index + 1),
-                        ),
-                    )
-                },
-            )
-        }
     }
 }

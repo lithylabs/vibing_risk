@@ -1,6 +1,6 @@
 package com.lithylabs.allies.ui
 
-import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
 
 class AttackSelectionHoldAnimationHandler : GameActionAnimationHandler {
     override fun handle(

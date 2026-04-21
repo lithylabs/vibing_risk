@@ -1,8 +1,7 @@
 package com.lithylabs.allies
 
 import com.lithylabs.allies.shared.feature.game.domain.state.*
-import com.lithylabs.allies.shared.game.model.*
-import com.lithylabs.allies.shared.game.model.view.*
+import com.lithylabs.allies.shared.ui.*
 
 data class ClientState(
     val playerId: Int,

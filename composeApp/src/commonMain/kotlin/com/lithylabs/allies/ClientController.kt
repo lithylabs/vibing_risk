@@ -4,10 +4,8 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.game.host.*
-import com.lithylabs.allies.shared.game.logic.*
-import com.lithylabs.allies.shared.game.model.*
-import com.lithylabs.allies.shared.game.model.view.*
+import com.lithylabs.allies.shared.service.*
+import com.lithylabs.allies.shared.ui.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.time.Duration.Companion.milliseconds

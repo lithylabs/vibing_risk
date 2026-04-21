@@ -1,6 +1,6 @@
 package com.lithylabs.allies.local
 
-import com.lithylabs.allies.shared.game.host.store.*
+import com.lithylabs.allies.shared.service.*
 
 class InMemoryGameStore(
 ) : GameStore {

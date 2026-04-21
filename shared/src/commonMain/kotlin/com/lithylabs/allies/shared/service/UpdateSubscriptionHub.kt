@@ -1,6 +1,6 @@
 package com.lithylabs.allies.shared.service
 
-import com.lithylabs.allies.shared.game.host.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 
 interface UpdateSubscriptionHub {
     fun registerConnection(connectionId: String, listener: UpdateListener)

@@ -3,137 +3,134 @@ package com.lithylabs.allies.shared.feature.game.domain.logic
 import com.lithylabs.allies.shared.feature.game.domain.ai.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.game.host.*
-import com.lithylabs.allies.shared.game.host.store.*
-import com.lithylabs.allies.shared.game.model.*
 
 object GameMgr {
-    fun createGame(
-        gameId: String,
-        playerIds: List<Int>,
-        playerControllers: Map<Int, PlayerController>,
-        mapConfig: MapConfig,
-        initialTroopsPerPlayer: Int = 0,
-    ): GameEntity {
-        val resolvedInitialTroopsPerPlayer = initialTroopsPerPlayer.takeIf { it > 0 }
-            ?: GameLogic.initialTroopsPerPlayer(playerIds.size)
-        val initialGameState = GameLogic.initializeBoard(
-            mapConfig = mapConfig,
-            playerIds = playerIds,
-            playerControllers = playerControllers,
-            initialTroopsPerPlayer = resolvedInitialTroopsPerPlayer,
+    fun convertToView(
+        gameState: GameState,
+        viewerPlayerId: Int,
+    ): GameView =
+        GameView(
+            players = gameState.playerOrder.map { playerId ->
+                val player = gameState.players.getValue(playerId)
+                PlayerView(
+                    id = player.id,
+                    colorPaletteIndex = player.colorPaletteIndex,
+                    playerType = player.playerType,
+                    cardCount = gameState.cardHands[playerId].orEmpty().size,
+                )
+            },
+            map = gameState.map.mapValues { (_, country) ->
+                CountryView(
+                    ownerId = country.ownerId,
+                    troopCount = country.troopCount,
+                )
+            },
+            turnIndex = gameState.turnIndex,
+            roundNumber = gameState.roundNumber,
+            currentPlayerId = gameState.currentPlayerId,
+            phase = gameState.phase,
+            resources = gameState.resources,
+            resourceGain = gameState.resourceGain,
+            nextCardTradeBonus = gameState.nextCardTradeBonus,
+            visibleCards = gameState.cardHands[viewerPlayerId].orEmpty(),
         )
-        return GameEntity(
-            id = gameId,
-            initialGameState = initialGameState,
-            steps = buildSteps(
-                initialGameState = initialGameState,
-                actions = GameLogic.initialActions(initialGameState),
-            ),
-        )
-    }
 
-    fun submitAction(
-        game: GameEntity,
-        mapConfig: MapConfig,
-        action: GameAction,
-    ): GameHostResult {
-        val applied = applyAction(game, mapConfig, action)
-        if (applied.result is GameActionResult.Rejected) {
-            return applied
+    fun toViewSteps(
+        steps: List<GameStep>,
+        viewerPlayerId: Int,
+    ): List<GameViewStep> =
+        steps.map { step ->
+            GameViewStep(
+                action = step.action,
+                view = convertToView(step.gameState, viewerPlayerId),
+            )
         }
 
-        val humanResolvedAction = (applied.result as GameActionResult.Accepted).resolvedAction
-        val completedGame = continueAiTurns(applied.game, mapConfig)
-        return GameHostResult(
-            game = completedGame,
-            result = GameActionResult.Accepted(
-                resolvedAction = humanResolvedAction,
-            ),
+    fun toPlayerUpdates(
+        steps: List<GameStep>,
+        playerIds: List<Int>,
+    ): List<PlayerGameUpdate> =
+        playerIds.map { playerId ->
+            PlayerGameUpdate(
+                playerId = playerId,
+                steps = toViewSteps(steps, playerId),
+            )
+        }.filter { update -> update.steps.isNotEmpty() }
+
+    fun createGame(
+        initialGameState: GameState,
+    ): List<GameStep> =
+        buildSteps(
+            initialGameState = initialGameState,
+            actions = GameLogic.initialActions(initialGameState),
         )
-    }
+
+    fun submitAction(
+        existingSteps: List<GameStep>,
+        mapConfig: MapConfig,
+        action: GameAction,
+    ): List<GameStep> =
+        continueAiTurns(existingSteps + applyAction(existingSteps, mapConfig, action), mapConfig)
+            .drop(existingSteps.size)
 
     private fun continueAiTurns(
-        startGame: GameEntity,
+        startSteps: List<GameStep>,
         mapConfig: MapConfig,
-    ): GameEntity {
-        var game = startGame
+    ): List<GameStep> {
+        var steps = startSteps
         var processedAiActions = 0
 
-        while (isCurrentPlayerAi(game.gameState)) {
+        while (isCurrentPlayerAi(steps.last().gameState)) {
             check(processedAiActions < MAX_AI_ACTIONS_PER_SUBMISSION) {
                 "AI processing exceeded $MAX_AI_ACTIONS_PER_SUBMISSION actions."
             }
 
             val action = when (val step = RandomAi.nextStep(
-                gameState = game.gameState,
+                gameState = steps.last().gameState,
                 mapConfig = mapConfig,
-                actionHistory = game.actions,
+                actionHistory = steps.map(GameStep::action),
             )) {
                 is RandomAiStep.ApplyAction -> step.action
-                RandomAiStep.EndTurn -> GameAction.EndTurn(GameLogic.nextActionIndex(game.actions))
+                RandomAiStep.EndTurn -> GameAction.EndTurn(GameLogic.nextActionIndex(steps.map(GameStep::action)))
             }
 
-            val actionCountBeforeSubmit = game.actions.size
-            val applied = applyAction(game, mapConfig, action)
-            if (applied.result is GameActionResult.Rejected) {
-                return game
-            }
-            game = applied.game
-            processedAiActions += game.actions.size - actionCountBeforeSubmit
+            val actionCountBeforeSubmit = steps.size
+            val applied = applyAction(steps, mapConfig, action)
+            steps = steps + applied
+            processedAiActions += steps.size - actionCountBeforeSubmit
         }
 
-        return game
+        return steps
     }
 
     private fun applyAction(
-        game: GameEntity,
+        existingSteps: List<GameStep>,
         mapConfig: MapConfig,
         action: GameAction,
-    ): GameHostResult {
-        val currentGameState = game.gameState
+    ): List<GameStep> {
+        val currentGameState = existingSteps.last().gameState
+        val actionHistory = existingSteps.map(GameStep::action)
         val turnPlayerId = currentGameState.currentPlayerId
-        return runCatching {
-            when (action) {
-                is GameAction.EndTurn -> GameLogic.endTurnWithActions(
-                    gameState = currentGameState,
-                    mapConfig = mapConfig,
-                    actionHistory = game.actions,
-                )
+        val applied = when (action) {
+            is GameAction.EndTurn -> GameLogic.endTurnWithActions(
+                gameState = currentGameState,
+                mapConfig = mapConfig,
+                actionHistory = actionHistory,
+            )
 
-                else -> GameLogic.applyActionWithActions(
-                    gameState = currentGameState,
-                    mapConfig = mapConfig,
-                    action = action,
-                    actionHistory = game.actions,
-                )
-            }
-        }.fold(
-            onSuccess = { applied ->
-                val resolvedActions = applied.actions.map { resolvedAction ->
-                    resolvedAction.withPlayerId(turnPlayerIdFor(resolvedAction, turnPlayerId))
-                }
-                val updatedGame = game.copy(
-                    steps = game.steps + buildSteps(
-                        initialGameState = currentGameState,
-                        actions = resolvedActions,
-                    ),
-                )
-                GameHostResult(
-                    game = updatedGame,
-                    result = GameActionResult.Accepted(
-                        resolvedAction = resolvedActions.lastOrNull(),
-                    ),
-                )
-            },
-            onFailure = { error ->
-                GameHostResult(
-                    game = game,
-                    result = GameActionResult.Rejected(
-                        reason = error.message ?: "Invalid action.",
-                    ),
-                )
-            },
+            else -> GameLogic.applyActionWithActions(
+                gameState = currentGameState,
+                mapConfig = mapConfig,
+                action = action,
+                actionHistory = actionHistory,
+            )
+        }
+        val resolvedActions = applied.actions.map { resolvedAction ->
+            resolvedAction.withPlayerId(turnPlayerIdFor(resolvedAction, turnPlayerId))
+        }
+        return buildSteps(
+            initialGameState = currentGameState,
+            actions = resolvedActions,
         )
     }
 

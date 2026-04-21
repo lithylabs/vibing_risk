@@ -1,10 +1,9 @@
 package com.lithylabs.allies.remote
 
 import com.lithylabs.allies.local.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.game.host.*
-import com.lithylabs.allies.shared.game.model.view.*
 import com.lithylabs.allies.shared.service.*
 
 class SimulatedGameServiceLambda(
@@ -47,7 +46,7 @@ class SimulatedGameServiceLambda(
         return RemoteGameBootstrap(
             gameId = game.id,
             playerId = localPlayerId,
-            initialView = game.gameState.toView(localPlayerId),
+            initialView = GameMgr.convertToView(game.gameState, localPlayerId),
             initialSteps = game.toSteps(localPlayerId),
         )
     }

@@ -1,4 +1,4 @@
-package com.lithylabs.allies.shared.game.host.store
+package com.lithylabs.allies.shared.service
 
 interface GameStore {
     fun getGame(gameId: String): GameEntity

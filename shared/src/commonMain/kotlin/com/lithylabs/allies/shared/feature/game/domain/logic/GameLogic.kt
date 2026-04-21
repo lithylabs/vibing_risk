@@ -3,7 +3,7 @@ package com.lithylabs.allies.shared.feature.game.domain.logic
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.service.*
 import kotlin.random.*
 
 object GameLogic {
@@ -139,7 +139,7 @@ object GameLogic {
         action: GameAction,
         random: Random = Random.Default,
         actionHistory: List<GameAction> = emptyList(),
-    ): AppliedGameActions {
+    ): AppliedGameSteps {
         val currentState = projectCurrentState(gameState)
         val resolvedAction = resolveAction(gameState, actionHistory, currentState, mapConfig, action, random)
         val eliminatedPlayerCardTransfer = (resolvedAction as? GameAction.AttackCountry)
@@ -162,7 +162,14 @@ object GameLogic {
             is GameAction.AttackCountry -> applyEliminatedPlayerCardTransfer(projectedState, eliminatedPlayerCardTransfer)
             else -> projectedState
         }
-        return AppliedGameActions(updatedState, actions)
+        return AppliedGameSteps(
+            steps = buildAppliedSteps(
+                initialGameState = gameState,
+                actions = actions.dropLast(1),
+                finalAction = actions.last(),
+                finalGameState = updatedState,
+            )
+        )
     }
 
     fun endDraft(gameState: GameState): GameState {
@@ -256,7 +263,7 @@ object GameLogic {
         mapConfig: MapConfig = emptyMapConfig(),
         random: Random = Random.Default,
         actionHistory: List<GameAction> = emptyList(),
-    ): AppliedGameActions {
+    ): AppliedGameSteps {
         val currentState = projectCurrentState(gameState)
         require(currentState.phase == TurnPhase.Fortify) { "Can only end turn during the fortify phase." }
 
@@ -309,7 +316,35 @@ object GameLogic {
             resources = resourceGain,
             resourceGain = resourceGain,
         )
-        return AppliedGameActions(nextStateBase, allActions)
+        return AppliedGameSteps(
+            steps = buildAppliedSteps(
+                initialGameState = gameState,
+                actions = allActions.dropLast(1),
+                finalAction = allActions.last(),
+                finalGameState = nextStateBase,
+            )
+        )
+    }
+
+    private fun buildAppliedSteps(
+        initialGameState: GameState,
+        actions: List<GameAction>,
+        finalAction: GameAction,
+        finalGameState: GameState,
+    ): List<GameStep> {
+        val projectedSteps = actions.mapIndexed { index, appliedAction ->
+            GameStep(
+                action = appliedAction,
+                gameState = projectActions(
+                    initialGameState = initialGameState,
+                    actions = actions.take(index + 1),
+                ),
+            )
+        }
+        return projectedSteps + GameStep(
+            action = finalAction,
+            gameState = finalGameState,
+        )
     }
 
     fun incorporateUpdate(

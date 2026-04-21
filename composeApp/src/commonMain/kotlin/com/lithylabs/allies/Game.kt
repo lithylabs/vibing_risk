@@ -1,7 +1,7 @@
 package com.lithylabs.allies
 
-import com.lithylabs.allies.shared.game.host.*
-import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.flow.*
 
 interface Game {

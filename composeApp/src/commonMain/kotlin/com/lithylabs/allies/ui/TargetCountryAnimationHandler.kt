@@ -1,7 +1,7 @@
 package com.lithylabs.allies.ui
 
-import com.lithylabs.allies.shared.game.model.*
-import com.lithylabs.allies.shared.game.model.view.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.ui.*
 
 class TargetCountryAnimationHandler : GameActionAnimationHandler {
     private var currentActor: TargetCountryArrowActor? = null

@@ -1,6 +1,6 @@
 package com.lithylabs.allies.shared.service
 
-import com.lithylabs.allies.shared.game.model.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlinx.serialization.*
 
 @Serializable

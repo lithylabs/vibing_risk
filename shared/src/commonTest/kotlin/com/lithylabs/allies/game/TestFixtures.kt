@@ -3,7 +3,6 @@ package com.lithylabs.allies.game
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.game.model.*
 
 fun testMapConfig() = MapConfig(
     width = 100.0,

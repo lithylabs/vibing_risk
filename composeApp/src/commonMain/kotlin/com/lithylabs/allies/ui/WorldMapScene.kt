@@ -5,7 +5,7 @@ import androidx.compose.ui.text.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.game.model.view.*
+import com.lithylabs.allies.shared.ui.*
 import com.pandulapeter.kubriko.actor.traits.*
 import com.pandulapeter.kubriko.types.*
 

@@ -1,4 +1,4 @@
-package com.lithylabs.allies.shared.game.model
+package com.lithylabs.allies.shared.feature.game.domain.logic
 
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*

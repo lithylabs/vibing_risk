@@ -1,4 +1,4 @@
-package com.lithylabs.allies.shared.game.model.view
+package com.lithylabs.allies.shared.ui
 
 data class UiState(
     val selectedCountry: String? = null,
