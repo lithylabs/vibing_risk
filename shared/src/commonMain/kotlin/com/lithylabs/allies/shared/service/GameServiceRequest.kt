@@ -6,9 +6,24 @@ import kotlinx.serialization.*
 @Serializable
 sealed class GameServiceRequest {
     @Serializable
-    @SerialName("createAiGame")
-    data class CreateAiGame(
+    @SerialName("createGame")
+    data class CreateGame(
+        val playerId: Int,
         val aiCount: Int,
+    ) : GameServiceRequest()
+
+    @Serializable
+    @SerialName("joinGame")
+    data class JoinGame(
+        val gameId: String,
+        val playerIds: List<Int>,
+    ) : GameServiceRequest()
+
+    @Serializable
+    @SerialName("leaveGame")
+    data class LeaveGame(
+        val gameId: String,
+        val playerIds: List<Int>,
     ) : GameServiceRequest()
 
     @Serializable
@@ -17,8 +32,4 @@ sealed class GameServiceRequest {
         val gameId: String,
         val action: GameAction,
     ) : GameServiceRequest()
-
-    @Serializable
-    @SerialName("subscribe")
-    data object Subscribe : GameServiceRequest()
 }

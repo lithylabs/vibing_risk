@@ -16,24 +16,30 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
         context.logger.log("Handling game service request: ${request::class.simpleName}")
 
         return when (request) {
-            is GameServiceRequest.CreateAiGame -> buildCreateAiGameStubResponse()
+            is GameServiceRequest.CreateGame -> buildCreateGameStubResponse()
+            is GameServiceRequest.JoinGame -> buildJoinGameStubResponse()
+            is GameServiceRequest.LeaveGame -> buildLeaveGameStubResponse()
             is GameServiceRequest.SubmitAction -> buildSubmitActionStubResponse()
-            GameServiceRequest.Subscribe -> buildSubscribeStubResponse()
         }
     }
 
-    private fun buildCreateAiGameStubResponse(): GameServiceResponse =
-        GameServiceResponse.CreateAiGameStub(
+    private fun buildCreateGameStubResponse(): GameServiceResponse =
+        GameServiceResponse.CreateGameStub(
+            status = "stubbed",
+        )
+
+    private fun buildJoinGameStubResponse(): GameServiceResponse =
+        GameServiceResponse.JoinGameStub(
+            status = "stubbed",
+        )
+
+    private fun buildLeaveGameStubResponse(): GameServiceResponse =
+        GameServiceResponse.LeaveGameStub(
             status = "stubbed",
         )
 
     private fun buildSubmitActionStubResponse(): GameServiceResponse =
         GameServiceResponse.SubmitActionStub(
-            status = "stubbed",
-        )
-
-    private fun buildSubscribeStubResponse(): GameServiceResponse =
-        GameServiceResponse.Subscribe(
             status = "stubbed",
         )
 }

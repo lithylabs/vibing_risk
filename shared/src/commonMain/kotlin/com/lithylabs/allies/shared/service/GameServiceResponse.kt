@@ -5,32 +5,50 @@ import kotlinx.serialization.*
 @Serializable
 sealed class GameServiceResponse {
     @Serializable
-    @SerialName("createAiGame")
-    data class CreateAiGame(
-        val bootstrap: RemoteGameBootstrap,
+    @SerialName("createGame")
+    data class CreateGame(
+        val gameId: String,
+    ) : GameServiceResponse()
+
+    @Serializable
+    @SerialName("joinGame")
+    data class JoinGame(
+        val state: JoinedGameState,
+    ) : GameServiceResponse()
+
+    @Serializable
+    @SerialName("leaveGame")
+    data class LeaveGame(
+        val status: String,
     ) : GameServiceResponse()
 
     @Serializable
     @SerialName("submitAction")
     data class SubmitAction(
-        val result: GameActionResult,
+        val accepted: Boolean,
     ) : GameServiceResponse()
 
     @Serializable
-    @SerialName("createAiGameStub")
-    data class CreateAiGameStub(
+    @SerialName("createGameStub")
+    data class CreateGameStub(
+        val status: String,
+    ) : GameServiceResponse()
+
+    @Serializable
+    @SerialName("joinGameStub")
+    data class JoinGameStub(
+        val status: String,
+    ) : GameServiceResponse()
+
+    @Serializable
+    @SerialName("leaveGameStub")
+    data class LeaveGameStub(
         val status: String,
     ) : GameServiceResponse()
 
     @Serializable
     @SerialName("submitActionStub")
     data class SubmitActionStub(
-        val status: String,
-    ) : GameServiceResponse()
-
-    @Serializable
-    @SerialName("subscribe")
-    data class Subscribe(
         val status: String,
     ) : GameServiceResponse()
 }

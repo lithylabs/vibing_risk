@@ -1,7 +1,6 @@
 package com.lithylabs.allies.remote
 
 import com.lithylabs.allies.local.*
-import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
@@ -20,37 +19,68 @@ class SimulatedGameServiceLambda(
 
     fun handleRequest(request: GameServiceRequest): GameServiceResponse =
         when (request) {
-            is GameServiceRequest.CreateAiGame -> GameServiceResponse.CreateAiGame(
-                bootstrap = createAiGame(request),
+            is GameServiceRequest.CreateGame -> GameServiceResponse.CreateGame(
+                gameId = createGame(request),
+            )
+
+            is GameServiceRequest.JoinGame -> GameServiceResponse.JoinGame(
+                state = joinGame(request),
+            )
+
+            is GameServiceRequest.LeaveGame -> GameServiceResponse.LeaveGame(
+                status = leaveGame(request),
             )
 
             is GameServiceRequest.SubmitAction -> GameServiceResponse.SubmitAction(
-                result = submitAction(request),
+                accepted = submitAction(request),
             )
-
-            GameServiceRequest.Subscribe -> error("Subscribe is not implemented in SimulatedGameServiceLambda.")
         }
 
-    private fun createAiGame(request: GameServiceRequest.CreateAiGame): RemoteGameBootstrap {
-        val localPlayerId = 0
-        val playerIds = (0..request.aiCount).toList()
+    private fun createGame(request: GameServiceRequest.CreateGame): String {
+        val playerIds = listOf(request.playerId) + generateAiPlayerIds(
+            localPlayerId = request.playerId,
+            aiCount = request.aiCount,
+        )
         val playerControllers = playerIds.associateWith { playerId ->
-            if (playerId == localPlayerId) PlayerController.Human else PlayerController.RandomAi
+            if (playerId == request.playerId) PlayerController.Human else PlayerController.RandomAi
         }
         val gameId = "remote-${nextGameId++}"
-        val game = commandService.createGame(
+        commandService.createGame(
             gameId = gameId,
             playerIds = playerIds,
             playerControllers = playerControllers,
         )
-        return RemoteGameBootstrap(
-            gameId = game.id,
-            playerId = localPlayerId,
-            initialView = GameMgr.convertToView(game.gameState, localPlayerId),
-            initialSteps = game.toSteps(localPlayerId),
+        return gameId
+    }
+
+    private fun joinGame(request: GameServiceRequest.JoinGame): JoinedGameState {
+        val game = gameStore.getGame(request.gameId)
+        return JoinedGameState(
+            gameId = request.gameId,
+            mapConfig = mapConfig,
+            playerSteps = request.playerIds.associateWith { playerId ->
+                game.toSteps(playerId)
+            },
+            activePlayerId = game.gameState.currentPlayerId,
         )
     }
 
-    private fun submitAction(request: GameServiceRequest.SubmitAction): GameActionResult =
-        commandService.submitAction(request.gameId, request.action)
+    private fun leaveGame(request: GameServiceRequest.LeaveGame): String = "left:${request.gameId}"
+
+    private fun submitAction(request: GameServiceRequest.SubmitAction): Boolean =
+        commandService.submitAction(request.gameId, request.action) is GameActionResult.Accepted
+
+    private fun generateAiPlayerIds(
+        localPlayerId: Int,
+        aiCount: Int,
+    ): List<Int> = buildList {
+        var nextPlayerId = 0
+        repeat(aiCount) {
+            while (nextPlayerId == localPlayerId || nextPlayerId in this) {
+                nextPlayerId++
+            }
+            add(nextPlayerId)
+            nextPlayerId++
+        }
+    }
 }

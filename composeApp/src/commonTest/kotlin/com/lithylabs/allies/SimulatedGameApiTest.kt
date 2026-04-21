@@ -6,13 +6,12 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
-import kotlinx.coroutines.*
 import kotlin.test.*
 
 class SimulatedGameApiTest {
 
     @Test
-    fun `simulated api creates remote ai game and applies actions`() {
+    fun `simulated api creates game joins and applies actions`() {
         val updateSubscriptionHub = LocalUpdateSubscriptionHub()
         val gameApi = SimulatedGameApi(
             lambda = SimulatedGameServiceLambda(
@@ -20,36 +19,46 @@ class SimulatedGameApiTest {
                 updateSubscriptionHub = updateSubscriptionHub,
             )
         )
-
-        val bootstrap = gameApi.createAiGame(
-            GameServiceRequest.CreateAiGame(
+        val gameId = gameApi.createGame(
+            GameServiceRequest.CreateGame(
+                playerId = -1,
                 aiCount = 1,
             )
-        ).bootstrap
-        val game = RemoteGame(
-            gameApi = gameApi,
-            updateSubscriptionHub = updateSubscriptionHub,
-            bootstrap = bootstrap,
-            scope = CoroutineScope(SupervisorJob()),
-            mapConfig = testMapConfig(),
-        )
-        val activeSession = game.activeSessionController()
-        val ownedCountry = bootstrap.initialView.map.entries.first { (_, country) ->
-            country.ownerId == bootstrap.playerId
+        ).gameId
+
+        val joinedState = gameApi.joinGame(
+            GameServiceRequest.JoinGame(
+                gameId = gameId,
+                playerIds = listOf(-1, 0),
+            )
+        ).state
+        val ownedCountry = joinedState.playerSteps.getValue(-1).last().view.map.entries.first { (_, country) ->
+            country.ownerId == -1
         }.key
 
-        val result = game.submitAction(
-            GameAction.AdjustDraftTroops(
-                actionIndex = GameLogic.nextActionIndex(activeSession.state.value.actions),
-                country = ownedCountry,
-                numberTroops = 1,
+        val accepted = gameApi.submitAction(
+            GameServiceRequest.SubmitAction(
+                gameId = gameId,
+                action = GameAction.AdjustDraftTroops(
+                    actionIndex = GameLogic.nextActionIndex(joinedState.playerSteps.getValue(-1).map(GameViewStep::action)),
+                    country = ownedCountry,
+                    numberTroops = 1,
+                    playerId = -1,
+                ),
             )
-        )
+        ).accepted
 
-        assertTrue(result is GameActionResult.Accepted)
+        val updatedState = gameApi.joinGame(
+            GameServiceRequest.JoinGame(
+                gameId = gameId,
+                playerIds = listOf(-1, 0),
+            )
+        ).state
+
+        assertTrue(accepted)
         assertEquals(
-            bootstrap.initialSteps.size + 1,
-            activeSession.state.value.steps.size,
+            joinedState.playerSteps.getValue(-1).size + 1,
+            updatedState.playerSteps.getValue(-1).size,
         )
     }
 }

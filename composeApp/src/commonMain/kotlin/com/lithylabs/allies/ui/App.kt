@@ -3,14 +3,9 @@ package com.lithylabs.allies.ui
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.tooling.preview.*
-import com.lithylabs.allies.*
 import com.lithylabs.allies.local.*
-import com.lithylabs.allies.remote.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
-import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.service.*
-import kotlinx.coroutines.*
 
 @Composable
 @Preview
@@ -20,66 +15,44 @@ fun App() {
             value = loadMapConfig()
         }
         val worldMap = worldMapState ?: return@MaterialTheme
-        val scope = rememberCoroutineScope()
-        val updateSubscriptionHub = remember { LocalUpdateSubscriptionHub() }
-        val gameApi = remember(worldMap, updateSubscriptionHub) {
-            SimulatedGameApi(
-                lambda = SimulatedGameServiceLambda(
-                    mapConfig = worldMap,
-                    updateSubscriptionHub = updateSubscriptionHub,
-                )
-            )
+        val clientGameService = remember { LocalClientGameService() }
+        SideEffect {
+            clientGameService.configureMap(worldMap)
         }
         var screen by remember { mutableStateOf(AppScreen.HOME) }
         var playerCount by remember { mutableStateOf(GameLogic.DEFAULT_PLAYER_IDS.size) }
-        var currentGame by remember { mutableStateOf<Game?>(null) }
+        var currentGameId by remember { mutableStateOf<String?>(null) }
+        var currentPlayerIds by remember { mutableStateOf<List<Int>>(emptyList()) }
         when (screen) {
             AppScreen.HOME -> HomeScreen(
                 playerCount = playerCount,
                 onPlayerCountChange = { playerCount = it },
                 onStartLocal = {
-                    val playerIds = GameLogic.DEFAULT_PLAYER_IDS.take(
-                        playerCount.coerceIn(GameLogic.MIN_PLAYERS, GameLogic.MAX_PLAYERS)
+                    val aiCount = (playerCount - 1).coerceAtLeast(0)
+                    currentGameId = clientGameService.createGame(
+                        playerId = clientGameService.playerId,
+                        numberAis = aiCount,
                     )
-                    val localPlayerId = playerIds.first()
-                    val playerControllers = playerIds.associateWith { playerId ->
-                        if (playerId == localPlayerId) {
-                            PlayerController.Human
-                        } else {
-                            PlayerController.RandomAi
-                        }
-                    }
-                    currentGame = LocalGame(
-                        playerIds = playerIds,
-                        playerControllers = playerControllers,
-                        mapConfig = worldMap,
-                        scope = scope,
-                    )
+                    currentPlayerIds = listOf(clientGameService.playerId) + (0 until aiCount)
                     screen = AppScreen.GAME
                 },
                 onStartRemote = {
-                    scope.launch {
-                        val response = gameApi.createAiGame(
-                            GameServiceRequest.CreateAiGame(
-                                aiCount = (playerCount - 1).coerceAtLeast(1),
-                            )
-                        )
-                        currentGame = RemoteGame(
-                            gameApi = gameApi,
-                            updateSubscriptionHub = updateSubscriptionHub,
-                            bootstrap = response.bootstrap,
-                            scope = scope,
-                            mapConfig = worldMap,
-                        )
-                        screen = AppScreen.GAME
-                    }
+                    val aiCount = (playerCount - 1).coerceAtLeast(1)
+                    currentGameId = clientGameService.createGame(
+                        playerId = clientGameService.playerId,
+                        numberAis = aiCount,
+                    )
+                    currentPlayerIds = listOf(clientGameService.playerId) + (0 until aiCount)
+                    screen = AppScreen.GAME
                 },
             )
             AppScreen.GAME -> GameRoute(
-                game = currentGame ?: return@MaterialTheme,
-                worldMap = worldMap,
+                clientGameService = clientGameService,
+                gameId = currentGameId ?: return@MaterialTheme,
+                playerIds = currentPlayerIds,
                 onExit = {
-                    currentGame = null
+                    currentGameId = null
+                    currentPlayerIds = emptyList()
                     screen = AppScreen.HOME
                 },
             )

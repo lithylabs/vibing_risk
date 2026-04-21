@@ -45,6 +45,8 @@ class PlayerSessionController(
         get() = visibleSteps.lastOrNull()?.action?.actionIndex ?: -1
     val latestActionIndex: Int
         get() = latestSteps.lastOrNull()?.action?.actionIndex ?: -1
+    val latestCurrentPlayerId: Int
+        get() = latestSteps.lastOrNull()?.view?.currentPlayerId ?: currentView.currentPlayerId
 
     fun bindCoordinator(coordinator: Coordinator) {
         this.coordinator = coordinator

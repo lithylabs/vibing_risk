@@ -1,6 +1,5 @@
 package com.lithylabs.allies
 
-import com.lithylabs.allies.local.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
@@ -11,13 +10,13 @@ import kotlin.test.*
 class GameControllerTest {
 
     @Test
-    fun `controller shows ready after local player changes`() {
-        val controller = GameController(handoffGame())
-
-        assertEquals(ClientMode.Playing, controller.mapController.state.value.gameView.let {
-            if (it.currentPlayerId == controller.hudController.state.value.localPlayerId) ClientMode.Playing
-            else ClientMode.Watching(it.currentPlayerId)
-        })
+    fun `controller shows ready after player changes`() {
+        val controller = GameController(
+            clientGameService = handoffClientGameService(),
+            gameId = "test",
+            playerIds = listOf(0, 1),
+            scope = CoroutineScope(SupervisorJob()),
+        )
 
         controller.hudController.endPhase()
         controller.hudController.endPhase()
@@ -26,85 +25,70 @@ class GameControllerTest {
         val nextHudState = controller.hudController.state.value
         assertEquals(1, nextHudState.localPlayerId)
         assertEquals(0, nextHudState.currentState.playerId)
-        assertTrue(
-            nextHudState.replayState is ReplayState.Ready,
-            "Expected ready state, was ${nextHudState.replayState}",
-        )
+        assertTrue(nextHudState.replayState is ReplayState.Ready)
     }
 
     @Test
-    fun `game host applies actions without the screen mutating game state directly`() {
-        val game = LocalGame(
-            playerIds = listOf(0, 1),
-            playerControllers = mapOf(
-                0 to PlayerController.Human,
-                1 to PlayerController.Human,
-            ),
+    fun `controller applies updates through joined service state`() {
+        val initialState = testGameState(startingResources = 3)
+        val draftState = initialState.copy(
+            map = initialState.map + ("a" to CountryState(ownerId = 0, troopCount = 4)),
+            resources = 2,
+        )
+        val joinedState = JoinedGameState(
+            gameId = "test",
             mapConfig = testMapConfig(),
+            playerSteps = listOf(0, 1).associateWith { playerId ->
+                listOf(step(initialStartTurn(initialState), initialState, playerId))
+            },
+            activePlayerId = 0,
+        )
+        val clientGameService = FakeClientGameService(
+            joinedState = joinedState,
+        ) { action, updateListener ->
+            if (action !is GameAction.AdjustDraftTroops) {
+                return@FakeClientGameService false
+            }
+            updateListener.receive(
+                GameUpdateMessage(
+                    PlayerGameUpdate(
+                        playerId = 0,
+                        steps = listOf(step(action, draftState, 0)),
+                    )
+                )
+            )
+            updateListener.receive(
+                GameUpdateMessage(
+                    PlayerGameUpdate(
+                        playerId = 1,
+                        steps = listOf(step(action, draftState, 1)),
+                    )
+                )
+            )
+            true
+        }
+        val controller = GameController(
+            clientGameService = clientGameService,
+            gameId = "test",
+            playerIds = listOf(0, 1),
             scope = CoroutineScope(SupervisorJob()),
         )
-        val activeSession = game.activeSessionController()
-        val activePlayerId = activeSession.playerId
-        val ownedCountry = activeSession.state.value.gameView.map.entries.first { (_, country) ->
-            country.ownerId == activePlayerId
-        }.key
-        val initialTroops = activeSession.state.value.gameView.map.getValue(ownedCountry).troopCount
-        val initialStepCount = activeSession.state.value.steps.size
 
-        val result = game.submitAction(
+        val accepted = controller.submitAction(
             GameAction.AdjustDraftTroops(
                 actionIndex = 1,
-                country = ownedCountry,
+                country = "a",
                 numberTroops = 1,
             )
         )
 
-        assertTrue(result is GameActionResult.Accepted)
-        assertEquals(
-            initialStepCount + 1,
-            activeSession.state.value.steps.size,
-        )
-        assertEquals(
-            initialTroops + 1,
-            activeSession.state.value.gameView.map.getValue(ownedCountry).troopCount,
-        )
-    }
-
-    @Test
-    fun `game host processes ai turns immediately after human action`() {
-        val controller = GameController(aiTurnGame())
-
-        controller.hudController.endPhase()
-        controller.hudController.endPhase()
-        controller.hudController.endPhase()
-
-        val resultingHudState = controller.hudController.state.value
-        assertEquals(0, resultingHudState.localPlayerId)
-        assertEquals(0, resultingHudState.currentState.playerId)
-        assertEquals(TurnPhase.Fortify, resultingHudState.currentState.phase)
-        assertFalse(resultingHudState.replayState is ReplayState.Ready)
-    }
-
-    @Test
-    fun `controller shows ready state from previous player cursor after session switch`() {
-        val game = handoffGame()
-        game.sessionFor(1)
-        val controller = GameController(game)
-
-        controller.hudController.endPhase()
-        controller.hudController.endPhase()
-        controller.hudController.endPhase()
-
-        val nextHudState = controller.hudController.state.value
-        assertTrue(
-            nextHudState.replayState is ReplayState.Ready,
-            "Expected ready state, was ${nextHudState.replayState}",
-        )
-        assertEquals(0, nextHudState.currentState.playerId)
+        assertTrue(accepted is GameActionResult.Accepted)
+        assertEquals(4, controller.hudController.state.value.gameView.map.getValue("a").troopCount)
+        assertEquals(2, controller.hudController.state.value.currentState.resources)
     }
 }
 
-private fun handoffGame(): FakeGame {
+private fun handoffClientGameService(): ClientGameService {
     val initialState = testGameState(startingResources = 0)
     val playerZeroAttack = initialState.copy(phase = TurnPhase.Attack)
     val playerZeroFortify = initialState.copy(phase = TurnPhase.Fortify)
@@ -112,33 +96,35 @@ private fun handoffGame(): FakeGame {
         currentPlayerId = 1,
         phase = TurnPhase.Draft,
     )
-
-    lateinit var game: FakeGame
-    val sessions = buildSessions(initialState, listOf(0, 1))
-    game = FakeGame(
-        sessions = sessions,
-        initialActivePlayerId = 0,
-        requiresReadyHandoff = true,
-    ) { action ->
+    val joinedState = JoinedGameState(
+        gameId = "test",
+        mapConfig = testMapConfig(),
+        playerSteps = mapOf(
+            0 to listOf(step(initialStartTurn(initialState), initialState, 0)),
+            1 to listOf(step(initialStartTurn(initialState), initialState, 1)),
+        ),
+        activePlayerId = 0,
+    )
+    return FakeClientGameService(joinedState) { action, updateListener ->
         when (action) {
             is GameAction.EndDraft -> {
-                pushSteps(
-                    playerId = 0,
-                    steps = listOf(step(action, playerZeroAttack, 0)),
-                    showLatest = true,
-                    markViewed = true,
+                updateListener.receive(
+                    GameUpdateMessage(PlayerGameUpdate(0, listOf(step(action, playerZeroAttack, 0))))
                 )
-                GameActionResult.Accepted(action)
+                updateListener.receive(
+                    GameUpdateMessage(PlayerGameUpdate(1, listOf(step(action, playerZeroAttack, 1))))
+                )
+                true
             }
 
             is GameAction.EndAttack -> {
-                pushSteps(
-                    playerId = 0,
-                    steps = listOf(step(action, playerZeroFortify, 0)),
-                    showLatest = true,
-                    markViewed = true,
+                updateListener.receive(
+                    GameUpdateMessage(PlayerGameUpdate(0, listOf(step(action, playerZeroFortify, 0))))
                 )
-                GameActionResult.Accepted(action)
+                updateListener.receive(
+                    GameUpdateMessage(PlayerGameUpdate(1, listOf(step(action, playerZeroFortify, 1))))
+                )
+                true
             }
 
             is GameAction.EndTurn -> {
@@ -148,153 +134,68 @@ private fun handoffGame(): FakeGame {
                     roundNumber = 1,
                     resources = 0,
                 )
-                pushSteps(
-                    playerId = 0,
-                    steps = listOf(
-                        step(action, playerOneDraft, 0),
-                        step(startTurn, playerOneDraft, 0),
-                    ),
-                    showLatest = true,
-                    markViewed = true,
+                updateListener.receive(
+                    GameUpdateMessage(
+                        PlayerGameUpdate(
+                            0,
+                            listOf(
+                                step(action, playerOneDraft, 0),
+                                step(startTurn, playerOneDraft, 0),
+                            ),
+                        )
+                    )
                 )
-                pushSteps(
-                    playerId = 1,
-                    steps = listOf(
-                        step(GameAction.EndDraft(actionIndex = 1), playerZeroAttack, 1),
-                        step(GameAction.EndAttack(actionIndex = 2), playerZeroFortify, 1),
-                        step(action, playerOneDraft, 1),
-                        step(startTurn, playerOneDraft, 1),
-                    ),
+                updateListener.receive(
+                    GameUpdateMessage(
+                        PlayerGameUpdate(
+                            1,
+                            listOf(
+                                step(GameAction.EndDraft(actionIndex = 1), playerZeroAttack, 1),
+                                step(GameAction.EndAttack(actionIndex = 2), playerZeroFortify, 1),
+                                step(action, playerOneDraft, 1),
+                                step(startTurn, playerOneDraft, 1),
+                            ),
+                        )
+                    )
                 )
-                switchSession(
-                    playerId = 1,
-                    handoff = HandoffState(
-                        playerId = 1,
-                        fromActionIndex = 1,
-                        toActionIndex = 4,
-                    ),
-                )
-                GameActionResult.Accepted(action)
+                true
             }
 
-            else -> GameActionResult.Rejected("Unsupported action: $action")
+            else -> false
         }
     }
-    return game
 }
 
-private fun aiTurnGame(): FakeGame {
-    val initialState = testGameState(
-        startingResources = 0,
-        playerControllers = mapOf(1 to PlayerController.RandomAi),
-    )
-    val playerZeroAttack = initialState.copy(phase = TurnPhase.Attack)
-    val playerZeroFortify = initialState.copy(phase = TurnPhase.Fortify)
-    val playerOneDraft = initialState.copy(
-        currentPlayerId = 1,
-        phase = TurnPhase.Draft,
-    )
-    val playerOneAttack = playerOneDraft.copy(phase = TurnPhase.Attack)
-    val playerOneFortify = playerOneDraft.copy(phase = TurnPhase.Fortify)
-    val playerZeroRoundTwoDraft = initialState.copy(
-        turnIndex = 1,
-        roundNumber = 2,
-        phase = TurnPhase.Draft,
-    )
-    val playerZeroRoundTwoAttack = playerZeroRoundTwoDraft.copy(phase = TurnPhase.Attack)
-    val playerZeroRoundTwoFortify = playerZeroRoundTwoAttack.copy(phase = TurnPhase.Fortify)
+private class FakeClientGameService(
+    private val joinedState: JoinedGameState,
+    private val submitHandler: (GameAction, UpdateListener) -> Boolean,
+) : ClientGameService {
+    override val playerId: Int = joinedState.activePlayerId
+    private var updateListener: UpdateListener? = null
 
-    lateinit var game: FakeGame
-    val sessions = buildSessions(initialState, listOf(0, 1))
-    game = FakeGame(
-        sessions = sessions,
-        initialActivePlayerId = 0,
-        requiresReadyHandoff = false,
-    ) { action ->
-        when (action) {
-            is GameAction.EndDraft -> {
-                pushSteps(
-                    playerId = 0,
-                    steps = listOf(step(action, playerZeroAttack, 0)),
-                    showLatest = true,
-                    markViewed = true,
-                )
-                GameActionResult.Accepted(action)
-            }
+    override fun createGame(playerId: Int, numberAis: Int): String = joinedState.gameId
 
-            is GameAction.EndAttack -> {
-                pushSteps(
-                    playerId = 0,
-                    steps = listOf(step(action, playerZeroFortify, 0)),
-                    showLatest = true,
-                    markViewed = true,
-                )
-                GameActionResult.Accepted(action)
-            }
-
-            is GameAction.EndTurn -> {
-                pushSteps(
-                    playerId = 0,
-                    steps = listOf(
-                        step(action, playerOneDraft, 0),
-                        step(
-                            GameAction.StartTurn(
-                                actionIndex = 4,
-                                playerId = 1,
-                                roundNumber = 1,
-                                resources = 0,
-                            ),
-                            playerOneDraft,
-                            0,
-                        ),
-                        step(GameAction.EndDraft(actionIndex = 5), playerOneAttack, 0),
-                        step(GameAction.EndAttack(actionIndex = 6), playerOneFortify, 0),
-                        step(GameAction.EndTurn(actionIndex = 7), playerZeroRoundTwoDraft, 0),
-                        step(
-                            GameAction.StartTurn(
-                                actionIndex = 8,
-                                playerId = 0,
-                                roundNumber = 2,
-                                resources = 0,
-                            ),
-                            playerZeroRoundTwoDraft,
-                            0,
-                        ),
-                        step(GameAction.EndDraft(actionIndex = 9), playerZeroRoundTwoAttack, 0),
-                        step(GameAction.EndAttack(actionIndex = 10), playerZeroRoundTwoFortify, 0),
-                    ),
-                    showLatest = true,
-                    markViewed = true,
-                )
-                GameActionResult.Accepted(action)
-            }
-
-            else -> GameActionResult.Rejected("Unsupported action: $action")
-        }
+    override fun joinGame(
+        gameId: String,
+        playerIds: List<Int>,
+        updateListener: UpdateListener,
+    ): JoinedGameState {
+        this.updateListener = updateListener
+        return joinedState
     }
-    return game
+
+    override fun leaveGame(gameId: String, playerIds: List<Int>) = Unit
+
+    override fun submitAction(gameId: String, action: GameAction): Boolean =
+        submitHandler(action, updateListener ?: error("Missing update listener"))
 }
 
-private fun buildSessions(
-    initialGameState: GameState,
-    playerIds: List<Int>,
-): Map<Int, PlayerSessionController> {
-    val initialAction = GameAction.StartTurn(
-        actionIndex = 0,
-        playerId = initialGameState.currentPlayerId,
-        roundNumber = initialGameState.roundNumber,
-        resources = initialGameState.resources,
-    )
-    return playerIds.associateWith { playerId ->
-        PlayerSessionController(
-            playerId = playerId,
-            initialView = GameMgr.convertToView(initialGameState, playerId),
-            initialSteps = listOf(step(initialAction, initialGameState, playerId)),
-            scope = CoroutineScope(SupervisorJob()),
-            mapConfig = testMapConfig(),
-        )
-    }
-}
+private fun initialStartTurn(initialState: GameState) = GameAction.StartTurn(
+    actionIndex = 0,
+    playerId = initialState.currentPlayerId,
+    roundNumber = initialState.roundNumber,
+    resources = initialState.resources,
+)
 
 private fun step(
     action: GameAction,
@@ -304,70 +205,6 @@ private fun step(
     action = action,
     view = GameMgr.convertToView(gameState, viewerPlayerId),
 )
-
-private class FakeGame(
-    private val sessions: Map<Int, PlayerSessionController>,
-    initialActivePlayerId: Int,
-    override val requiresReadyHandoff: Boolean,
-    private val actionHandler: FakeGame.(GameAction) -> GameActionResult,
-) : Game, PlayerSessionController.Coordinator {
-    override val gameId: String = "test"
-    private var activeSession = sessions.getValue(initialActivePlayerId)
-    private var activeSessionListener: (PlayerSessionController) -> Unit = {}
-    private var handoffListener: (HandoffState?) -> Unit = {}
-
-    init {
-        sessions.values.forEach { it.bindCoordinator(this) }
-    }
-
-    override fun activeSessionController(): PlayerSessionController = activeSession
-
-    override fun sessionFor(playerId: Int): PlayerSessionController = sessions.getValue(playerId)
-
-    override fun submitAction(action: GameAction): GameActionResult =
-        actionHandler(action)
-
-    override fun clearHandoff() {
-        handoffListener(null)
-    }
-
-    override fun setActiveSessionListener(listener: (PlayerSessionController) -> Unit) {
-        activeSessionListener = listener
-    }
-
-    override fun setHandoffListener(listener: (HandoffState?) -> Unit) {
-        handoffListener = listener
-    }
-
-    fun pushSteps(
-        playerId: Int,
-        steps: List<GameViewStep>,
-        showLatest: Boolean = false,
-        markViewed: Boolean = false,
-    ) {
-        val session = sessions.getValue(playerId)
-        session.receive(
-            GameUpdateMessage(
-                update = PlayerGameUpdate(
-                    playerId = playerId,
-                    steps = steps,
-                )
-            )
-        )
-        if (showLatest) {
-            session.showLatest(markViewed)
-        }
-    }
-
-    fun switchSession(
-        playerId: Int,
-        handoff: HandoffState? = null,
-    ) {
-        handoffListener(handoff)
-        activeSession = sessions.getValue(playerId)
-        activeSessionListener(activeSession)
-    }
-}
 
 private fun testMapConfig() = MapConfig(
     width = 100.0,
@@ -390,15 +227,14 @@ private fun testMapConfig() = MapConfig(
 
 private fun testGameState(
     startingResources: Int = 3,
-    playerControllers: Map<Int, PlayerController> = emptyMap(),
 ): GameState {
     val countries = linkedMapOf(
         "a" to CountryState(ownerId = 0, troopCount = 3),
         "b" to CountryState(ownerId = 1, troopCount = 1),
     )
     val players = mapOf(
-        0 to PlayerState(id = 0, colorPaletteIndex = 0, controller = playerControllers[0] ?: PlayerController.Human),
-        1 to PlayerState(id = 1, colorPaletteIndex = 1, controller = playerControllers[1] ?: PlayerController.Human),
+        0 to PlayerState(id = 0, colorPaletteIndex = 0, controller = PlayerController.Human),
+        1 to PlayerState(id = 1, colorPaletteIndex = 1, controller = PlayerController.Human),
     )
     return GameState(
         players = players,

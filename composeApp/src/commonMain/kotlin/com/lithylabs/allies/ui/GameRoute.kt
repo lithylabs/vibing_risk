@@ -2,22 +2,30 @@ package com.lithylabs.allies.ui
 
 import androidx.compose.runtime.*
 import com.lithylabs.allies.*
-import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 @Composable
 internal fun GameRoute(
-    game: Game,
-    worldMap: MapConfig,
+    clientGameService: ClientGameService,
+    gameId: String,
+    playerIds: List<Int>,
     onExit: () -> Unit,
 ) {
-    val gameController = remember(game) { GameController(game) }
+    val scope = rememberCoroutineScope()
+    val gameController = remember(clientGameService, gameId, playerIds, scope) {
+        GameController(
+            clientGameService = clientGameService,
+            gameId = gameId,
+            playerIds = playerIds,
+            scope = scope,
+        )
+    }
     DisposableEffect(gameController) {
         onDispose { gameController.dispose() }
     }
     GameScreen(
         mapController = gameController.mapController,
         hudController = gameController.hudController,
-        worldMap = worldMap,
+        worldMap = gameController.worldMap,
         requiresReadyHandoff = gameController.requiresReadyHandoff,
         onExit = onExit,
     )

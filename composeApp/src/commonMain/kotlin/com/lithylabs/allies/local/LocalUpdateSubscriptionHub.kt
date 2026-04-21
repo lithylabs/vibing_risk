@@ -5,7 +5,7 @@ import com.lithylabs.allies.shared.service.*
 
 class LocalUpdateSubscriptionHub : UpdateSubscriptionHub {
     private val listenersByConnectionId = mutableMapOf<String, MutableSet<UpdateListener>>()
-    private val gameSubscriptions = mutableMapOf<String, MutableMap<String, Int>>()
+    private val gameSubscriptions = mutableMapOf<String, MutableMap<String, MutableSet<Int>>>()
 
     override fun registerConnection(connectionId: String, listener: UpdateListener) {
         listenersByConnectionId.getOrPut(connectionId) { linkedSetOf() }.add(listener)
@@ -19,7 +19,10 @@ class LocalUpdateSubscriptionHub : UpdateSubscriptionHub {
     }
 
     override fun subscribeToGame(connectionId: String, gameId: String, playerId: Int) {
-        gameSubscriptions.getOrPut(gameId) { mutableMapOf() }[connectionId] = playerId
+        gameSubscriptions
+            .getOrPut(gameId) { mutableMapOf() }
+            .getOrPut(connectionId) { linkedSetOf() }
+            .add(playerId)
     }
 
     override fun unsubscribeFromGame(connectionId: String, gameId: String) {
@@ -30,13 +33,17 @@ class LocalUpdateSubscriptionHub : UpdateSubscriptionHub {
     }
 
     override fun subscribedPlayerIds(gameId: String): Set<Int> =
-        gameSubscriptions[gameId]?.values?.toSet().orEmpty()
+        gameSubscriptions[gameId]
+            ?.values
+            ?.flatten()
+            ?.toSet()
+            .orEmpty()
 
     override fun sendToGameSubscribers(gameId: String, updates: List<PlayerGameUpdate>) {
         val connections = gameSubscriptions[gameId].orEmpty()
         updates.forEach { update ->
             connections
-                .filterValues { playerId -> playerId == update.playerId }
+                .filterValues { playerIds -> update.playerId in playerIds }
                 .keys
                 .forEach { connectionId ->
                     listenersByConnectionId[connectionId].orEmpty().forEach { listener ->

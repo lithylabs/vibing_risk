@@ -34,19 +34,22 @@ class GameServiceLambdaTest {
     }
 
     @Test
-    fun stubsSubscribeRequests() {
+    fun stubsJoinGameRequests() {
         val result = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
                 json.encodeToString(
                     GameServiceRequest.serializer(),
-                    GameServiceRequest.Subscribe,
+                    GameServiceRequest.JoinGame(
+                        gameId = "game-1",
+                        playerIds = listOf(-1, 0),
+                    ),
                 )
             ),
             context = GameServiceTestContext(),
         )
 
         assertEquals(200, result.statusCode)
-        assertEquals("""{"type":"subscribe","status":"stubbed"}""", result.body)
+        assertEquals("""{"type":"joinGameStub","status":"stubbed"}""", result.body)
     }
 }
 

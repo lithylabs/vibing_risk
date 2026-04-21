@@ -6,9 +6,17 @@ import com.lithylabs.allies.shared.service.*
 class SimulatedGameApi(
     private val lambda: SimulatedGameServiceLambda,
 ) : GameApi {
-    override fun createAiGame(request: GameServiceRequest.CreateAiGame): GameServiceResponse.CreateAiGame =
-        lambda.handleRequest(request) as? GameServiceResponse.CreateAiGame
-            ?: error("Missing CreateAiGame response.")
+    override fun createGame(request: GameServiceRequest.CreateGame): GameServiceResponse.CreateGame =
+        lambda.handleRequest(request) as? GameServiceResponse.CreateGame
+            ?: error("Missing CreateGame response.")
+
+    override fun joinGame(request: GameServiceRequest.JoinGame): GameServiceResponse.JoinGame =
+        lambda.handleRequest(request) as? GameServiceResponse.JoinGame
+            ?: error("Missing JoinGame response.")
+
+    override fun leaveGame(request: GameServiceRequest.LeaveGame): GameServiceResponse.LeaveGame =
+        lambda.handleRequest(request) as? GameServiceResponse.LeaveGame
+            ?: error("Missing LeaveGame response.")
 
     override fun submitAction(request: GameServiceRequest.SubmitAction): GameServiceResponse.SubmitAction =
         lambda.handleRequest(request) as? GameServiceResponse.SubmitAction
