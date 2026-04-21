@@ -53,6 +53,7 @@ fun App() {
                         playerIds = playerIds,
                         playerControllers = playerControllers,
                         mapConfig = worldMap,
+                        scope = scope,
                     )
                     screen = AppScreen.GAME
                 },
@@ -67,6 +68,8 @@ fun App() {
                             gameApi = gameApi,
                             updateSubscriptionHub = updateSubscriptionHub,
                             bootstrap = response.bootstrap,
+                            scope = scope,
+                            mapConfig = worldMap,
                         )
                         screen = AppScreen.GAME
                     }

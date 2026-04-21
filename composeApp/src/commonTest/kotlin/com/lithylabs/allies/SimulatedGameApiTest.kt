@@ -6,6 +6,7 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
+import kotlinx.coroutines.*
 import kotlin.test.*
 
 class SimulatedGameApiTest {
@@ -29,14 +30,17 @@ class SimulatedGameApiTest {
             gameApi = gameApi,
             updateSubscriptionHub = updateSubscriptionHub,
             bootstrap = bootstrap,
+            scope = CoroutineScope(SupervisorJob()),
+            mapConfig = testMapConfig(),
         )
+        val activeSession = game.activeSessionController()
         val ownedCountry = bootstrap.initialView.map.entries.first { (_, country) ->
             country.ownerId == bootstrap.playerId
         }.key
 
         val result = game.submitAction(
             GameAction.AdjustDraftTroops(
-                actionIndex = GameLogic.nextActionIndex(game.activeSession.value.steps.value.map(GameViewStep::action)),
+                actionIndex = GameLogic.nextActionIndex(activeSession.state.value.actions),
                 country = ownedCountry,
                 numberTroops = 1,
             )
@@ -45,7 +49,7 @@ class SimulatedGameApiTest {
         assertTrue(result is GameActionResult.Accepted)
         assertEquals(
             bootstrap.initialSteps.size + 1,
-            game.activeSession.value.steps.value.size,
+            activeSession.state.value.steps.size,
         )
     }
 }

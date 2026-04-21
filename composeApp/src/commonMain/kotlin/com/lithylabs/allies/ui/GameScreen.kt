@@ -25,27 +25,22 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun GameScreen(
-    game: Game,
+    mapController: MapController,
+    hudController: HudController,
     worldMap: MapConfig,
+    requiresReadyHandoff: Boolean,
     modifier: Modifier = Modifier,
     onExit: () -> Unit = {},
 ) {
-    val scope = rememberCoroutineScope()
-    val controller = remember(game, worldMap, scope) {
-        ClientController(
-            game = game,
-            scope = scope,
-            mapConfig = worldMap,
-        )
-    }
     val score by remember { mutableIntStateOf(0) }
-    val clientState by controller.state.collectAsState()
-    val gameView = clientState.gameView
-    val currentState = clientState.currentState
-    val localPlayerId = clientState.playerId
-    val uiState = clientState.uiState
-    val displayState = currentState.withPendingFortifyPreview(uiState)
-    val draftedTroopsByCountry = currentDraftTroopsByCountry(clientState.actions, currentState)
+    val mapState by mapController.state.collectAsState()
+    val hudState by hudController.state.collectAsState()
+    val gameView = hudState.gameView
+    val currentState = hudState.currentState
+    val localPlayerId = hudState.localPlayerId
+    val uiState = mapState.uiState
+    val displayState = mapState.displayState
+    val draftedTroopsByCountry = mapState.draftedTroopsByCountry
     var previousActivePlayerIds by remember(worldMap, gameView.players) {
         mutableStateOf(activePlayerIds(currentState.map))
     }
@@ -88,7 +83,7 @@ fun GameScreen(
             localPlayerId = localPlayerId,
             worldMapScene = worldMapScene,
             actorManager = actorManager,
-            initialActionCount = clientState.actions.size,
+            initialActionCount = hudState.actions.size,
         )
     }
 
@@ -115,12 +110,12 @@ fun GameScreen(
         onDispose { kubriko.dispose() }
     }
 
-    LaunchedEffect(clientState.actions, animationCoordinator) {
-        animationCoordinator.update(clientState.actions)
+    LaunchedEffect(hudState.actions, animationCoordinator) {
+        animationCoordinator.update(hudState.actions)
     }
 
-    LaunchedEffect(clientState.uiState, clientState.actions, animationCoordinator) {
-        animationCoordinator.updateUiState(clientState.uiState, clientState.actions)
+    LaunchedEffect(mapState.uiState, hudState.actions, animationCoordinator) {
+        animationCoordinator.updateUiState(mapState.uiState, hudState.actions)
     }
 
     LaunchedEffect(currentState.map, localPlayerId) {
@@ -155,7 +150,7 @@ fun GameScreen(
         }
     }
 
-    val inputEnabled = clientState.inputEnabled
+    val inputEnabled = hudState.inputEnabled
 
     Box(
         modifier = modifier
@@ -194,10 +189,10 @@ fun GameScreen(
                         }
                         val countryId = worldMapScene.countryIdAt(sceneOffset(tapOffset))
                         if (countryId == null) {
-                            controller.clickEmptyMap()
+                            mapController.clickEmptyMap()
                             return
                         }
-                        controller.clickCountry(countryId, isDoubleClick)
+                        mapController.clickCountry(countryId, isDoubleClick)
                     }
 
                     detectTapGestures(
@@ -212,7 +207,7 @@ fun GameScreen(
             playerColor = Color(PlayerColorPalettes.colorsFor(gameView.playerById.getValue(currentState.playerId)).baseArgb),
             modifier = Modifier.align(Alignment.TopCenter),
             enabled = inputEnabled,
-            onTransition = { controller.endPhase() },
+            onTransition = { hudController.endPhase() },
         )
         if (currentState.phase == TurnPhase.Draft) {
             CardOverlay(
@@ -220,11 +215,11 @@ fun GameScreen(
                 nextTradeBonus = gameView.nextCardTradeBonus,
                 modifier = Modifier.align(Alignment.TopEnd),
                 enabled = inputEnabled,
-                onTrade = { cards -> controller.tradeCards(cards) },
+                onTrade = { cards -> hudController.tradeCards(cards) },
             )
         }
         ActionLogOverlay(
-            actions = recentActionDescriptions(clientState.actions, worldMap),
+            actions = recentActionDescriptions(hudState.actions, worldMap),
             modifier = Modifier.align(Alignment.BottomStart),
         )
         PlayerSummaryOverlay(
@@ -236,14 +231,14 @@ fun GameScreen(
             onZoomIn = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_IN_FACTOR) },
             onZoomOut = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_OUT_FACTOR) },
         )
-        if (inputEnabled) clientState.troopSlider?.let {
+        if (inputEnabled) hudState.troopSlider?.let {
             TroopSliderOverlay(
                 state = it,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                onValueChange = controller::changeTroopSlider,
-                onDefaultClick = controller::showDefaultDraftSlider,
-                onPrimaryAction = controller::submitFortify,
-                onSecondaryAction = controller::cancelFortify,
+                onValueChange = hudController::changeTroopSlider,
+                onDefaultClick = hudController::showDefaultDraftSlider,
+                onPrimaryAction = hudController::submitFortify,
+                onSecondaryAction = hudController::cancelFortify,
             )
         }
         outcomeOverlay?.let { state ->
@@ -257,11 +252,11 @@ fun GameScreen(
                 },
             )
         }
-        if (game.requiresReadyHandoff && clientState.replayState is ReplayState.Ready) {
+        if (requiresReadyHandoff && hudState.replayState is ReplayState.Ready) {
             ReadyOverlay(
-                replayState = clientState.replayState as ReplayState.Ready,
+                replayState = hudState.replayState as ReplayState.Ready,
                 modifier = Modifier.align(Alignment.Center),
-                onReady = controller::startReplay,
+                onReady = hudController::startReplay,
             )
         }
     }
@@ -303,12 +298,7 @@ private fun ReadyOverlay(
 private fun activePlayerIds(countries: Map<String, CountryView>): Set<Int> =
     countries.values.map { it.ownerId }.toSet()
 
-private fun currentDraftTroopsByCountry(
-    actions: List<GameAction>,
-    currentState: GameView,
-): Map<String, Int> = GameLogic.currentDraftTroopsByCountry(actions, currentState)
-
-private fun GameView.withPendingFortifyPreview(uiState: UiState): GameView {
+internal fun GameView.withPendingFortifyPreview(uiState: UiState): GameView {
     if (phase != TurnPhase.Fortify) {
         return this
     }

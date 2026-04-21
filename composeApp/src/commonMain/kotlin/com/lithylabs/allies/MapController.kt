@@ -1,0 +1,41 @@
+package com.lithylabs.allies
+
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
+import com.lithylabs.allies.ui.*
+import kotlinx.coroutines.flow.*
+
+class MapController(
+    private val sessionController: PlayerSessionController,
+) {
+    private val _state = MutableStateFlow(sessionController.state.value.toMapUiState())
+    val state: StateFlow<MapUiState> = _state.asStateFlow()
+    private val unsubscribe = sessionController.addStateListener(::onSessionStateChanged)
+
+    fun clickCountry(countryId: String, isDoubleClick: Boolean) {
+        sessionController.clickCountry(countryId, isDoubleClick)
+    }
+
+    fun clickEmptyMap() {
+        sessionController.clickEmptyMap()
+    }
+
+    fun dispose() {
+        unsubscribe()
+    }
+
+    private fun onSessionStateChanged(sessionState: PlayerSessionUiState) {
+        _state.value = sessionState.toMapUiState()
+    }
+}
+
+private fun PlayerSessionUiState.toMapUiState(): MapUiState =
+    MapUiState(
+        localPlayerId = playerId,
+        gameView = gameView,
+        currentState = currentState,
+        displayState = currentState.withPendingFortifyPreview(uiState),
+        uiState = uiState,
+        draftedTroopsByCountry = GameLogic.currentDraftTroopsByCountry(actions, currentState),
+        inputEnabled = inputEnabled,
+        actions = actions,
+    )

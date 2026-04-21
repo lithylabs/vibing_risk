@@ -3,11 +3,11 @@ package com.lithylabs.allies
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.ui.*
 
-data class ClientState(
+data class PlayerSessionUiState(
     val playerId: Int,
     val gameView: GameView,
-    val steps: List<GameViewStep>,
     val currentState: GameView,
+    val steps: List<GameViewStep>,
     val mode: ClientMode,
     val uiState: UiState,
     val troopSlider: ClientTroopSlider?,

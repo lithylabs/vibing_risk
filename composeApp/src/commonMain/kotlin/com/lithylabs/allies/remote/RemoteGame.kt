@@ -2,27 +2,29 @@ package com.lithylabs.allies.remote
 
 import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.*
 
 class RemoteGame(
     private val gameApi: GameApi,
     updateSubscriptionHub: UpdateSubscriptionHub,
     bootstrap: RemoteGameBootstrap,
+    scope: CoroutineScope,
+    mapConfig: MapConfig,
 ) : Game {
     private val connectionId = "remote-${bootstrap.gameId}-${bootstrap.playerId}"
-    private val session = GameSession(
+    private val session = PlayerSessionController(
         playerId = bootstrap.playerId,
-        submitActionToGame = ::submitAction,
         initialView = bootstrap.initialView,
         initialSteps = bootstrap.initialSteps,
+        scope = scope,
+        mapConfig = mapConfig,
     )
-    private val _activeSession = MutableStateFlow(session)
-    private val _handoffState = MutableStateFlow<HandoffState?>(null)
+    private var activeSessionListener: (PlayerSessionController) -> Unit = {}
+    private var handoffListener: (HandoffState?) -> Unit = {}
 
     override val gameId: String = bootstrap.gameId
-    override val activeSession: StateFlow<GameSession> = _activeSession.asStateFlow()
-    override val handoffState: StateFlow<HandoffState?> = _handoffState.asStateFlow()
     override val requiresReadyHandoff: Boolean = false
 
     init {
@@ -30,7 +32,9 @@ class RemoteGame(
         updateSubscriptionHub.subscribeToGame(connectionId, bootstrap.gameId, bootstrap.playerId)
     }
 
-    override fun sessionFor(playerId: Int): GameSession = session
+    override fun activeSessionController(): PlayerSessionController = session
+
+    override fun sessionFor(playerId: Int): PlayerSessionController = session
 
     override fun submitAction(action: GameAction): GameActionResult {
         val result = gameApi.submitAction(
@@ -40,12 +44,20 @@ class RemoteGame(
             )
         ).result
         if (result is GameActionResult.Accepted) {
-            session.showLatest(markSeen = true)
+            session.showLatest(markViewed = true)
         }
         return result
     }
 
     override fun clearHandoff() {
-        _handoffState.value = null
+        handoffListener(null)
+    }
+
+    override fun setActiveSessionListener(listener: (PlayerSessionController) -> Unit) {
+        activeSessionListener = listener
+    }
+
+    override fun setHandoffListener(listener: (HandoffState?) -> Unit) {
+        handoffListener = listener
     }
 }
