@@ -11,22 +11,12 @@ internal fun GameRoute(
     onExit: () -> Unit,
 ) {
     val gameController = remember(game) { GameController(game) }
-    val activeSessionController by gameController.activeSessionController.collectAsState()
-    val mapController = remember(activeSessionController) {
-        MapController(activeSessionController)
-    }
-    val hudController = remember(activeSessionController) {
-        HudController(activeSessionController)
-    }
-    DisposableEffect(mapController, hudController) {
-        onDispose {
-            mapController.dispose()
-            hudController.dispose()
-        }
+    DisposableEffect(gameController) {
+        onDispose { gameController.dispose() }
     }
     GameScreen(
-        mapController = mapController,
-        hudController = hudController,
+        mapController = gameController.mapController,
+        hudController = gameController.hudController,
         worldMap = worldMap,
         requiresReadyHandoff = gameController.requiresReadyHandoff,
         onExit = onExit,

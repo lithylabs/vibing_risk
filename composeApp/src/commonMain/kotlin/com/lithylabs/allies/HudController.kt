@@ -4,11 +4,12 @@ import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import kotlinx.coroutines.flow.*
 
 class HudController(
-    private val sessionController: PlayerSessionController,
+    sessionController: PlayerSessionController,
 ) {
+    private var sessionController = sessionController
     private val _state = MutableStateFlow(sessionController.state.value.toHudUiState())
     val state: StateFlow<HudUiState> = _state.asStateFlow()
-    private val unsubscribe = sessionController.addStateListener(::onSessionStateChanged)
+    private var unsubscribe = sessionController.addStateListener(::onSessionStateChanged)
 
     fun endPhase() {
         sessionController.endPhase()
@@ -36,6 +37,16 @@ class HudController(
 
     fun startReplay() {
         sessionController.startReplay()
+    }
+
+    fun attachSession(sessionController: PlayerSessionController) {
+        if (this.sessionController === sessionController) {
+            return
+        }
+        unsubscribe()
+        this.sessionController = sessionController
+        _state.value = sessionController.state.value.toHudUiState()
+        unsubscribe = sessionController.addStateListener(::onSessionStateChanged)
     }
 
     fun dispose() {

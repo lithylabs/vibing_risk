@@ -14,19 +14,21 @@ class GameControllerTest {
     fun `controller shows ready after local player changes`() {
         val controller = GameController(handoffGame())
 
-        assertEquals(ClientMode.Playing, controller.activeSessionController.value.state.value.mode)
+        assertEquals(ClientMode.Playing, controller.mapController.state.value.gameView.let {
+            if (it.currentPlayerId == controller.hudController.state.value.localPlayerId) ClientMode.Playing
+            else ClientMode.Watching(it.currentPlayerId)
+        })
 
-        val activeSession = controller.activeSessionController.value
-        activeSession.endPhase()
-        activeSession.endPhase()
-        activeSession.endPhase()
+        controller.hudController.endPhase()
+        controller.hudController.endPhase()
+        controller.hudController.endPhase()
 
-        val nextSession = controller.activeSessionController.value
-        assertEquals(1, nextSession.playerId)
-        assertEquals(0, nextSession.state.value.currentState.playerId)
+        val nextHudState = controller.hudController.state.value
+        assertEquals(1, nextHudState.localPlayerId)
+        assertEquals(0, nextHudState.currentState.playerId)
         assertTrue(
-            nextSession.state.value.replayState is ReplayState.Ready,
-            "Expected ready state, was ${nextSession.state.value.replayState}",
+            nextHudState.replayState is ReplayState.Ready,
+            "Expected ready state, was ${nextHudState.replayState}",
         )
     }
 
@@ -72,16 +74,15 @@ class GameControllerTest {
     fun `game host processes ai turns immediately after human action`() {
         val controller = GameController(aiTurnGame())
 
-        val activeSession = controller.activeSessionController.value
-        activeSession.endPhase()
-        activeSession.endPhase()
-        activeSession.endPhase()
+        controller.hudController.endPhase()
+        controller.hudController.endPhase()
+        controller.hudController.endPhase()
 
-        val resultingSession = controller.activeSessionController.value
-        assertEquals(0, resultingSession.playerId)
-        assertEquals(0, resultingSession.state.value.currentState.playerId)
-        assertEquals(TurnPhase.Fortify, resultingSession.state.value.currentState.phase)
-        assertFalse(resultingSession.state.value.replayState is ReplayState.Ready)
+        val resultingHudState = controller.hudController.state.value
+        assertEquals(0, resultingHudState.localPlayerId)
+        assertEquals(0, resultingHudState.currentState.playerId)
+        assertEquals(TurnPhase.Fortify, resultingHudState.currentState.phase)
+        assertFalse(resultingHudState.replayState is ReplayState.Ready)
     }
 
     @Test
@@ -90,17 +91,16 @@ class GameControllerTest {
         game.sessionFor(1)
         val controller = GameController(game)
 
-        val activeSession = controller.activeSessionController.value
-        activeSession.endPhase()
-        activeSession.endPhase()
-        activeSession.endPhase()
+        controller.hudController.endPhase()
+        controller.hudController.endPhase()
+        controller.hudController.endPhase()
 
-        val nextSession = controller.activeSessionController.value
+        val nextHudState = controller.hudController.state.value
         assertTrue(
-            nextSession.state.value.replayState is ReplayState.Ready,
-            "Expected ready state, was ${nextSession.state.value.replayState}",
+            nextHudState.replayState is ReplayState.Ready,
+            "Expected ready state, was ${nextHudState.replayState}",
         )
-        assertEquals(0, nextSession.state.value.currentState.playerId)
+        assertEquals(0, nextHudState.currentState.playerId)
     }
 }
 

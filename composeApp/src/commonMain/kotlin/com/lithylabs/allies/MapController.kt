@@ -5,11 +5,12 @@ import com.lithylabs.allies.ui.*
 import kotlinx.coroutines.flow.*
 
 class MapController(
-    private val sessionController: PlayerSessionController,
+    sessionController: PlayerSessionController,
 ) {
+    private var sessionController = sessionController
     private val _state = MutableStateFlow(sessionController.state.value.toMapUiState())
     val state: StateFlow<MapUiState> = _state.asStateFlow()
-    private val unsubscribe = sessionController.addStateListener(::onSessionStateChanged)
+    private var unsubscribe = sessionController.addStateListener(::onSessionStateChanged)
 
     fun clickCountry(countryId: String, isDoubleClick: Boolean) {
         sessionController.clickCountry(countryId, isDoubleClick)
@@ -17,6 +18,16 @@ class MapController(
 
     fun clickEmptyMap() {
         sessionController.clickEmptyMap()
+    }
+
+    fun attachSession(sessionController: PlayerSessionController) {
+        if (this.sessionController === sessionController) {
+            return
+        }
+        unsubscribe()
+        this.sessionController = sessionController
+        _state.value = sessionController.state.value.toMapUiState()
+        unsubscribe = sessionController.addStateListener(::onSessionStateChanged)
     }
 
     fun dispose() {
