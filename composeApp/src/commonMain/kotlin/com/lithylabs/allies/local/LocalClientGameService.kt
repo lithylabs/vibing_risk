@@ -87,9 +87,9 @@ class LocalClientGameService(
             action = action,
             continueAiTurns = true,
         )
-        val submittedSteps = submitResult.submittedSteps
+        val actionStep = submitResult.actionStep
         val aiSteps = submitResult.aiSteps
-        val newSteps = submittedSteps + aiSteps
+        val newSteps = listOf(actionStep) + aiSteps
         if (newSteps.isNotEmpty()) {
             game.steps += newSteps
             val joinedConnection = joinedGame
@@ -97,7 +97,7 @@ class LocalClientGameService(
                 publishSteps(
                     updateListener = joinedConnection.updateListener,
                     playerIds = joinedConnection.playerIds,
-                    steps = submittedSteps,
+                    steps = listOf(actionStep),
                 )
                 publishSteps(
                     updateListener = joinedConnection.updateListener,

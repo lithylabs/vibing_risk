@@ -7,7 +7,7 @@ import kotlin.random.*
 
 object GameMgr {
     data class SubmitResult(
-        val submittedSteps: List<GameStep>,
+        val actionStep: GameStep,
         val aiSteps: List<GameStep>,
     )
 
@@ -79,7 +79,7 @@ object GameMgr {
         continueAiTurns: Boolean = true,
     ): SubmitResult {
         val random = Random(seedFor(gameId, action.actionIndex))
-        val submittedSteps = submitPlayerAction(
+        val actionStep = submitPlayerAction(
             existingSteps = existingSteps,
             mapConfig = mapConfig,
             action = action,
@@ -87,7 +87,7 @@ object GameMgr {
         )
         val aiSteps = if (continueAiTurns) {
             continueAiActions(
-                existingSteps = existingSteps + submittedSteps,
+                existingSteps = existingSteps + actionStep,
                 mapConfig = mapConfig,
                 random = random,
             )
@@ -95,7 +95,7 @@ object GameMgr {
             emptyList()
         }
         return SubmitResult(
-            submittedSteps = submittedSteps,
+            actionStep = actionStep,
             aiSteps = aiSteps,
         )
     }
@@ -213,8 +213,8 @@ object GameMgr {
         mapConfig: MapConfig,
         action: GameAction,
         random: Random,
-    ): List<GameStep> =
-        applyAction(existingSteps, mapConfig, action, random)
+    ): GameStep =
+        applyAction(existingSteps, mapConfig, action, random).single()
 
     private fun continueAiActions(
         existingSteps: List<GameStep>,

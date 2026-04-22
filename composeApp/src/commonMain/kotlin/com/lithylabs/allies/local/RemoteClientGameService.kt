@@ -132,12 +132,10 @@ class RemoteClientGameService : ClientGameService {
             publishSubmittedSteps = true,
             publishAiSteps = false,
         )
-        val optimisticSteps = optimisticResult.submittedSteps.map { step ->
-            GameViewStep(
-                action = step.action,
-                view = GameMgr.convertToView(step.gameState, playerId),
-            )
-        }
+        val optimisticStep = GameViewStep(
+            action = optimisticResult.actionStep.action,
+            view = GameMgr.convertToView(optimisticResult.actionStep.gameState, playerId),
+        )
 
         pendingSubmissionGameIds += gameId
         val response = try {
@@ -152,12 +150,12 @@ class RemoteClientGameService : ClientGameService {
             pendingSubmissionGameIds -= gameId
         }
         val queuedUpdates = pendingAuthoritativeUpdates.remove(gameId).orEmpty()
-        val authoritativeSteps = response.playerSteps
-        val wasReconciled = optimisticSteps != authoritativeSteps
+        val authoritativeStep = response.playerStep ?: error("Missing authoritative playerStep")
+        val wasReconciled = optimisticStep != authoritativeStep
         val appliedSteps = replaceMirrorSteps(
             gameId = gameId,
             actionIndex = action.actionIndex,
-            authoritativeActions = authoritativeSteps.map(GameViewStep::action),
+            authoritativeActions = listOf(authoritativeStep.action),
         )
         if (wasReconciled) {
             dispatchCorrection(gameId, appliedSteps)

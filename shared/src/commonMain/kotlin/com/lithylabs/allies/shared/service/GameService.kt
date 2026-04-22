@@ -49,20 +49,20 @@ class GameService(
             action = action,
             continueAiTurns = continueAiTurns,
         )
-        val submittedSteps = submitResult.submittedSteps
+        val actionStep = submitResult.actionStep
         val aiSteps = submitResult.aiSteps
-        val newSteps = submittedSteps + aiSteps
+        val newSteps = listOf(actionStep) + aiSteps
         val updatedGame = game.copy(
             steps = game.steps + newSteps,
         )
         gameStore.storeGame(updatedGame)
         val subscribedPlayerIds = updateSubscriptionHub.subscribedPlayerIds(gameId)
         if (subscribedPlayerIds.isNotEmpty()) {
-            if (publishSubmittedSteps && submittedSteps.isNotEmpty()) {
+            if (publishSubmittedSteps) {
                 updateSubscriptionHub.sendToGameSubscribers(
                     gameId = gameId,
                     updates = GameMgr.toPlayerUpdates(
-                        steps = submittedSteps,
+                        steps = listOf(actionStep),
                         playerIds = subscribedPlayerIds.toList(),
                     ),
                 )
@@ -79,8 +79,7 @@ class GameService(
         }
 
         return SubmitActionResult(
-            resolvedAction = submittedSteps.firstOrNull()?.action,
-            submittedSteps = submittedSteps,
+            actionStep = actionStep,
             aiSteps = aiSteps,
         )
     }

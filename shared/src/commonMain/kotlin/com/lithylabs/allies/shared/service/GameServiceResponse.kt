@@ -27,7 +27,7 @@ sealed class GameServiceResponse {
     @SerialName("submitAction")
     data class SubmitAction(
         val accepted: Boolean,
-        val playerSteps: List<GameViewStep> = emptyList(),
+        val playerStep: GameViewStep? = null,
     ) : GameServiceResponse()
 
     @Serializable

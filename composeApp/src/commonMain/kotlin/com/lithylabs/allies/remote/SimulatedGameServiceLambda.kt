@@ -34,13 +34,11 @@ class SimulatedGameServiceLambda(
 
             is GameServiceRequest.SubmitAction -> submitAction(request).let { result ->
                 GameServiceResponse.SubmitAction(
-                    accepted = result.submittedSteps.isNotEmpty(),
-                    playerSteps = result.submittedSteps.map { step ->
-                        GameViewStep(
-                            action = step.action,
-                            view = GameMgr.convertToView(step.gameState, request.viewerPlayerId),
-                        )
-                    },
+                    accepted = true,
+                    playerStep = GameViewStep(
+                        action = result.actionStep.action,
+                        view = GameMgr.convertToView(result.actionStep.gameState, request.viewerPlayerId),
+                    ),
                 )
             }
         }
