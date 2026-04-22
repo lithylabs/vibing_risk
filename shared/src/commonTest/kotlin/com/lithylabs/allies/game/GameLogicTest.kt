@@ -50,7 +50,7 @@ class GameLogicTest {
         assertEquals(1, gameState.roundNumber)
         assertEquals(playerIds.first(), gameState.currentPlayerId)
         assertEquals(
-            GameAction.StartTurn(0, playerId = playerIds.first(), roundNumber = 1, resources = gameState.resourceGain),
+            GameAction.StartGame(0, playerId = playerIds.first()),
             GameLogic.initialActions(gameState)[0],
         )
     }
@@ -449,10 +449,7 @@ class GameLogicTest {
 
         assertEquals(listOf(card), nextPlayerState.cardHands.getValue(0))
         assertTrue(nextPlayerState.cardDeck.isEmpty())
-        assertEquals(
-            GameAction.AwardCard(4, awardedPlayerId = 0, cardId = card.id),
-            ended.actions.filterIsInstance<GameAction.AwardCard>().single(),
-        )
+        assertEquals(GameAction.EndTurn(3, playerId = 0, nextPlayerId = 0), ended.actions.single())
     }
 
     @Test

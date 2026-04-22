@@ -22,16 +22,5 @@ data class GameActionAnimationContext(
     fun defenderBorderColorForConquer(action: GameAction.AttackCountry): Color? =
         previousOwnerId(action.defenderCountry)?.let(worldMapScene::darkColorForPlayer)
 
-    fun playerIdForAction(action: GameAction): Int? {
-        var playerId: Int? = null
-        actions.forEach { candidate ->
-            if (candidate is GameAction.StartTurn) {
-                playerId = candidate.playerId
-            }
-            if (candidate.actionIndex == action.actionIndex) {
-                return playerId
-            }
-        }
-        return null
-    }
+    fun playerIdForAction(action: GameAction): Int = action.playerId
 }

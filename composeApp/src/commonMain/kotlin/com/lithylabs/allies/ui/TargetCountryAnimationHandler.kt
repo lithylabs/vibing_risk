@@ -15,8 +15,7 @@ class TargetCountryAnimationHandler : GameActionAnimationHandler {
             is GameAction.TargetCountry -> showTarget(action, context)
             is GameAction.AttackCountry,
             is GameAction.EndAttack,
-            is GameAction.EndTurn,
-            is GameAction.StartTurn -> clearTarget(context)
+            is GameAction.EndTurn -> clearTarget(context)
             else -> Unit
         }
     }

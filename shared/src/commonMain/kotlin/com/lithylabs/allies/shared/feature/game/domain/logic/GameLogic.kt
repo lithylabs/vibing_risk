@@ -86,11 +86,9 @@ object GameLogic {
     }
 
     fun initialActions(gameState: GameState): List<GameAction> = listOf(
-        GameAction.StartTurn(
+        GameAction.StartGame(
             actionIndex = 0,
             playerId = gameState.currentPlayerId,
-            roundNumber = gameState.roundNumber,
-            resources = gameState.resources,
         ),
     )
 
@@ -187,7 +185,8 @@ object GameLogic {
 
         val draftStartIndex = actions.indexOfLast { action ->
             when (action) {
-                is GameAction.StartTurn -> action.playerId == currentState.playerId
+                is GameAction.StartGame -> action.playerId == currentState.playerId
+                is GameAction.EndTurn -> true
                 is GameAction.ResumeDraft -> true
                 else -> false
             }
@@ -212,7 +211,8 @@ object GameLogic {
 
         val draftStartIndex = actions.indexOfLast { action ->
             when (action) {
-                is GameAction.StartTurn -> action.playerId == currentState.playerId
+                is GameAction.StartGame -> action.playerId == currentState.playerId
+                is GameAction.EndTurn -> true
                 is GameAction.ResumeDraft -> true
                 else -> false
             }
@@ -229,7 +229,7 @@ object GameLogic {
 
     fun pendingFortifyTarget(actions: List<GameAction>): Pair<String, String>? {
         var pendingTarget: Pair<String, String>? = null
-        actions.sinceLastStartTurn().forEach { action ->
+        actions.sinceLastTurnBoundary().forEach { action ->
             when (action) {
                 is GameAction.TargetFortifyCountry -> pendingTarget = action.sourceCountry to action.targetCountry
                 is GameAction.CancelFortify,
@@ -267,46 +267,30 @@ object GameLogic {
         val currentState = projectCurrentState(gameState)
         require(currentState.phase == TurnPhase.Fortify) { "Can only end turn during the fortify phase." }
 
-        val endTurnAction = GameAction.EndTurn(nextActionIndex(actionHistory))
         val conqueredThisTurn = actionHistory
-            .sinceLastStartTurn()
+            .sinceLastTurnBoundary()
             .any { it is GameAction.AttackCountry && it.conquered }
         val cardAward = if (conqueredThisTurn) {
             drawCardForPlayer(gameState, currentState.playerId, random)
         } else {
             null
         }
-        val endActions = listOfNotNull(
-            endTurnAction,
-            cardAward?.let {
-                GameAction.AwardCard(
-                    actionIndex = endTurnAction.actionIndex + 1,
-                    awardedPlayerId = currentState.playerId,
-                    cardId = it.card.id,
-                )
-            },
-        )
-        validateActionIndices(actionHistory, endActions)
-        val completedState = endActions.fold(gameState) { updatedState, actionToApply ->
-            applyActionResult(updatedState, actionToApply, actionHistory + endActions.takeWhile { it != actionToApply })
-        }
-        val cardAwardedState = cardAward?.gameState ?: gameState
-        val completedMap = completedState.map
+        val completedMap = gameState.map
         val (nextPlayerId, startsNextRound) = nextPlayerTurn(gameState.playerOrder, currentState.playerId, completedMap)
+        val endTurnAction = GameAction.EndTurn(
+            actionIndex = nextActionIndex(actionHistory),
+            nextPlayerId = nextPlayerId,
+            playerId = currentState.playerId,
+        )
+        validateActionIndices(actionHistory, listOf(endTurnAction))
+        val completedState = applyActionResult(gameState, endTurnAction, actionHistory)
+        val cardAwardedState = cardAward?.gameState ?: completedState
         val nextRoundNumber = if (startsNextRound) {
             currentState.roundNumber + 1
         } else {
             currentState.roundNumber
         }
         val resourceGain = calculateResourceGain(mapConfig, completedMap, nextPlayerId)
-        val startTurnAction = GameAction.StartTurn(
-            actionIndex = endTurnAction.actionIndex + endActions.size,
-            playerId = nextPlayerId,
-            roundNumber = nextRoundNumber,
-            resources = resourceGain,
-        )
-        val allActions = endActions + startTurnAction
-        validateActionIndices(actionHistory, allActions)
         val nextStateBase = cardAwardedState.copy(
             map = completedMap,
             turnIndex = currentState.turnIndex + 1,
@@ -319,8 +303,8 @@ object GameLogic {
         return AppliedGameSteps(
             steps = buildAppliedSteps(
                 initialGameState = gameState,
-                actions = allActions.dropLast(1),
-                finalAction = allActions.last(),
+                actions = emptyList(),
+                finalAction = endTurnAction,
                 finalGameState = nextStateBase,
             )
         )
@@ -421,8 +405,6 @@ object GameLogic {
     ): GameAction = when (action) {
         is GameAction.StartGame -> action
 
-        is GameAction.StartTurn -> action
-
         is GameAction.AdjustDraftTroops -> {
             require(currentState.phase == TurnPhase.Draft) { "Troops can only be adjusted during the draft phase." }
             require(action.numberTroops != 0) { "Must adjust at least one troop." }
@@ -485,7 +467,7 @@ object GameLogic {
 
         is GameAction.TargetFortifyCountry -> {
             require(currentState.phase == TurnPhase.Fortify) { "Countries can only be targeted for fortify during the fortify phase." }
-            require(!actionHistory.sinceLastStartTurn().any { it is GameAction.FortifyCountry }) { "Can only fortify once per turn." }
+            require(!actionHistory.sinceLastTurnBoundary().any { it is GameAction.FortifyCountry }) { "Can only fortify once per turn." }
             requireCanFortify(currentState, mapConfig, action.sourceCountry, action.targetCountry)
             action
         }
@@ -498,7 +480,7 @@ object GameLogic {
         is GameAction.FortifyCountry -> {
             require(currentState.phase == TurnPhase.Fortify) { "Countries can only be fortified during the fortify phase." }
             require(action.numberTroops > 0) { "Must fortify with at least one troop." }
-            require(!actionHistory.sinceLastStartTurn().any { it is GameAction.FortifyCountry }) { "Can only fortify once per turn." }
+            require(!actionHistory.sinceLastTurnBoundary().any { it is GameAction.FortifyCountry }) { "Can only fortify once per turn." }
             require(pendingFortifyTarget(actionHistory) == action.sourceCountry to action.targetCountry) {
                 "Fortify must match the targeted fortify countries."
             }
@@ -544,15 +526,6 @@ object GameLogic {
         previousActions: List<GameAction> = emptyList(),
     ): GameState = when (action) {
         is GameAction.StartGame -> gameState
-
-        is GameAction.StartTurn -> gameState.copy(
-            turnIndex = previousActions.count { it is GameAction.StartTurn },
-            currentPlayerId = action.playerId,
-            roundNumber = action.roundNumber,
-            phase = TurnPhase.Draft,
-            resources = action.resources,
-            resourceGain = action.resources,
-        )
 
         is GameAction.AdjustDraftTroops -> gameState.copy(
             map = gameState.map.updatedCountry(action.country) {
@@ -869,8 +842,8 @@ object GameLogic {
         error("No active players found in player order.")
     }
 
-    private fun List<GameAction>.sinceLastStartTurn(): List<GameAction> =
-        drop(indexOfLast { it is GameAction.StartTurn }.coerceAtLeast(0))
+    private fun List<GameAction>.sinceLastTurnBoundary(): List<GameAction> =
+        drop(indexOfLast { it is GameAction.StartGame || it is GameAction.EndTurn }.coerceAtLeast(0))
 
     private fun emptyMapConfig() = MapConfig(
         width = 0.0,

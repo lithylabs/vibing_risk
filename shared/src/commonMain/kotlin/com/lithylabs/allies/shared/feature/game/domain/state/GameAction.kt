@@ -14,14 +14,6 @@ sealed interface GameAction {
     ) : GameAction
 
     @Serializable
-    data class StartTurn(
-        override val actionIndex: Int,
-        override val playerId: Int,
-        val roundNumber: Int,
-        val resources: Int,
-    ) : GameAction
-
-    @Serializable
     data class AdjustDraftTroops(
         override val actionIndex: Int,
         val country: String,
@@ -134,6 +126,7 @@ sealed interface GameAction {
     data class EndTurn(
         override val actionIndex: Int,
         override val playerId: Int = 0,
+        val nextPlayerId: Int = playerId,
     ) : GameAction
 }
 
@@ -141,7 +134,6 @@ fun GameAction.withPlayerId(
     playerId: Int,
 ): GameAction = when (this) {
     is GameAction.StartGame -> copy(playerId = playerId)
-    is GameAction.StartTurn -> copy(playerId = playerId)
     is GameAction.AdjustDraftTroops -> copy(playerId = playerId)
     is GameAction.TargetCountry -> copy(playerId = playerId)
     is GameAction.AttackCountry -> copy(playerId = playerId)

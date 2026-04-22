@@ -124,7 +124,7 @@ object RandomAi {
         actionHistory: List<GameAction>,
     ): RandomAiStep {
         val attacksThisTurn = actionHistory
-            .drop(actionHistory.indexOfLast { it is GameAction.StartTurn }.coerceAtLeast(0))
+            .drop(actionHistory.indexOfLast { it is GameAction.StartGame || it is GameAction.EndTurn }.coerceAtLeast(0))
             .count { it is GameAction.AttackCountry }
         val attack = if (attacksThisTurn < MAX_ATTACKS_PER_TURN) {
             randomAttack(gameState, mapConfig, random, actionHistory)

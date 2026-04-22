@@ -173,10 +173,9 @@ object GameMgr {
         val resolvedActions = applied.actions.map { resolvedAction ->
             resolvedAction.withPlayerId(turnPlayerIdFor(resolvedAction, turnPlayerId))
         }
-        return buildSteps(
-            initialGameState = currentGameState,
-            actions = resolvedActions,
-        )
+        return applied.steps.mapIndexed { index, step ->
+            step.copy(action = resolvedActions[index])
+        }
     }
 
     private fun isCurrentPlayerAi(gameState: GameState): Boolean {
@@ -186,8 +185,7 @@ object GameMgr {
 
     private fun turnPlayerIdFor(action: GameAction, currentTurnPlayerId: Int): Int =
         when (action) {
-            is GameAction.StartGame,
-            is GameAction.StartTurn -> action.playerId
+            is GameAction.StartGame -> action.playerId
             else -> currentTurnPlayerId
         }
 

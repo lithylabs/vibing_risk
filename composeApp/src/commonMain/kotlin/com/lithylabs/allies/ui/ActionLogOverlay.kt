@@ -48,9 +48,9 @@ internal fun recentActionDescriptions(
     mapConfig: MapConfig,
     limit: Int = 6,
 ): List<String> {
-    var currentPlayerId = 0
+    var currentPlayerId = actions.firstOrNull()?.playerId ?: 0
     return actions.map { action ->
-        if (action is GameAction.StartTurn) {
+        if (action is GameAction.StartGame) {
             currentPlayerId = action.playerId
         }
         describeAction(
@@ -72,7 +72,6 @@ private fun describeAction(
 
     return when (action) {
         is GameAction.StartGame -> "Game started"
-        is GameAction.StartTurn -> "$playerLabel started turn"
         is GameAction.AdjustDraftTroops -> "$playerLabel adjusted ${action.numberTroops} on ${countryName(action.country)}"
         is GameAction.TargetCountry -> "$playerLabel targeted ${countryName(action.targetCountry)}"
         is GameAction.AttackCountry -> if (action.conquered) {

@@ -14,8 +14,7 @@ class FortifyRouteAnimationHandler : GameActionAnimationHandler {
             is GameAction.TargetFortifyCountry -> showRoute(action, context)
             is GameAction.CancelFortify,
             is GameAction.FortifyCountry,
-            is GameAction.EndTurn,
-            is GameAction.StartTurn -> clearRoute(context)
+            is GameAction.EndTurn -> clearRoute(context)
             else -> Unit
         }
     }

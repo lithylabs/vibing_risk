@@ -7,13 +7,15 @@ class PlayerStartAnimationHandler : GameActionAnimationHandler {
         action: GameAction,
         context: GameActionAnimationContext,
     ) {
-        if (action !is GameAction.StartTurn) {
-            return
+        val playerId = when (action) {
+            is GameAction.StartGame -> action.playerId
+            is GameAction.EndTurn -> context.currentGameView.currentPlayerId
+            else -> return
         }
 
         context.worldMapScene.createPlayerStartActor(
-            playerId = action.playerId,
-            isLocalPlayer = action.playerId == context.localPlayerId,
+            playerId = playerId,
+            isLocalPlayer = playerId == context.localPlayerId,
             animationDurationMillis = context.animationDurationMillis,
             onFinished = { actor -> context.actorManager.remove(actor) },
         )?.let { actor -> context.actorManager.add(actor) }

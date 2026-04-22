@@ -102,12 +102,14 @@ class GameController(
                 lastProcessedActionIndex = step.action.actionIndex
                 when (val action = step.action) {
                     is GameAction.EndTurn -> {
-                        if (attachedSessionController.playerId == action.playerId) {
+                        if (attachedSessionController.playerId == action.playerId &&
+                            attachedSessionController.playerId != action.nextPlayerId
+                        ) {
                             attachedSessionController.deactivate()
                         }
+                        handleStartTurn(action.nextPlayerId)
                     }
 
-                    is GameAction.StartTurn -> handleStartTurn(action.playerId)
                     else -> Unit
                 }
             }

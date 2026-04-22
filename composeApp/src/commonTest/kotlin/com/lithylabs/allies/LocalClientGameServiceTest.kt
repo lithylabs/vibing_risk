@@ -108,6 +108,63 @@ class LocalClientGameServiceTest {
 
         assertEquals("Local game local-missing was not found", error.message)
     }
+
+    @Test
+    fun `ending turn publishes ai follow up steps to local player`() {
+        val service = LocalClientGameService(
+            playerId = 0,
+            initialMapConfig = testMapConfig(),
+        )
+        val gameId = service.createGame(playerId = 0, numberAis = 1)
+        val receivedUpdates = mutableListOf<PlayerGameUpdate>()
+        val joined = service.joinGame(
+            gameId = gameId,
+            playerIds = listOf(0),
+            updateListener = UpdateListener { message ->
+                val gameUpdate = message as? GameUpdateMessage ?: return@UpdateListener
+                receivedUpdates += gameUpdate.update
+            },
+        )
+        val latestView = joined.playerSteps.getValue(0).last().view
+        val ownCountry = latestView.map.entries.first { it.value.ownerId == 0 }.key
+        val actionStart = joined.playerSteps.getValue(0).last().action.actionIndex + 1
+
+        service.submitAction(
+            gameId = gameId,
+            action = GameAction.AdjustDraftTroops(
+                actionIndex = actionStart,
+                country = ownCountry,
+                numberTroops = latestView.resources,
+                playerId = 0,
+            ),
+        )
+        service.submitAction(
+            gameId = gameId,
+            action = GameAction.EndDraft(
+                actionIndex = actionStart + 1,
+                playerId = 0,
+            ),
+        )
+        service.submitAction(
+            gameId = gameId,
+            action = GameAction.EndAttack(
+                actionIndex = actionStart + 2,
+                playerId = 0,
+            ),
+        )
+        service.submitAction(
+            gameId = gameId,
+            action = GameAction.EndTurn(
+                actionIndex = actionStart + 3,
+                playerId = 0,
+            ),
+        )
+
+        assertTrue(receivedUpdates.isNotEmpty())
+        val allSteps = receivedUpdates.flatMap { it.steps }
+        assertTrue(allSteps.any { it.action is GameAction.EndTurn && it.action.playerId == 0 })
+        assertTrue(allSteps.any { it.action.playerId == 1 }, "Expected at least one AI-authored step")
+    }
 }
 
 private fun testMapConfig() = MapConfig(

@@ -41,7 +41,7 @@ class GameControllerTest {
             gameId = "test",
             mapConfig = testMapConfig(),
             playerSteps = listOf(0, 1).associateWith { playerId ->
-                listOf(step(initialStartTurn(initialState), initialState, playerId))
+                listOf(step(initialStartGame(initialState), initialState, playerId))
             },
             activePlayerId = 0,
         )
@@ -102,7 +102,7 @@ class GameControllerTest {
             gameId = "test",
             mapConfig = testMapConfig(),
             playerSteps = mapOf(
-                0 to listOf(step(initialStartTurn(initialState), initialState, 0)),
+                0 to listOf(step(initialStartGame(initialState), initialState, 0)),
             ),
             activePlayerId = 0,
         )
@@ -161,7 +161,7 @@ class GameControllerTest {
             mapConfig = testMapConfig(),
             playerSteps = mapOf(
                 0 to listOf(
-                    step(initialStartTurn(initialState), initialState, 0),
+                    step(initialStartGame(initialState), initialState, 0),
                     step(
                         GameAction.AttackCountry(
                             actionIndex = 1,
@@ -215,8 +215,8 @@ private fun handoffClientGameService(): ClientGameService {
         gameId = "test",
         mapConfig = testMapConfig(),
         playerSteps = mapOf(
-            0 to listOf(step(initialStartTurn(initialState), initialState, 0)),
-            1 to listOf(step(initialStartTurn(initialState), initialState, 1)),
+            0 to listOf(step(initialStartGame(initialState), initialState, 0)),
+            1 to listOf(step(initialStartGame(initialState), initialState, 1)),
         ),
         activePlayerId = 0,
     )
@@ -243,20 +243,12 @@ private fun handoffClientGameService(): ClientGameService {
             }
 
             is GameAction.EndTurn -> {
-                val startTurn = GameAction.StartTurn(
-                    actionIndex = 4,
-                    playerId = 1,
-                    roundNumber = 1,
-                    resources = 0,
-                )
+                val resolvedEndTurn = action.copy(nextPlayerId = 1)
                 updateListener.receive(
                     GameUpdateMessage(
                         PlayerGameUpdate(
                             0,
-                            listOf(
-                                step(action, playerOneDraft, 0),
-                                step(startTurn, playerOneDraft, 0),
-                            ),
+                            listOf(step(resolvedEndTurn, playerOneDraft, 0)),
                         )
                     )
                 )
@@ -267,8 +259,7 @@ private fun handoffClientGameService(): ClientGameService {
                             listOf(
                                 step(GameAction.EndDraft(actionIndex = 1), playerZeroAttack, 1),
                                 step(GameAction.EndAttack(actionIndex = 2), playerZeroFortify, 1),
-                                step(action, playerOneDraft, 1),
-                                step(startTurn, playerOneDraft, 1),
+                                step(resolvedEndTurn, playerOneDraft, 1),
                             ),
                         )
                     )
@@ -305,11 +296,9 @@ private class FakeClientGameService(
         submitHandler(action, updateListener ?: error("Missing update listener"))
 }
 
-private fun initialStartTurn(initialState: GameState) = GameAction.StartTurn(
+private fun initialStartGame(initialState: GameState) = GameAction.StartGame(
     actionIndex = 0,
     playerId = initialState.currentPlayerId,
-    roundNumber = initialState.roundNumber,
-    resources = initialState.resources,
 )
 
 private fun step(
