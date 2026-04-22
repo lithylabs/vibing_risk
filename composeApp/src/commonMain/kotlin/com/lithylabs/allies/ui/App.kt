@@ -11,7 +11,9 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 @Preview
 fun App() {
     MaterialTheme {
-        val clientGameService = remember { LocalClientGameService() }
+        val localClientGameService = remember { LocalClientGameService() }
+        val remoteClientGameService = remember { RemoteClientGameService() }
+        var clientGameService by remember { mutableStateOf<ClientGameService?>(null) }
         var screen by remember { mutableStateOf(AppScreen.HOME) }
         var playerCount by remember { mutableStateOf(GameLogic.DEFAULT_PLAYER_IDS.size) }
         var playbackSpeed by remember { mutableStateOf(PlaybackSpeed.Normal) }
@@ -22,26 +24,28 @@ fun App() {
                 playerCount = playerCount,
                 onPlayerCountChange = { playerCount = it },
                 onStartLocal = {
+                    clientGameService = localClientGameService
                     val aiCount = (playerCount - 1).coerceAtLeast(0)
-                    currentGameId = clientGameService.createGame(
-                        playerId = clientGameService.playerId,
+                    currentGameId = localClientGameService.createGame(
+                        playerId = localClientGameService.playerId,
                         numberAis = aiCount,
                     )
-                    currentPlayerIds = listOf(clientGameService.playerId)
+                    currentPlayerIds = listOf(localClientGameService.playerId)
                     screen = AppScreen.GAME
                 },
                 onStartRemote = {
+                    clientGameService = remoteClientGameService
                     val aiCount = (playerCount - 1).coerceAtLeast(1)
-                    currentGameId = clientGameService.createGame(
-                        playerId = clientGameService.playerId,
+                    currentGameId = remoteClientGameService.createGame(
+                        playerId = remoteClientGameService.playerId,
                         numberAis = aiCount,
                     )
-                    currentPlayerIds = listOf(clientGameService.playerId)
+                    currentPlayerIds = listOf(remoteClientGameService.playerId)
                     screen = AppScreen.GAME
                 },
             )
             AppScreen.GAME -> GameRoute(
-                clientGameService = clientGameService,
+                clientGameService = clientGameService ?: return@MaterialTheme,
                 gameId = currentGameId ?: return@MaterialTheme,
                 playerIds = currentPlayerIds,
                 playbackSpeed = playbackSpeed,
@@ -49,6 +53,7 @@ fun App() {
                 onExit = {
                     currentGameId = null
                     currentPlayerIds = emptyList()
+                    clientGameService = null
                     screen = AppScreen.HOME
                 },
             )
