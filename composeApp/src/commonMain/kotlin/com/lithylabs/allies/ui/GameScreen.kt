@@ -1,13 +1,11 @@
 package com.lithylabs.allies.ui
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.text.*
 import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
@@ -16,6 +14,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.ui.*
 import com.pandulapeter.kubriko.*
 import com.pandulapeter.kubriko.manager.*
+import com.pandulapeter.kubriko.pointerInput.*
 import com.pandulapeter.kubriko.types.*
 import kotlinx.coroutines.*
 import kotlin.math.*
@@ -54,6 +53,13 @@ fun GameScreen(
             textMeasurer = textMeasurer,
         )
     }
+    val gameInputActor = remember(worldMapScene, mapController) {
+        GameInputActor(
+            worldMapScene = worldMapScene,
+            mapController = mapController,
+            isInputEnabled = { hudController.state.value.inputEnabled },
+        )
+    }
     SideEffect {
         worldMapScene.update(displayState, uiState, draftedTroopsByCountry)
     }
@@ -66,15 +72,15 @@ fun GameScreen(
                 maximumScaleFactor = GameViewportConfig.MAXIMUM_SCALE_FACTOR,
             ),
             ActorManager.newInstance(
-                initialActors = worldMapScene.actors,
+                initialActors = worldMapScene.actors + gameInputActor,
             )
+            ,
+            PointerInputManager.newInstance(),
         )
     }
     val viewportManager = remember(kubriko) { kubriko.get(ViewportManager::class) }
     val actorManager = remember(kubriko) { kubriko.get(ActorManager::class) }
     val viewportSize by viewportManager.size.collectAsState()
-    val viewportTopLeft by viewportManager.topLeft.collectAsState()
-    val viewportScaleFactor by viewportManager.scaleFactor.collectAsState()
     var hasAppliedInitialFit by remember(worldMap) { mutableStateOf(false) }
     val animationCoordinator = remember(worldMapScene, actorManager, localPlayerId) {
         GameActionAnimationCoordinator(
@@ -158,46 +164,6 @@ fun GameScreen(
         KubrikoViewport(
             modifier = Modifier.fillMaxSize(),
             kubriko = kubriko,
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(viewportManager) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        viewportManager.addToCameraPosition(
-                            Offset(
-                                x = -dragAmount.x,
-                                y = -dragAmount.y,
-                            )
-                        )
-                    }
-                }
-                .pointerInput(worldMapScene, viewportTopLeft, viewportScaleFactor, gameView, currentState, uiState, inputEnabled) {
-                    fun sceneOffset(tapOffset: Offset) = viewportTopLeft + SceneOffset(
-                        Offset(
-                            x = tapOffset.x / viewportScaleFactor.horizontal,
-                            y = tapOffset.y / viewportScaleFactor.vertical,
-                        )
-                    )
-
-                    fun handleTap(tapOffset: Offset, isDoubleClick: Boolean) {
-                        if (!inputEnabled) {
-                            return
-                        }
-                        val countryId = worldMapScene.countryIdAt(sceneOffset(tapOffset))
-                        if (countryId == null) {
-                            mapController.clickEmptyMap()
-                            return
-                        }
-                        mapController.clickCountry(countryId, isDoubleClick)
-                    }
-
-                    detectTapGestures(
-                        onDoubleTap = { tapOffset -> handleTap(tapOffset, isDoubleClick = true) },
-                        onTap = { tapOffset -> handleTap(tapOffset, isDoubleClick = false) },
-                    )
-                }
         )
         ScoreOverlay(score = score)
         TurnOverlay(

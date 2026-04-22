@@ -1,8 +1,8 @@
 [versions]
 agp = "8.13.2"
-android-compileSdk = "36"
+android-compileSdk = "37"
 android-minSdk = "29"
-android-targetSdk = "36"
+android-targetSdk = "37"
 androidx-activity = "1.13.0"
 androidx-appcompat = "1.7.1"
 androidx-core = "1.18.0"
@@ -16,7 +16,7 @@ kotlinxSerialization = "1.11.0"
 ktor = "3.4.2"
 logback = "1.5.32"
 material3 = "1.10.0-alpha05"
-kubriko = "0.0.8"
+kubriko = "0.1.1"
 composeMaterialIcons = "1.7.3"
 awsLambdaJavaCore = "1.4.0"
 awsLambdaJavaEvents = "3.16.1"
@@ -43,6 +43,7 @@ compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMul
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
 compose-uiToolingPreview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }
 kubriko-engine = { module = "io.github.pandulapeter.kubriko:engine", version.ref = "kubriko" }
+kubriko-plugin-pointer-input = { module = "io.github.pandulapeter.kubriko:plugin-pointer-input", version.ref = "kubriko" }
 logback = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 ktor-serverCore = { module = "io.ktor:ktor-server-core-jvm", version.ref = "ktor" }
 ktor-serverNetty = { module = "io.ktor:ktor-server-netty-jvm", version.ref = "ktor" }

@@ -48,6 +48,7 @@ kotlin {
             implementation(libs.androidx.lifecycle.runtimeCompose)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kubriko.engine)
+            implementation(libs.kubriko.plugin.pointer.input)
             implementation(projects.shared)
         }
         commonTest.dependencies {
