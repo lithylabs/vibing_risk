@@ -1,5 +1,6 @@
 package com.lithylabs.allies.shared.service
 
+import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlinx.serialization.*
 
 @Serializable
@@ -26,6 +27,7 @@ sealed class GameServiceResponse {
     @SerialName("submitAction")
     data class SubmitAction(
         val accepted: Boolean,
+        val playerSteps: List<GameViewStep> = emptyList(),
     ) : GameServiceResponse()
 
     @Serializable

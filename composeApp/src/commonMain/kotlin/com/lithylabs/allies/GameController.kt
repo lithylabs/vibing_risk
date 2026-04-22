@@ -76,10 +76,16 @@ class GameController(
     }
 
     override fun submitAction(action: GameAction): GameActionResult {
-        if (!clientGameService.submitAction(gameId, action)) {
-            return GameActionResult.Rejected("Action was rejected")
+        return when (val result = clientGameService.submitAction(gameId, action)) {
+            is ClientSubmitActionResult.Accepted -> {
+                if (result.wasReconciled) {
+                    hudController.setSwitchOverlayState(SwitchOverlayState.Mismatch())
+                }
+                GameActionResult.Accepted(resolvedAction = result.resolvedAction)
+            }
+
+            is ClientSubmitActionResult.Rejected -> GameActionResult.Rejected(result.reason)
         }
-        return GameActionResult.Accepted(resolvedAction = null)
     }
 
     private fun bindSession(sessionController: PlayerSessionController) {
@@ -129,6 +135,10 @@ class GameController(
     }
 
     private fun handleReady() {
+        if (hudController.state.value.switchOverlayState is SwitchOverlayState.Mismatch) {
+            hudController.clearSwitchOverlay()
+            return
+        }
         hudController.setSwitchOverlayState(null)
         attachedSessionController.startReplay()
         if (attachedSessionController.state.value.replayState == ReplayState.Idle) {

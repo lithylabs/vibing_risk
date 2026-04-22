@@ -306,7 +306,8 @@ class PlayerSessionController(
         if (update.playerId != playerId || update.steps.isEmpty()) {
             return
         }
-        latestSteps = latestSteps + update.steps
+        latestSteps = mergeUpdatedSteps(latestSteps, update.steps)
+        visibleSteps = replaceVisibleSteps(visibleSteps, update.steps)
         when {
             !isActive -> Unit
             replayState is ReplayState.Replaying -> {
@@ -543,5 +544,32 @@ class PlayerSessionController(
             Duration.ZERO
         }
         return nextActionIndex to delayDuration
+    }
+
+    private fun mergeUpdatedSteps(
+        existingSteps: List<GameViewStep>,
+        incomingSteps: List<GameViewStep>,
+    ): List<GameViewStep> {
+        if (incomingSteps.isEmpty()) {
+            return existingSteps
+        }
+        val stepsByActionIndex = existingSteps.associateByTo(linkedMapOf()) { it.action.actionIndex }
+        incomingSteps.forEach { step ->
+            stepsByActionIndex[step.action.actionIndex] = step
+        }
+        return stepsByActionIndex.values.sortedBy { it.action.actionIndex }
+    }
+
+    private fun replaceVisibleSteps(
+        existingSteps: List<GameViewStep>,
+        incomingSteps: List<GameViewStep>,
+    ): List<GameViewStep> {
+        if (incomingSteps.isEmpty()) {
+            return existingSteps
+        }
+        val incomingByActionIndex = incomingSteps.associateBy { it.action.actionIndex }
+        return existingSteps.map { step ->
+            incomingByActionIndex[step.action.actionIndex] ?: step
+        }
     }
 }

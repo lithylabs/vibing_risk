@@ -5,7 +5,6 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.random.*
 
-
 class GameService(
     private val gameStore: GameStore,
     private val updateSubscriptionHub: UpdateSubscriptionHub,
@@ -24,6 +23,7 @@ class GameService(
             playerIds = playerIds,
             playerControllers = playerControllers,
             initialTroopsPerPlayer = resolvedInitialTroopsPerPlayer,
+            random = Random(gameId.hashCode()),
         )
         val game = GameEntity(
             id = gameId,
@@ -37,36 +37,61 @@ class GameService(
     fun submitAction(
         gameId: String,
         action: GameAction,
-    ): GameActionResult {
+        continueAiTurns: Boolean = true,
+        publishSubmittedSteps: Boolean = true,
+        publishAiSteps: Boolean = true,
+    ): SubmitActionResult {
         val game = gameStore.getGame(gameId)
-        val newSteps = GameMgr.submitAction(
+        val random = Random(seedFor(gameId, action.actionIndex))
+        val submittedSteps = GameMgr.submitPlayerAction(
             existingSteps = game.steps,
             mapConfig = mapConfig,
             action = action,
+            random = random,
         )
+        val aiSteps = if (continueAiTurns) {
+            GameMgr.continueAiActions(
+                existingSteps = game.steps + submittedSteps,
+                mapConfig = mapConfig,
+                random = random,
+            )
+        } else {
+            emptyList()
+        }
+        val newSteps = submittedSteps + aiSteps
         val updatedGame = game.copy(
             steps = game.steps + newSteps,
         )
         gameStore.storeGame(updatedGame)
         val subscribedPlayerIds = updateSubscriptionHub.subscribedPlayerIds(gameId)
-        if (subscribedPlayerIds.isEmpty()) {
-            return GameActionResult.Accepted(
-                resolvedAction = newSteps.firstOrNull()?.action,
-            )
+        if (subscribedPlayerIds.isNotEmpty()) {
+            if (publishSubmittedSteps && submittedSteps.isNotEmpty()) {
+                updateSubscriptionHub.sendToGameSubscribers(
+                    gameId = gameId,
+                    updates = GameMgr.toPlayerUpdates(
+                        steps = submittedSteps,
+                        playerIds = subscribedPlayerIds.toList(),
+                    ),
+                )
+            }
+            if (publishAiSteps && aiSteps.isNotEmpty()) {
+                updateSubscriptionHub.sendToGameSubscribers(
+                    gameId = gameId,
+                    updates = GameMgr.toPlayerUpdates(
+                        steps = aiSteps,
+                        playerIds = subscribedPlayerIds.toList(),
+                    ),
+                )
+            }
         }
-        updateSubscriptionHub.sendToGameSubscribers(
-            gameId = gameId,
-            updates = GameMgr.toPlayerUpdates(
-                steps = newSteps,
-                playerIds = subscribedPlayerIds.toList(),
-            ),
-        )
 
-        return GameActionResult.Accepted(
-            resolvedAction = newSteps.firstOrNull()?.action,
+        return SubmitActionResult(
+            resolvedAction = submittedSteps.firstOrNull()?.action,
+            submittedSteps = submittedSteps,
+            aiSteps = aiSteps,
         )
     }
 
-    private fun generateGameId(): String =
-        Random.nextLong().toString(radix = 16)
+    private fun seedFor(gameId: String, actionIndex: Int): Int =
+        "$gameId:$actionIndex".hashCode()
 }

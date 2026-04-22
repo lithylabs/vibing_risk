@@ -45,6 +45,10 @@ class HudController(
         _state.value = sessionController.state.value.toHudUiState(switchOverlayState)
     }
 
+    fun clearSwitchOverlay() {
+        setSwitchOverlayState(null)
+    }
+
     fun attachSession(sessionController: PlayerSessionController) {
         if (this.sessionController === sessionController) {
             return

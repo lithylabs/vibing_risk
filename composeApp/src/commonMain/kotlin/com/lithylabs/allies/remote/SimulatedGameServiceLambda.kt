@@ -1,6 +1,7 @@
 package com.lithylabs.allies.remote
 
 import com.lithylabs.allies.local.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
@@ -31,9 +32,17 @@ class SimulatedGameServiceLambda(
                 status = leaveGame(request),
             )
 
-            is GameServiceRequest.SubmitAction -> GameServiceResponse.SubmitAction(
-                accepted = submitAction(request),
-            )
+            is GameServiceRequest.SubmitAction -> submitAction(request).let { result ->
+                GameServiceResponse.SubmitAction(
+                    accepted = result.submittedSteps.isNotEmpty(),
+                    playerSteps = result.submittedSteps.map { step ->
+                        GameViewStep(
+                            action = step.action,
+                            view = GameMgr.convertToView(step.gameState, request.viewerPlayerId),
+                        )
+                    },
+                )
+            }
         }
 
     private fun createGame(request: GameServiceRequest.CreateGame): String {
@@ -67,8 +76,14 @@ class SimulatedGameServiceLambda(
 
     private fun leaveGame(request: GameServiceRequest.LeaveGame): String = "left:${request.gameId}"
 
-    private fun submitAction(request: GameServiceRequest.SubmitAction): Boolean =
-        commandService.submitAction(request.gameId, request.action) is GameActionResult.Accepted
+    private fun submitAction(request: GameServiceRequest.SubmitAction): SubmitActionResult =
+        commandService.submitAction(
+            gameId = request.gameId,
+            action = request.action,
+            continueAiTurns = true,
+            publishSubmittedSteps = false,
+            publishAiSteps = true,
+        )
 
     private fun generateAiPlayerIds(
         localPlayerId: Int,

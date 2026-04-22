@@ -13,5 +13,5 @@ interface ClientGameService {
         updateListener: UpdateListener,
     ): JoinedGameState
     fun leaveGame(gameId: String, playerIds: List<Int>)
-    fun submitAction(gameId: String, action: GameAction): Boolean
+    fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult
 }

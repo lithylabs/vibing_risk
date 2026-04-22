@@ -3,6 +3,7 @@ package com.lithylabs.allies.shared.feature.game.domain.logic
 import com.lithylabs.allies.shared.feature.game.domain.ai.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import kotlin.random.*
 
 object GameMgr {
     fun convertToView(
@@ -69,13 +70,43 @@ object GameMgr {
         existingSteps: List<GameStep>,
         mapConfig: MapConfig,
         action: GameAction,
+        random: Random = Random.Default,
     ): List<GameStep> =
-        continueAiTurns(existingSteps + applyAction(existingSteps, mapConfig, action), mapConfig)
+        continueAiTurns(existingSteps + applyAction(existingSteps, mapConfig, action, random), mapConfig, random)
             .drop(existingSteps.size)
+
+    fun submitPlayerAction(
+        existingSteps: List<GameStep>,
+        mapConfig: MapConfig,
+        action: GameAction,
+        random: Random = Random.Default,
+    ): List<GameStep> =
+        applyAction(existingSteps, mapConfig, action, random)
+
+    fun continueAiActions(
+        existingSteps: List<GameStep>,
+        mapConfig: MapConfig,
+        random: Random = Random.Default,
+    ): List<GameStep> =
+        continueAiTurns(existingSteps, mapConfig, random).drop(existingSteps.size)
+
+    fun appendResolvedActions(
+        existingSteps: List<GameStep>,
+        resolvedActions: List<GameAction>,
+    ): List<GameStep> {
+        if (resolvedActions.isEmpty()) {
+            return existingSteps
+        }
+        return existingSteps + buildSteps(
+            initialGameState = existingSteps.last().gameState,
+            actions = resolvedActions,
+        )
+    }
 
     private fun continueAiTurns(
         startSteps: List<GameStep>,
         mapConfig: MapConfig,
+        random: Random,
     ): List<GameStep> {
         var steps = startSteps
         var processedAiActions = 0
@@ -88,6 +119,7 @@ object GameMgr {
             val action = when (val step = RandomAi.nextStep(
                 gameState = steps.last().gameState,
                 mapConfig = mapConfig,
+                random = random,
                 actionHistory = steps.map(GameStep::action),
             )) {
                 is RandomAiStep.ApplyAction -> step.action
@@ -95,7 +127,7 @@ object GameMgr {
             }
 
             val actionCountBeforeSubmit = steps.size
-            val applied = applyAction(steps, mapConfig, action)
+            val applied = applyAction(steps, mapConfig, action, random)
             steps = steps + applied
             processedAiActions += steps.size - actionCountBeforeSubmit
         }
@@ -107,6 +139,7 @@ object GameMgr {
         existingSteps: List<GameStep>,
         mapConfig: MapConfig,
         action: GameAction,
+        random: Random,
     ): List<GameStep> {
         val currentGameState = existingSteps.last().gameState
         val actionHistory = existingSteps.map(GameStep::action)
@@ -115,6 +148,7 @@ object GameMgr {
             is GameAction.EndTurn -> GameLogic.endTurnWithActions(
                 gameState = currentGameState,
                 mapConfig = mapConfig,
+                random = random,
                 actionHistory = actionHistory,
             )
 
@@ -122,6 +156,7 @@ object GameMgr {
                 gameState = currentGameState,
                 mapConfig = mapConfig,
                 action = action,
+                random = random,
                 actionHistory = actionHistory,
             )
         }

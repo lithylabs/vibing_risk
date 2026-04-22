@@ -19,6 +19,7 @@ class GameServiceLambdaTest {
                     GameServiceRequest.serializer(),
                     GameServiceRequest.SubmitAction(
                         gameId = "game-1",
+                        viewerPlayerId = 0,
                         action = GameAction.EndTurn(
                             actionIndex = 1,
                             playerId = 0,

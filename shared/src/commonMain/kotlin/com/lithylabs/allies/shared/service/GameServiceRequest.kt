@@ -30,6 +30,7 @@ sealed class GameServiceRequest {
     @SerialName("submitAction")
     data class SubmitAction(
         val gameId: String,
+        val viewerPlayerId: Int,
         val action: GameAction,
     ) : GameServiceRequest()
 }

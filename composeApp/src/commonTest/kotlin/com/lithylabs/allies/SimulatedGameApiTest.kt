@@ -39,6 +39,7 @@ class SimulatedGameApiTest {
         val accepted = gameApi.submitAction(
             GameServiceRequest.SubmitAction(
                 gameId = gameId,
+                viewerPlayerId = -1,
                 action = GameAction.AdjustDraftTroops(
                     actionIndex = GameLogic.nextActionIndex(joinedState.playerSteps.getValue(-1).map(GameViewStep::action)),
                     country = ownedCountry,

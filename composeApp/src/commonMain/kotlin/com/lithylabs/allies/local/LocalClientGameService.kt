@@ -83,8 +83,10 @@ class LocalClientGameService(
         }
     }
 
-    override fun submitAction(gameId: String, action: GameAction): Boolean =
-        gameService.submitAction(gameId, action) is GameActionResult.Accepted
+    override fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult {
+        gameService.submitAction(gameId, action)
+        return ClientSubmitActionResult.Accepted(resolvedAction = null)
+    }
 
     private data class JoinedConnection(
         val connectionId: String,

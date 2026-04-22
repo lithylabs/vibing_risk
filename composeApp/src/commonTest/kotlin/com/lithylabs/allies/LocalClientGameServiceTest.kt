@@ -58,7 +58,7 @@ class LocalClientGameServiceTest {
             ),
         )
 
-        assertTrue(accepted)
+        assertTrue(accepted is ClientSubmitActionResult.Accepted)
         assertEquals(setOf(0, 1), receivedUpdates.map(PlayerGameUpdate::playerId).toSet())
         assertTrue(receivedUpdates.all { update ->
             update.steps.last().view.phase == TurnPhase.Draft

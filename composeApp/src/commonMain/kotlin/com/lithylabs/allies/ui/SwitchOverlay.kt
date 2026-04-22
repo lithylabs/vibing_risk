@@ -41,6 +41,20 @@ fun SwitchOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 when (switchOverlayState) {
+                    is SwitchOverlayState.Mismatch -> {
+                        Text(
+                            text = "State corrected",
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
+                        Text(
+                            text = switchOverlayState.message,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Button(onClick = onReady) {
+                            Text("Okay")
+                        }
+                    }
+
                     is SwitchOverlayState.PlayerPlaying -> {
                         Text(
                             text = "Player ${switchOverlayState.playerId + 1}",
