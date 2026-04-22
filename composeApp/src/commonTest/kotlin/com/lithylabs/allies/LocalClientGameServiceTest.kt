@@ -64,6 +64,50 @@ class LocalClientGameServiceTest {
             update.steps.last().view.phase == TurnPhase.Draft
         })
     }
+
+    @Test
+    fun `create game replaces previous local game`() {
+        val service = LocalClientGameService(
+            playerId = 7,
+            initialMapConfig = testMapConfig(),
+        )
+        val firstGameId = service.createGame(playerId = 7, numberAis = 1)
+        val secondGameId = service.createGame(playerId = 7, numberAis = 1)
+
+        assertFailsWith<IllegalStateException> {
+            service.joinGame(
+                gameId = firstGameId,
+                playerIds = listOf(7, 0),
+                updateListener = { },
+            )
+        }
+        val joined = service.joinGame(
+            gameId = secondGameId,
+            playerIds = listOf(7, 0),
+            updateListener = { },
+        )
+
+        assertEquals(secondGameId, joined.gameId)
+    }
+
+    @Test
+    fun `join game rejects mismatched game id`() {
+        val service = LocalClientGameService(
+            playerId = 7,
+            initialMapConfig = testMapConfig(),
+        )
+        service.createGame(playerId = 7, numberAis = 1)
+
+        val error = assertFailsWith<IllegalStateException> {
+            service.joinGame(
+                gameId = "local-missing",
+                playerIds = listOf(7, 0),
+                updateListener = { },
+            )
+        }
+
+        assertEquals("Local game local-missing was not found", error.message)
+    }
 }
 
 private fun testMapConfig() = MapConfig(

@@ -42,22 +42,15 @@ class GameService(
         publishAiSteps: Boolean = true,
     ): SubmitActionResult {
         val game = gameStore.getGame(gameId)
-        val random = Random(seedFor(gameId, action.actionIndex))
-        val submittedSteps = GameMgr.submitPlayerAction(
+        val submitResult = GameMgr.submitAction(
             existingSteps = game.steps,
             mapConfig = mapConfig,
+            gameId = gameId,
             action = action,
-            random = random,
+            continueAiTurns = continueAiTurns,
         )
-        val aiSteps = if (continueAiTurns) {
-            GameMgr.continueAiActions(
-                existingSteps = game.steps + submittedSteps,
-                mapConfig = mapConfig,
-                random = random,
-            )
-        } else {
-            emptyList()
-        }
+        val submittedSteps = submitResult.submittedSteps
+        val aiSteps = submitResult.aiSteps
         val newSteps = submittedSteps + aiSteps
         val updatedGame = game.copy(
             steps = game.steps + newSteps,
@@ -91,7 +84,4 @@ class GameService(
             aiSteps = aiSteps,
         )
     }
-
-    private fun seedFor(gameId: String, actionIndex: Int): Int =
-        "$gameId:$actionIndex".hashCode()
 }

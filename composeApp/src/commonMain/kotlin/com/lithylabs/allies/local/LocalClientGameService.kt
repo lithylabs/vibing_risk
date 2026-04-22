@@ -1,11 +1,13 @@
 package com.lithylabs.allies.local
 
 import com.lithylabs.allies.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 import com.lithylabs.allies.ui.*
 import kotlinx.coroutines.*
+import kotlin.random.*
 
 class LocalClientGameService(
     override val playerId: Int = -1,
@@ -13,16 +15,8 @@ class LocalClientGameService(
 ) : ClientGameService {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var mapConfig: MapConfig? = initialMapConfig
-    private val gameStore = InMemoryGameStore()
-    private val updateSubscriptionHub = LocalUpdateSubscriptionHub()
-    private val gameService by lazy {
-        GameService(
-            gameStore = gameStore,
-            updateSubscriptionHub = updateSubscriptionHub,
-            mapConfig = requireMapConfig(),
-        )
-    }
-    private val joinedGames = mutableMapOf<String, JoinedConnection>()
+    private var activeGame: LocalGameHandle? = null
+    private var joinedGame: JoinedGameConnection? = null
     private var nextGameId = 1
 
     init {
@@ -42,11 +36,18 @@ class LocalClientGameService(
             if (resolvedPlayerId == playerId) PlayerController.Human else PlayerController.RandomAi
         }
         val gameId = "local-${nextGameId++}"
-        gameService.createGame(
-            gameId = gameId,
+        val initialGameState = GameLogic.initializeBoard(
+            mapConfig = requireMapConfig(),
             playerIds = playerIds,
             playerControllers = playerControllers,
+            random = Random(gameId.hashCode()),
         )
+        activeGame = LocalGameHandle(
+            gameId = gameId,
+            initialGameState = initialGameState,
+            steps = GameMgr.createGame(initialGameState).toMutableList(),
+        )
+        joinedGame = null
         return gameId
     }
 
@@ -55,46 +56,93 @@ class LocalClientGameService(
         playerIds: List<Int>,
         updateListener: UpdateListener,
     ): JoinedGameState {
-        val connectionId = "local-$gameId-${playerIds.sorted().joinToString("-")}"
-        updateSubscriptionHub.registerConnection(connectionId, updateListener)
-        playerIds.forEach { resolvedPlayerId ->
-            updateSubscriptionHub.subscribeToGame(connectionId, gameId, resolvedPlayerId)
-        }
-        joinedGames[gameId] = JoinedConnection(
-            connectionId = connectionId,
+        val game = requireGame(gameId)
+        joinedGame = JoinedGameConnection(
+            gameId = gameId,
+            playerIds = playerIds,
             updateListener = updateListener,
         )
-        val game = gameStore.getGame(gameId)
         return JoinedGameState(
             gameId = gameId,
             mapConfig = requireMapConfig(),
             playerSteps = playerIds.associateWith { resolvedPlayerId ->
-                game.toSteps(resolvedPlayerId)
+                GameMgr.toViewSteps(game.steps, resolvedPlayerId)
             },
-            activePlayerId = game.gameState.currentPlayerId,
+            activePlayerId = game.steps.last().gameState.currentPlayerId,
         )
     }
 
     override fun leaveGame(gameId: String, playerIds: List<Int>) {
-        val joinedConnection = joinedGames.remove(gameId)
-        if (joinedConnection != null) {
-            updateSubscriptionHub.unsubscribeFromGame(joinedConnection.connectionId, gameId)
-            updateSubscriptionHub.unregisterConnection(joinedConnection.connectionId, joinedConnection.updateListener)
+        if (joinedGame?.gameId == gameId) {
+            joinedGame = null
         }
     }
 
     override fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult {
-        gameService.submitAction(gameId, action)
+        val game = requireGame(gameId)
+        val submitResult = GameMgr.submitAction(
+            existingSteps = game.steps,
+            mapConfig = requireMapConfig(),
+            gameId = gameId,
+            action = action,
+            continueAiTurns = true,
+        )
+        val submittedSteps = submitResult.submittedSteps
+        val aiSteps = submitResult.aiSteps
+        val newSteps = submittedSteps + aiSteps
+        if (newSteps.isNotEmpty()) {
+            game.steps += newSteps
+            val joinedConnection = joinedGame
+            if (joinedConnection?.gameId == gameId) {
+                publishSteps(
+                    updateListener = joinedConnection.updateListener,
+                    playerIds = joinedConnection.playerIds,
+                    steps = submittedSteps,
+                )
+                publishSteps(
+                    updateListener = joinedConnection.updateListener,
+                    playerIds = joinedConnection.playerIds,
+                    steps = aiSteps,
+                )
+            }
+        }
         return ClientSubmitActionResult.Accepted(resolvedAction = null)
     }
 
-    private data class JoinedConnection(
-        val connectionId: String,
+    private data class LocalGameHandle(
+        val gameId: String,
+        val initialGameState: GameState,
+        val steps: MutableList<GameStep>,
+    )
+
+    private data class JoinedGameConnection(
+        val gameId: String,
+        val playerIds: List<Int>,
         val updateListener: UpdateListener,
     )
 
+    private fun requireGame(gameId: String): LocalGameHandle =
+        activeGame?.takeIf { it.gameId == gameId }
+            ?: error("Local game $gameId was not found")
+
     private fun requireMapConfig(): MapConfig =
         mapConfig ?: error("LocalClientGameService mapConfig has not been configured")
+
+    private fun publishSteps(
+        updateListener: UpdateListener,
+        playerIds: List<Int>,
+        steps: List<GameStep>,
+    ) {
+        if (steps.isEmpty()) {
+            return
+        }
+        GameMgr.toPlayerUpdates(
+            steps = steps,
+            playerIds = playerIds,
+        ).forEach { update ->
+            updateListener.receive(GameUpdateMessage(update))
+        }
+    }
 
     private fun generateAiPlayerIds(
         localPlayerId: Int,

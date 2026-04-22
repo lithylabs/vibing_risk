@@ -6,6 +6,11 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.random.*
 
 object GameMgr {
+    data class SubmitResult(
+        val submittedSteps: List<GameStep>,
+        val aiSteps: List<GameStep>,
+    )
+
     fun convertToView(
         gameState: GameState,
         viewerPlayerId: Int,
@@ -69,26 +74,31 @@ object GameMgr {
     fun submitAction(
         existingSteps: List<GameStep>,
         mapConfig: MapConfig,
+        gameId: String,
         action: GameAction,
-        random: Random = Random.Default,
-    ): List<GameStep> =
-        continueAiTurns(existingSteps + applyAction(existingSteps, mapConfig, action, random), mapConfig, random)
-            .drop(existingSteps.size)
-
-    fun submitPlayerAction(
-        existingSteps: List<GameStep>,
-        mapConfig: MapConfig,
-        action: GameAction,
-        random: Random = Random.Default,
-    ): List<GameStep> =
-        applyAction(existingSteps, mapConfig, action, random)
-
-    fun continueAiActions(
-        existingSteps: List<GameStep>,
-        mapConfig: MapConfig,
-        random: Random = Random.Default,
-    ): List<GameStep> =
-        continueAiTurns(existingSteps, mapConfig, random).drop(existingSteps.size)
+        continueAiTurns: Boolean = true,
+    ): SubmitResult {
+        val random = Random(seedFor(gameId, action.actionIndex))
+        val submittedSteps = submitPlayerAction(
+            existingSteps = existingSteps,
+            mapConfig = mapConfig,
+            action = action,
+            random = random,
+        )
+        val aiSteps = if (continueAiTurns) {
+            continueAiActions(
+                existingSteps = existingSteps + submittedSteps,
+                mapConfig = mapConfig,
+                random = random,
+            )
+        } else {
+            emptyList()
+        }
+        return SubmitResult(
+            submittedSteps = submittedSteps,
+            aiSteps = aiSteps,
+        )
+    }
 
     fun appendResolvedActions(
         existingSteps: List<GameStep>,
@@ -196,4 +206,22 @@ object GameMgr {
         }
 
     private const val MAX_AI_ACTIONS_PER_SUBMISSION = 500
+
+    private fun seedFor(gameId: String, actionIndex: Int): Int =
+        "$gameId:$actionIndex".hashCode()
+
+    private fun submitPlayerAction(
+        existingSteps: List<GameStep>,
+        mapConfig: MapConfig,
+        action: GameAction,
+        random: Random,
+    ): List<GameStep> =
+        applyAction(existingSteps, mapConfig, action, random)
+
+    private fun continueAiActions(
+        existingSteps: List<GameStep>,
+        mapConfig: MapConfig,
+        random: Random,
+    ): List<GameStep> =
+        continueAiTurns(existingSteps, mapConfig, random).drop(existingSteps.size)
 }
