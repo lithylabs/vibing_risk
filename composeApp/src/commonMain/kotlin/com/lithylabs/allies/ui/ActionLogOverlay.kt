@@ -74,21 +74,29 @@ private fun describeAction(
         is GameAction.StartGame -> "Game started"
         is GameAction.AdjustDraftTroops -> "$playerLabel adjusted ${action.numberTroops} on ${countryName(action.country)}"
         is GameAction.TargetCountry -> "$playerLabel targeted ${countryName(action.targetCountry)}"
-        is GameAction.AttackCountry -> if (action.conquered) {
-            "$playerLabel conquered ${countryName(action.defenderCountry)} from ${countryName(action.attackerCountry)}"
-        } else {
-            "$playerLabel attacked ${countryName(action.defenderCountry)} from ${countryName(action.attackerCountry)}"
+        is GameAction.AttackCountry -> when {
+            action.killedPlayerId != null -> {
+                val killedPlayerId = action.killedPlayerId ?: error("Missing killedPlayerId")
+                "$playerLabel eliminated Player ${killedPlayerId + 1} at ${countryName(action.defenderCountry)}"
+            }
+            action.resumedDraft ->
+                "$playerLabel conquered ${countryName(action.defenderCountry)} and resumed draft"
+            action.conquered ->
+                "$playerLabel conquered ${countryName(action.defenderCountry)} from ${countryName(action.attackerCountry)}"
+            else ->
+                "$playerLabel attacked ${countryName(action.defenderCountry)} from ${countryName(action.attackerCountry)}"
         }
         is GameAction.MoveConqueredTroops -> "$playerLabel moved ${action.movedTroops} troops"
-        is GameAction.PlayerEliminated -> "$playerLabel eliminated Player ${action.eliminatedPlayerId + 1}"
-        is GameAction.ResumeDraft -> "$playerLabel resumed draft"
-        is GameAction.AwardCard -> "$playerLabel drew a card"
         is GameAction.TargetFortifyCountry -> "$playerLabel targeted fortify to ${countryName(action.targetCountry)}"
         is GameAction.CancelFortify -> "$playerLabel canceled fortify"
         is GameAction.FortifyCountry -> "$playerLabel fortified ${countryName(action.targetCountry)}"
         is GameAction.TradeCards -> "$playerLabel traded cards for ${action.troopBonus} troops"
         is GameAction.EndDraft -> "$playerLabel ended draft"
         is GameAction.EndAttack -> "$playerLabel ended attack"
-        is GameAction.EndTurn -> "$playerLabel ended turn"
+        is GameAction.EndTurn -> if (action.awardedCardId != null) {
+            "$playerLabel ended turn and drew a card"
+        } else {
+            "$playerLabel ended turn"
+        }
     }
 }

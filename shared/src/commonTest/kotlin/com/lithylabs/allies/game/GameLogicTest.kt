@@ -449,7 +449,15 @@ class GameLogicTest {
 
         assertEquals(listOf(card), nextPlayerState.cardHands.getValue(0))
         assertTrue(nextPlayerState.cardDeck.isEmpty())
-        assertEquals(GameAction.EndTurn(3, playerId = 0, nextPlayerId = 0), ended.actions.single())
+        assertEquals(
+            GameAction.EndTurn(
+                actionIndex = 3,
+                playerId = 0,
+                nextPlayerId = 0,
+                awardedCardId = card.id,
+            ),
+            ended.actions.single(),
+        )
     }
 
     @Test
@@ -480,15 +488,12 @@ class GameLogicTest {
 
         assertEquals(listOf(attackerCard) + defenderCards, updatedState.cardHands.getValue(0))
         assertTrue(updatedState.cardHands.getValue(1).isEmpty())
-        assertEquals(
-            GameAction.PlayerEliminated(
-                actionIndex = 2,
-                eliminatedPlayerId = 1,
-                eliminatedByPlayerId = 0,
-                transferredCardIds = defenderCards.map { it.id },
-            ),
-            applied.actions.last(),
-        )
+        assertEquals(1, applied.actions.size)
+        val resolvedAttack = applied.actions.single() as GameAction.AttackCountry
+        assertTrue(resolvedAttack.conquered)
+        assertEquals(1, resolvedAttack.killedPlayerId)
+        assertEquals(defenderCards.map { it.id }, resolvedAttack.conquestCards)
+        assertFalse(resolvedAttack.resumedDraft)
     }
 
     @Test
@@ -517,10 +522,12 @@ class GameLogicTest {
             random = Random(1),
         )
         val updatedState = applied.gameState
-        val resumeDraftAction = applied.actions.last()
         val currentState = GameLogic.projectCurrentState(updatedState)
 
-        assertTrue(resumeDraftAction is GameAction.ResumeDraft)
+        val resolvedAttack = applied.actions.single() as GameAction.AttackCountry
+        assertTrue(resolvedAttack.resumedDraft)
+        assertEquals(defenderCards.map { it.id }, resolvedAttack.conquestCards)
+        assertEquals(1, resolvedAttack.killedPlayerId)
         assertEquals(TurnPhase.Draft, currentState.phase)
         assertEquals(attackerCards + defenderCards, updatedState.cardHands.getValue(0))
         assertTrue(updatedState.cardHands.getValue(1).isEmpty())

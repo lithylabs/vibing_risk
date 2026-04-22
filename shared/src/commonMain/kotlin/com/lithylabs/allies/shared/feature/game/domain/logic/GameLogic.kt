@@ -140,31 +140,14 @@ object GameLogic {
     ): AppliedGameSteps {
         val currentState = projectCurrentState(gameState)
         val resolvedAction = resolveAction(gameState, actionHistory, currentState, mapConfig, action, random)
-        val eliminatedPlayerCardTransfer = (resolvedAction as? GameAction.AttackCountry)
-            ?.let { attack -> eliminatedPlayerCardTransfer(gameState, currentState, attack) }
-        val sideEffects = buildList {
-            if (eliminatedPlayerCardTransfer != null) {
-                add(eliminatedPlayerCardTransfer.toAction(resolvedAction.actionIndex + size + 1))
-                if (eliminatedPlayerCardTransfer.shouldResumeDraft) {
-                    add(GameAction.ResumeDraft(resolvedAction.actionIndex + size + 1))
-                }
-            }
-        }
-        val actions = listOf(resolvedAction) + sideEffects
-        validateActionIndices(actionHistory, actions)
-        val projectedState = actions.fold(gameState) { updatedState, actionToApply ->
-            applyActionResult(updatedState, actionToApply, actionHistory + actions.takeWhile { it != actionToApply })
-        }
-        val updatedState = when (resolvedAction) {
-            is GameAction.TradeCards -> applyTradeToCardState(projectedState, currentState.playerId, resolvedAction)
-            is GameAction.AttackCountry -> applyEliminatedPlayerCardTransfer(projectedState, eliminatedPlayerCardTransfer)
-            else -> projectedState
-        }
+        validateActionIndices(actionHistory, listOf(resolvedAction))
+        val projectedState = applyActionResult(gameState, resolvedAction, actionHistory)
+        val updatedState = applyActionSideEffect(projectedState, resolvedAction)
         return AppliedGameSteps(
             steps = buildAppliedSteps(
                 initialGameState = gameState,
-                actions = actions.dropLast(1),
-                finalAction = actions.last(),
+                actions = emptyList(),
+                finalAction = resolvedAction,
                 finalGameState = updatedState,
             )
         )
@@ -187,7 +170,7 @@ object GameLogic {
             when (action) {
                 is GameAction.StartGame -> action.playerId == currentState.playerId
                 is GameAction.EndTurn -> true
-                is GameAction.ResumeDraft -> true
+                is GameAction.AttackCountry -> action.resumedDraft
                 else -> false
             }
         }
@@ -213,7 +196,7 @@ object GameLogic {
             when (action) {
                 is GameAction.StartGame -> action.playerId == currentState.playerId
                 is GameAction.EndTurn -> true
-                is GameAction.ResumeDraft -> true
+                is GameAction.AttackCountry -> action.resumedDraft
                 else -> false
             }
         }
@@ -279,8 +262,9 @@ object GameLogic {
         val (nextPlayerId, startsNextRound) = nextPlayerTurn(gameState.playerOrder, currentState.playerId, completedMap)
         val endTurnAction = GameAction.EndTurn(
             actionIndex = nextActionIndex(actionHistory),
-            nextPlayerId = nextPlayerId,
             playerId = currentState.playerId,
+            nextPlayerId = nextPlayerId,
+            awardedCardId = cardAward?.card?.id,
         )
         validateActionIndices(actionHistory, listOf(endTurnAction))
         val completedState = applyActionResult(gameState, endTurnAction, actionHistory)
@@ -432,13 +416,19 @@ object GameLogic {
             requireCanAttack(currentState, mapConfig, action.attackerCountry, action.defenderCountry)
             val attackerState = currentState.map.getValue(action.attackerCountry)
             val defenderState = currentState.map.getValue(action.defenderCountry)
-            AttackResolver.resolve(
+            val resolvedAttack = AttackResolver.resolve(
                 actionIndex = action.actionIndex,
                 attackerCountry = action.attackerCountry,
                 defenderCountry = action.defenderCountry,
                 attackerTroops = attackerState.troopCount,
                 defenderTroops = defenderState.troopCount,
                 random = random,
+            )
+            val transfer = eliminatedPlayerCardTransfer(gameState, currentState, resolvedAttack)
+            resolvedAttack.copy(
+                killedPlayerId = transfer?.defenderPlayerId,
+                conquestCards = transfer?.transferredCardIds.orEmpty(),
+                resumedDraft = transfer?.shouldResumeDraft == true,
             )
         }
 
@@ -455,15 +445,6 @@ object GameLogic {
             }
             action
         }
-
-        is GameAction.PlayerEliminated -> action
-
-        is GameAction.ResumeDraft -> {
-            require(currentState.phase == TurnPhase.Attack) { "Can only resume draft during the attack phase." }
-            action
-        }
-
-        is GameAction.AwardCard -> action
 
         is GameAction.TargetFortifyCountry -> {
             require(currentState.phase == TurnPhase.Fortify) { "Countries can only be targeted for fortify during the fortify phase." }
@@ -551,6 +532,7 @@ object GameLogic {
                         it.copy(troopCount = action.defenderTroops - action.defenderLosses)
                     }
                 },
+            phase = if (action.resumedDraft) TurnPhase.Draft else gameState.phase,
         )
 
         is GameAction.MoveConqueredTroops -> {
@@ -566,12 +548,6 @@ object GameLogic {
                     },
             )
         }
-
-        is GameAction.PlayerEliminated -> gameState
-
-        is GameAction.ResumeDraft -> gameState.copy(phase = TurnPhase.Draft)
-
-        is GameAction.AwardCard -> gameState
 
         is GameAction.TargetFortifyCountry -> gameState
 
@@ -603,8 +579,8 @@ object GameLogic {
         action: GameAction,
     ): GameState = when (action) {
         is GameAction.TradeCards -> applyTradeToCardState(gameState, gameState.currentPlayerId, action)
-        is GameAction.PlayerEliminated -> applyPlayerEliminatedAction(gameState, action)
-        is GameAction.AwardCard -> applyAwardCardAction(gameState, action)
+        is GameAction.AttackCountry -> applyConquestCardTransfer(gameState, action)
+        is GameAction.EndTurn -> applyAwardCard(gameState, action)
         else -> gameState
     }
 
@@ -654,14 +630,7 @@ object GameLogic {
         val defenderPlayerId: Int,
         val transferredCardIds: List<String>,
         val shouldResumeDraft: Boolean,
-    ) {
-        fun toAction(actionIndex: Int): GameAction.PlayerEliminated = GameAction.PlayerEliminated(
-            actionIndex = actionIndex,
-            eliminatedPlayerId = defenderPlayerId,
-            eliminatedByPlayerId = attackerPlayerId,
-            transferredCardIds = transferredCardIds,
-        )
-    }
+    )
 
     private fun eliminatedPlayerCardTransfer(
         gameState: GameState,
@@ -698,48 +667,40 @@ object GameLogic {
         )
     }
 
-    private fun applyEliminatedPlayerCardTransfer(
+    private fun applyConquestCardTransfer(
         gameState: GameState,
-        transfer: EliminatedPlayerCardTransfer?,
+        action: GameAction.AttackCountry,
     ): GameState {
-        if (transfer == null) return gameState
+        val defenderPlayerId = action.killedPlayerId ?: return gameState
+        if (action.conquestCards.isEmpty()) {
+            return gameState
+        }
 
-        val attackerCards = gameState.cardHands[transfer.attackerPlayerId].orEmpty()
-        val defenderCards = gameState.cardHands[transfer.defenderPlayerId].orEmpty()
-        return gameState.copy(
-            cardHands = gameState.cardHands +
-                (transfer.attackerPlayerId to (attackerCards + defenderCards)) +
-                (transfer.defenderPlayerId to emptyList()),
-        )
-    }
-
-    private fun applyPlayerEliminatedAction(
-        gameState: GameState,
-        action: GameAction.PlayerEliminated,
-    ): GameState {
-        val transferredCardIds = action.transferredCardIds.toSet()
-        val attackerCards = gameState.cardHands[action.eliminatedByPlayerId].orEmpty()
-        val defenderCards = gameState.cardHands[action.eliminatedPlayerId].orEmpty()
+        val attackerPlayerId = gameState.map.getValue(action.defenderCountry).ownerId
+        val transferredCardIds = action.conquestCards.toSet()
+        val attackerCards = gameState.cardHands[attackerPlayerId].orEmpty()
+        val defenderCards = gameState.cardHands[defenderPlayerId].orEmpty()
         val transferredCards = defenderCards.filter { it.id in transferredCardIds }
         return gameState.copy(
             cardHands = gameState.cardHands +
-                (action.eliminatedByPlayerId to (attackerCards + transferredCards)) +
-                (action.eliminatedPlayerId to defenderCards.filterNot { it.id in transferredCardIds }),
+                (attackerPlayerId to (attackerCards + transferredCards)) +
+                (defenderPlayerId to defenderCards.filterNot { it.id in transferredCardIds }),
         )
     }
 
-    private fun applyAwardCardAction(
+    private fun applyAwardCard(
         gameState: GameState,
-        action: GameAction.AwardCard,
+        action: GameAction.EndTurn,
     ): GameState {
-        val card = gameState.cardDeck.firstOrNull { it.id == action.cardId }
-            ?: gameState.cardDiscards.firstOrNull { it.id == action.cardId }
+        val cardId = action.awardedCardId ?: return gameState
+        val card = gameState.cardDeck.firstOrNull { it.id == cardId }
+            ?: gameState.cardDiscards.firstOrNull { it.id == cardId }
             ?: return gameState
-        val awardedHand = gameState.cardHands[action.awardedPlayerId].orEmpty() + card
+        val awardedHand = gameState.cardHands[action.playerId].orEmpty() + card
         return gameState.copy(
-            cardDeck = gameState.cardDeck.filterNot { it.id == action.cardId },
-            cardDiscards = gameState.cardDiscards.filterNot { it.id == action.cardId },
-            cardHands = gameState.cardHands + (action.awardedPlayerId to awardedHand),
+            cardDeck = gameState.cardDeck.filterNot { it.id == cardId },
+            cardDiscards = gameState.cardDiscards.filterNot { it.id == cardId },
+            cardHands = gameState.cardHands + (action.playerId to awardedHand),
         )
     }
 

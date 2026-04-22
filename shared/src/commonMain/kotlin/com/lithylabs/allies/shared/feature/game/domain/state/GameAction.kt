@@ -44,6 +44,9 @@ sealed interface GameAction {
         val defenderLosses: Int = 0,
         val conquered: Boolean = false,
         val movedTroops: Int = 0,
+        val killedPlayerId: Int? = null,
+        val conquestCards: List<String> = emptyList(),
+        val resumedDraft: Boolean = false,
         override val playerId: Int = 0,
     ) : GameAction
 
@@ -54,29 +57,6 @@ sealed interface GameAction {
         val remainingTroops: Int,
         val movedTroops: Int,
         override val playerId: Int = 0,
-    ) : GameAction
-
-    @Serializable
-    data class PlayerEliminated(
-        override val actionIndex: Int,
-        val eliminatedPlayerId: Int,
-        val eliminatedByPlayerId: Int,
-        val transferredCardIds: List<String>,
-        override val playerId: Int = eliminatedByPlayerId,
-    ) : GameAction
-
-    @Serializable
-    data class ResumeDraft(
-        override val actionIndex: Int,
-        override val playerId: Int = 0,
-    ) : GameAction
-
-    @Serializable
-    data class AwardCard(
-        override val actionIndex: Int,
-        val awardedPlayerId: Int,
-        val cardId: String,
-        override val playerId: Int = awardedPlayerId,
     ) : GameAction
 
     @Serializable
@@ -127,6 +107,7 @@ sealed interface GameAction {
         override val actionIndex: Int,
         override val playerId: Int = 0,
         val nextPlayerId: Int = playerId,
+        val awardedCardId: String? = null,
     ) : GameAction
 }
 
@@ -138,9 +119,6 @@ fun GameAction.withPlayerId(
     is GameAction.TargetCountry -> copy(playerId = playerId)
     is GameAction.AttackCountry -> copy(playerId = playerId)
     is GameAction.MoveConqueredTroops -> copy(playerId = playerId)
-    is GameAction.PlayerEliminated -> copy(playerId = playerId)
-    is GameAction.ResumeDraft -> copy(playerId = playerId)
-    is GameAction.AwardCard -> copy(playerId = playerId)
     is GameAction.TargetFortifyCountry -> copy(playerId = playerId)
     is GameAction.CancelFortify -> copy(playerId = playerId)
     is GameAction.FortifyCountry -> copy(playerId = playerId)
