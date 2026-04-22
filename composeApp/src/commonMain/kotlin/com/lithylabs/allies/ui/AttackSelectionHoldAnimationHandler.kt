@@ -17,6 +17,12 @@ class AttackSelectionHoldAnimationHandler : GameActionAnimationHandler {
         val actor = context.worldMapScene.createAttackSelectionHoldActor(
             attackerCountryId = action.attackerCountry,
             defenderCountryId = action.defenderCountry,
+            targetBorderColor = if (action.conquered) {
+                context.defenderBorderColorForConquer(action)
+            } else {
+                null
+            },
+            animationDurationMillis = context.animationDurationMillis,
             onFinished = { finishedActor -> context.actorManager.remove(finishedActor) },
         )
         context.actorManager.add(actor)

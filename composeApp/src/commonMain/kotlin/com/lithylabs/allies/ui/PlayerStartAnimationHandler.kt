@@ -14,6 +14,7 @@ class PlayerStartAnimationHandler : GameActionAnimationHandler {
         context.worldMapScene.createPlayerStartActor(
             playerId = action.playerId,
             isLocalPlayer = action.playerId == context.localPlayerId,
+            animationDurationMillis = context.animationDurationMillis,
             onFinished = { actor -> context.actorManager.remove(actor) },
         )?.let { actor -> context.actorManager.add(actor) }
     }

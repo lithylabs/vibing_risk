@@ -2,11 +2,13 @@ package com.lithylabs.allies.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.*
+import androidx.compose.ui.unit.*
 import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
@@ -26,6 +28,8 @@ fun GameScreen(
     hudController: HudController,
     worldMap: MapConfig,
     requiresReadyHandoff: Boolean,
+    playbackSpeed: PlaybackSpeed,
+    onPlaybackSpeedChange: (PlaybackSpeed) -> Unit,
     modifier: Modifier = Modifier,
     onExit: () -> Unit = {},
 ) {
@@ -82,9 +86,10 @@ fun GameScreen(
     val actorManager = remember(kubriko) { kubriko.get(ActorManager::class) }
     val viewportSize by viewportManager.size.collectAsState()
     var hasAppliedInitialFit by remember(worldMap) { mutableStateOf(false) }
-    val animationCoordinator = remember(worldMapScene, actorManager, localPlayerId) {
+    val animationCoordinator = remember(worldMapScene, actorManager, localPlayerId, playbackSpeed) {
         GameActionAnimationCoordinator(
             localPlayerId = localPlayerId,
+            playbackSpeed = playbackSpeed,
             worldMapScene = worldMapScene,
             actorManager = actorManager,
             initialActionCount = hudState.actions.size,
@@ -115,7 +120,7 @@ fun GameScreen(
     }
 
     LaunchedEffect(hudState.actions, animationCoordinator) {
-        animationCoordinator.update(hudState.actions)
+        animationCoordinator.update(gameView, hudState.actions)
     }
 
     LaunchedEffect(mapState.uiState, hudState.actions, animationCoordinator) {
@@ -182,10 +187,23 @@ fun GameScreen(
                 onTrade = { cards -> hudController.tradeCards(cards) },
             )
         }
-        ActionLogOverlay(
-            actions = recentActionDescriptions(hudState.actions, worldMap),
-            modifier = Modifier.align(Alignment.BottomStart),
-        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(12.dp)
+                .widthIn(min = 260.dp, max = 420.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PlaybackSpeedHeader(
+                playbackSpeed = playbackSpeed,
+                modifier = Modifier.fillMaxWidth(),
+                onPlaybackSpeedChange = onPlaybackSpeedChange,
+            )
+            ActionLogOverlay(
+                actions = recentActionDescriptions(hudState.actions, worldMap),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         PlayerSummaryOverlay(
             summaries = playerSummaries(gameView, currentState),
             currentPlayerId = currentState.playerId,
@@ -230,6 +248,54 @@ fun GameScreen(
 
 private fun activePlayerIds(countries: Map<String, CountryView>): Set<Int> =
     countries.values.map { it.ownerId }.toSet()
+
+@Composable
+private fun PlaybackSpeedHeader(
+    playbackSpeed: PlaybackSpeed,
+    modifier: Modifier = Modifier,
+    onPlaybackSpeedChange: (PlaybackSpeed) -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.small,
+        tonalElevation = 2.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "AI speed",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PlaybackSpeed.entries.forEach { speed ->
+                    val selected = speed == playbackSpeed
+                    Text(
+                        text = speed.label,
+                        style = if (selected) {
+                            MaterialTheme.typography.titleSmall
+                        } else {
+                            MaterialTheme.typography.bodySmall
+                        },
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.clickable { onPlaybackSpeedChange(speed) },
+                    )
+                }
+            }
+        }
+    }
+}
 
 internal fun GameView.withPendingConqueredTroopMovePreview(
     actions: List<GameAction>,

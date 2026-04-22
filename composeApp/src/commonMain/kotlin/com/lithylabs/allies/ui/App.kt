@@ -3,6 +3,7 @@ package com.lithylabs.allies.ui
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.tooling.preview.*
+import com.lithylabs.allies.*
 import com.lithylabs.allies.local.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 
@@ -13,6 +14,7 @@ fun App() {
         val clientGameService = remember { LocalClientGameService() }
         var screen by remember { mutableStateOf(AppScreen.HOME) }
         var playerCount by remember { mutableStateOf(GameLogic.DEFAULT_PLAYER_IDS.size) }
+        var playbackSpeed by remember { mutableStateOf(PlaybackSpeed.Normal) }
         var currentGameId by remember { mutableStateOf<String?>(null) }
         var currentPlayerIds by remember { mutableStateOf<List<Int>>(emptyList()) }
         when (screen) {
@@ -25,7 +27,7 @@ fun App() {
                         playerId = clientGameService.playerId,
                         numberAis = aiCount,
                     )
-                    currentPlayerIds = listOf(clientGameService.playerId) + (0 until aiCount)
+                    currentPlayerIds = listOf(clientGameService.playerId)
                     screen = AppScreen.GAME
                 },
                 onStartRemote = {
@@ -34,7 +36,7 @@ fun App() {
                         playerId = clientGameService.playerId,
                         numberAis = aiCount,
                     )
-                    currentPlayerIds = listOf(clientGameService.playerId) + (0 until aiCount)
+                    currentPlayerIds = listOf(clientGameService.playerId)
                     screen = AppScreen.GAME
                 },
             )
@@ -42,6 +44,8 @@ fun App() {
                 clientGameService = clientGameService,
                 gameId = currentGameId ?: return@MaterialTheme,
                 playerIds = currentPlayerIds,
+                playbackSpeed = playbackSpeed,
+                onPlaybackSpeedChange = { playbackSpeed = it },
                 onExit = {
                     currentGameId = null
                     currentPlayerIds = emptyList()

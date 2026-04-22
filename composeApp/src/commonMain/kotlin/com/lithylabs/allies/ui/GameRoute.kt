@@ -8,6 +8,8 @@ internal fun GameRoute(
     clientGameService: ClientGameService,
     gameId: String,
     playerIds: List<Int>,
+    playbackSpeed: PlaybackSpeed,
+    onPlaybackSpeedChange: (PlaybackSpeed) -> Unit,
     onExit: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -17,7 +19,11 @@ internal fun GameRoute(
             gameId = gameId,
             playerIds = playerIds,
             scope = scope,
+            initialPlaybackSpeed = playbackSpeed,
         )
+    }
+    LaunchedEffect(gameController, playbackSpeed) {
+        gameController.setPlaybackSpeed(playbackSpeed)
     }
     DisposableEffect(gameController) {
         onDispose { gameController.dispose() }
@@ -27,6 +33,8 @@ internal fun GameRoute(
         hudController = gameController.hudController,
         worldMap = gameController.worldMap,
         requiresReadyHandoff = gameController.requiresReadyHandoff,
+        playbackSpeed = playbackSpeed,
+        onPlaybackSpeedChange = onPlaybackSpeedChange,
         onExit = onExit,
     )
 }

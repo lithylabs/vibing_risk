@@ -18,6 +18,7 @@ class DraftTroopAnimationHandler : GameActionAnimationHandler {
         context.worldMapScene.createDraftTroopPopupActor(
             countryId = action.country,
             delta = action.numberTroops,
+            animationDurationMillis = context.animationDurationMillis,
             onFinished = { actor -> context.actorManager.remove(actor) },
         )?.let { actor -> context.actorManager.add(actor) }
     }

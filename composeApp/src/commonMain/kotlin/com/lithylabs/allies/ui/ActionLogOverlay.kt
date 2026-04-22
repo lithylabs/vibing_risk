@@ -19,7 +19,6 @@ internal fun ActionLogOverlay(
 
     Surface(
         modifier = modifier
-            .padding(12.dp)
             .widthIn(min = 260.dp, max = 420.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
         contentColor = MaterialTheme.colorScheme.onSurface,

@@ -16,6 +16,7 @@ class GameControllerTest {
             gameId = "test",
             playerIds = listOf(0, 1),
             scope = CoroutineScope(SupervisorJob()),
+            initialPlaybackSpeed = PlaybackSpeed.Normal,
         )
 
         controller.hudController.endPhase()
@@ -73,6 +74,7 @@ class GameControllerTest {
             gameId = "test",
             playerIds = listOf(0, 1),
             scope = CoroutineScope(SupervisorJob()),
+            initialPlaybackSpeed = PlaybackSpeed.Normal,
         )
 
         val accepted = controller.submitAction(
@@ -135,6 +137,7 @@ class GameControllerTest {
             gameId = "test",
             playerIds = listOf(0),
             scope = CoroutineScope(SupervisorJob()),
+            initialPlaybackSpeed = PlaybackSpeed.Normal,
         )
 
         controller.mapController.clickCountry("a", isDoubleClick = false)
@@ -184,6 +187,7 @@ class GameControllerTest {
             gameId = "test",
             playerIds = listOf(0),
             scope = CoroutineScope(SupervisorJob()),
+            initialPlaybackSpeed = PlaybackSpeed.Normal,
         )
 
         controller.mapController.clickCountry("b", isDoubleClick = false)

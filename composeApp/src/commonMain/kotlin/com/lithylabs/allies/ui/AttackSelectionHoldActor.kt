@@ -9,13 +9,10 @@ class AttackSelectionHoldActor(
     geometry: WorldMapGeometry,
     private val attackerCountryId: String,
     private val defenderCountryId: String,
+    private val animationDurationMillis: Float,
     private val worldMapScene: WorldMapScene,
     private val onFinished: (AttackSelectionHoldActor) -> Unit,
 ) : Visible, Dynamic {
-    companion object {
-        private const val HOLD_DURATION_MS = 500f
-    }
-
     override val shouldClip = false
     override val isAlwaysActive = true
     override val drawingOrder = 100f
@@ -35,7 +32,7 @@ class AttackSelectionHoldActor(
         }
 
         elapsedMilliseconds += deltaTimeInMilliseconds
-        if (elapsedMilliseconds >= HOLD_DURATION_MS) {
+        if (elapsedMilliseconds >= animationDurationMillis) {
             finished = true
             worldMapScene.clearAttackSelectionHold(attackerCountryId, defenderCountryId)
             onFinished(this)

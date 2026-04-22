@@ -11,12 +11,25 @@ class GameController(
     private val gameId: String,
     private val playerIds: List<Int>,
     private val scope: CoroutineScope,
+    initialPlaybackSpeed: PlaybackSpeed,
 ) : PlayerSessionController.Coordinator {
+    override var playbackSpeed: PlaybackSpeed = initialPlaybackSpeed
+        private set
+
     private val updateListener = object : UpdateListener {
         override fun receive(message: UpdateMessage) {
             val update = (message as? GameUpdateMessage)?.update ?: return
-            sessionsByPlayerId[update.playerId]?.receive(message)
-            handleUpdate(update)
+            val sessionController = sessionsByPlayerId[update.playerId] ?: return
+            update.steps
+                .sortedBy { it.action.actionIndex }
+                .forEach { step ->
+                    val stepUpdate = PlayerGameUpdate(
+                        playerId = update.playerId,
+                        steps = listOf(step),
+                    )
+                    sessionController.receive(GameUpdateMessage(stepUpdate))
+                    handleUpdate(stepUpdate)
+                }
         }
     }
     private val joinedGameState: JoinedGameState = clientGameService.joinGame(gameId, playerIds, updateListener)
@@ -56,6 +69,10 @@ class GameController(
         clientGameService.leaveGame(gameId, playerIds)
         mapController.dispose()
         hudController.dispose()
+    }
+
+    fun setPlaybackSpeed(playbackSpeed: PlaybackSpeed) {
+        this.playbackSpeed = playbackSpeed
     }
 
     override fun submitAction(action: GameAction): GameActionResult {

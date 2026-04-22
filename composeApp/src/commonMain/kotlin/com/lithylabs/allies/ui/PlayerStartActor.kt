@@ -16,11 +16,11 @@ class PlayerStartActor(
     private val playerLabel: String,
     private val playerColor: Color,
     private val textColor: Color,
+    private val animationDurationMillis: Float,
     private val textMeasurer: TextMeasurer,
     private val onFinished: (PlayerStartActor) -> Unit,
 ) : Visible, Dynamic {
     companion object {
-        private const val ANIMATION_DURATION_MS = 1_300f
         private const val FADE_IN_PORTION = 0.2f
         private const val FADE_OUT_PORTION = 0.25f
         private const val TEXT_SCENE_SIZE = 14f
@@ -49,14 +49,14 @@ class PlayerStartActor(
         if (finished) return
 
         elapsedMilliseconds += deltaTimeInMilliseconds
-        if (elapsedMilliseconds >= ANIMATION_DURATION_MS) {
+        if (elapsedMilliseconds >= animationDurationMillis) {
             finished = true
             onFinished(this)
         }
     }
 
     override fun DrawScope.draw() {
-        val progress = (elapsedMilliseconds / ANIMATION_DURATION_MS).coerceIn(0f, 1f)
+        val progress = (elapsedMilliseconds / animationDurationMillis).coerceIn(0f, 1f)
         val alpha = overlayAlpha(progress)
         val yOffset = -FLOAT_DISTANCE * easeOutCubic(progress)
 
@@ -126,11 +126,6 @@ class PlayerStartActor(
             progress >= 1f - FADE_OUT_PORTION -> (1f - progress) / FADE_OUT_PORTION
             else -> 1f
         }.coerceIn(0f, 1f)
-
-    private fun easeOutCubic(progress: Float): Float {
-        val remaining = 1f - progress.coerceIn(0f, 1f)
-        return 1f - remaining * remaining * remaining
-    }
 
     private fun DrawScope.textStyle(
         sceneFontSize: Float,

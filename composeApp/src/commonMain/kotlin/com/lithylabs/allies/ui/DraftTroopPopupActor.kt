@@ -13,11 +13,11 @@ class DraftTroopPopupActor(
     private val shape: CountryShape,
     geometry: WorldMapGeometry,
     private val delta: Int,
+    private val animationDurationMillis: Float,
     private val textMeasurer: TextMeasurer,
     private val onFinished: (DraftTroopPopupActor) -> Unit,
 ) : Visible, Dynamic {
     companion object {
-        private const val ANIMATION_DURATION_MS = 1_000f
         private const val TEXT_SCENE_SIZE = 10f
         private const val SHADOW_OFFSET = 1.2f
         private const val START_SCALE = 0.8f
@@ -44,14 +44,14 @@ class DraftTroopPopupActor(
         }
 
         elapsedMilliseconds += deltaTimeInMilliseconds
-        if (elapsedMilliseconds >= ANIMATION_DURATION_MS) {
+        if (elapsedMilliseconds >= animationDurationMillis) {
             finished = true
             onFinished(this)
         }
     }
 
     override fun DrawScope.draw() {
-        val progress = (elapsedMilliseconds / ANIMATION_DURATION_MS).coerceIn(0f, 1f)
+        val progress = (elapsedMilliseconds / animationDurationMillis).coerceIn(0f, 1f)
         val easedProgress = easeOutCubic(progress)
         val alpha = 1f - progress
         val scale = lerpFloat(START_SCALE, END_SCALE, easedProgress)
@@ -99,14 +99,4 @@ class DraftTroopPopupActor(
         fontSize = (TEXT_SCENE_SIZE / density / fontScale).sp,
     )
 
-    private fun lerpFloat(
-        start: Float,
-        stop: Float,
-        fraction: Float,
-    ): Float = start + (stop - start) * fraction
-
-    private fun easeOutCubic(progress: Float): Float {
-        val remaining = 1f - progress.coerceIn(0f, 1f)
-        return 1f - remaining * remaining * remaining
-    }
 }

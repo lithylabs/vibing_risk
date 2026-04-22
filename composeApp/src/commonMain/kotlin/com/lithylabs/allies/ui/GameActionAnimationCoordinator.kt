@@ -1,11 +1,13 @@
 package com.lithylabs.allies.ui
 
+import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.ui.*
 import com.pandulapeter.kubriko.manager.*
 
 class GameActionAnimationCoordinator(
     private val localPlayerId: Int,
+    private val playbackSpeed: PlaybackSpeed,
     private val worldMapScene: WorldMapScene,
     private val actorManager: ActorManager,
     private val handlers: List<GameActionAnimationHandler> = listOf(
@@ -19,16 +21,24 @@ class GameActionAnimationCoordinator(
     initialActionCount: Int = 0,
 ) {
     private var previousActionCount = initialActionCount
+    private var previousGameView: GameView? = null
 
-    fun update(actions: List<GameAction>) {
+    fun update(
+        currentGameView: GameView,
+        actions: List<GameAction>,
+    ) {
         if (actions.size <= previousActionCount) {
             previousActionCount = actions.size
+            previousGameView = currentGameView
             return
         }
 
         val context = GameActionAnimationContext(
             actions = actions,
             localPlayerId = localPlayerId,
+            playbackSpeed = playbackSpeed,
+            previousGameView = previousGameView,
+            currentGameView = currentGameView,
             worldMapScene = worldMapScene,
             actorManager = actorManager,
         )
@@ -36,6 +46,7 @@ class GameActionAnimationCoordinator(
             handlers.forEach { handler -> handler.handle(action, context) }
         }
         previousActionCount = actions.size
+        previousGameView = currentGameView
     }
 
     fun updateUiState(
@@ -45,6 +56,9 @@ class GameActionAnimationCoordinator(
         val context = GameActionAnimationContext(
             actions = actions,
             localPlayerId = localPlayerId,
+            playbackSpeed = playbackSpeed,
+            previousGameView = previousGameView,
+            currentGameView = previousGameView ?: return,
             worldMapScene = worldMapScene,
             actorManager = actorManager,
         )

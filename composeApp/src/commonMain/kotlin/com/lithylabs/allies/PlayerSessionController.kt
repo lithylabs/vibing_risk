@@ -8,7 +8,7 @@ import com.lithylabs.allies.shared.service.*
 import com.lithylabs.allies.shared.ui.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.*
 
 class PlayerSessionController(
     val playerId: Int,
@@ -20,6 +20,7 @@ class PlayerSessionController(
 
     interface Coordinator {
         val requiresReadyHandoff: Boolean
+        val playbackSpeed: PlaybackSpeed
         fun submitAction(action: GameAction): GameActionResult
     }
 
@@ -262,27 +263,19 @@ class PlayerSessionController(
             return
         }
 
-        val firstActionIndex = advanceVisibleAction()
-        if (firstActionIndex == null) {
-            replayState = ReplayState.Idle
-            publishState()
-            return
-        }
-        replayState = ReplayState.Replaying(
-            currentActionIndex = firstActionIndex,
-            toActionIndex = latestActionIndex,
-        )
-        publishState()
-
         replayJob = scope.launch {
             while (hasUnseenActions()) {
-                delay(REPLAY_ACTION_DELAY)
-                val nextActionIndex = advanceVisibleAction() ?: break
-                replayState = ReplayState.Replaying(
-                    currentActionIndex = nextActionIndex,
-                    toActionIndex = latestActionIndex,
-                )
-                publishState()
+                nextReplayStep()?.let { (actionIndex, delayDuration) ->
+                    if (delayDuration > Duration.ZERO) {
+                        delay(delayDuration)
+                    }
+                    showThrough(actionIndex)
+                    replayState = ReplayState.Replaying(
+                        currentActionIndex = actionIndex,
+                        toActionIndex = latestActionIndex,
+                    )
+                    publishState()
+                } ?: break
             }
             markViewed(visibleActionIndex)
             replayState = ReplayState.Idle
@@ -307,17 +300,6 @@ class PlayerSessionController(
 
     fun hasUnseenActions(): Boolean =
         visibleActionIndex < latestActionIndex
-
-    fun advanceVisibleAction(): Int? {
-        if (!hasUnseenActions()) {
-            return null
-        }
-
-        val nextActionIndex = visibleActionIndex + 1
-        showThrough(nextActionIndex)
-        publishState()
-        return nextActionIndex
-    }
 
     override fun receive(message: UpdateMessage) {
         val update = (message as? GameUpdateMessage)?.update ?: return
@@ -548,7 +530,18 @@ class PlayerSessionController(
         }
     }
 
-    private companion object {
-        val REPLAY_ACTION_DELAY = 650.milliseconds
+    private fun nextReplayStep(): Pair<Int, Duration>? {
+        if (!hasUnseenActions()) {
+            return null
+        }
+        val nextActionIndex = visibleActionIndex + 1
+        val nextStep = latestSteps.firstOrNull { it.action.actionIndex == nextActionIndex } ?: return null
+        val nextPlayerType = nextStep.view.playerById[nextStep.action.playerId]?.playerType
+        val delayDuration = if (nextPlayerType == PlayerType.AI) {
+            coordinator?.playbackSpeed?.aiActionDelay ?: PlaybackSpeed.Normal.aiActionDelay
+        } else {
+            Duration.ZERO
+        }
+        return nextActionIndex to delayDuration
     }
 }

@@ -35,6 +35,7 @@ class AttackTroopLossAnimationHandler : GameActionAnimationHandler {
         context.worldMapScene.createDraftTroopPopupActor(
             countryId = countryId,
             delta = -lossCount,
+            animationDurationMillis = context.animationDurationMillis,
             onFinished = { actor -> context.actorManager.remove(actor) },
         )?.let { actor -> context.actorManager.add(actor) }
     }
