@@ -62,7 +62,7 @@ class GameController(
         if (!clientGameService.submitAction(gameId, action)) {
             return GameActionResult.Rejected("Action was rejected")
         }
-        return GameActionResult.Accepted(action)
+        return GameActionResult.Accepted(resolvedAction = null)
     }
 
     private fun bindSession(sessionController: PlayerSessionController) {

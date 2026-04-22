@@ -5,9 +5,8 @@ import com.lithylabs.allies.ui.*
 import kotlinx.coroutines.flow.*
 
 class MapController(
-    sessionController: PlayerSessionController,
+    private var sessionController: PlayerSessionController,
 ) {
-    private var sessionController = sessionController
     private val _state = MutableStateFlow(sessionController.state.value.toMapUiState())
     val state: StateFlow<MapUiState> = _state.asStateFlow()
     private var unsubscribe = sessionController.addStateListener(::onSessionStateChanged)
@@ -44,7 +43,9 @@ private fun PlayerSessionUiState.toMapUiState(): MapUiState =
         localPlayerId = playerId,
         gameView = gameView,
         currentState = currentState,
-        displayState = currentState.withPendingFortifyPreview(uiState),
+        displayState = currentState
+            .withPendingConqueredTroopMovePreview(actions, uiState)
+            .withPendingFortifyPreview(uiState),
         uiState = uiState,
         draftedTroopsByCountry = GameLogic.currentDraftTroopsByCountry(actions, currentState),
         inputEnabled = inputEnabled,

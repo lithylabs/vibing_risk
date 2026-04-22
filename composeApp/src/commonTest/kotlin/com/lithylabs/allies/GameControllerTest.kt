@@ -87,6 +87,112 @@ class GameControllerTest {
         assertEquals(4, controller.hudController.state.value.gameView.map.getValue("a").troopCount)
         assertEquals(2, controller.hudController.state.value.currentState.resources)
     }
+
+    @Test
+    fun `conquer clears stale attack target and selects conquered country`() {
+        val initialState = testGameState(startingResources = 0).copy(phase = TurnPhase.Attack)
+        val conqueredState = initialState.copy(
+            map = initialState.map +
+                ("a" to CountryState(ownerId = 0, troopCount = 2)) +
+                ("b" to CountryState(ownerId = 0, troopCount = 1)),
+        )
+        val joinedState = JoinedGameState(
+            gameId = "test",
+            mapConfig = testMapConfig(),
+            playerSteps = mapOf(
+                0 to listOf(step(initialStartTurn(initialState), initialState, 0)),
+            ),
+            activePlayerId = 0,
+        )
+        val clientGameService = FakeClientGameService(joinedState) { action, updateListener ->
+            if (action !is GameAction.AttackCountry) {
+                return@FakeClientGameService false
+            }
+            updateListener.receive(
+                GameUpdateMessage(
+                    PlayerGameUpdate(
+                        playerId = 0,
+                        steps = listOf(
+                            step(
+                                action.copy(
+                                    attackerCountry = "a",
+                                    defenderCountry = "b",
+                                    conquered = true,
+                                    movedTroops = 2,
+                                    attackerTroops = 3,
+                                ),
+                                conqueredState,
+                                0,
+                            )
+                        ),
+                    )
+                )
+            )
+            true
+        }
+        val controller = GameController(
+            clientGameService = clientGameService,
+            gameId = "test",
+            playerIds = listOf(0),
+            scope = CoroutineScope(SupervisorJob()),
+        )
+
+        controller.mapController.clickCountry("a", isDoubleClick = false)
+        controller.mapController.clickCountry("b", isDoubleClick = true)
+
+        val uiState = controller.mapController.state.value.uiState
+        assertEquals("b", uiState.selectedCountry)
+        assertNull(uiState.targetCountry)
+    }
+
+    @Test
+    fun `conquer troop slider previews moved troops on map`() {
+        val initialState = testGameState(startingResources = 0).copy(phase = TurnPhase.Attack)
+        val conqueredState = initialState.copy(
+            map = initialState.map +
+                ("a" to CountryState(ownerId = 0, troopCount = 2)) +
+                ("b" to CountryState(ownerId = 0, troopCount = 1)),
+        )
+        val joinedState = JoinedGameState(
+            gameId = "test",
+            mapConfig = testMapConfig(),
+            playerSteps = mapOf(
+                0 to listOf(
+                    step(initialStartTurn(initialState), initialState, 0),
+                    step(
+                        GameAction.AttackCountry(
+                            actionIndex = 1,
+                            attackerCountry = "a",
+                            defenderCountry = "b",
+                            attackerTroops = 3,
+                            attackerLosses = 0,
+                            conquered = true,
+                            movedTroops = 1,
+                        ),
+                        conqueredState,
+                        0,
+                    ),
+                ),
+            ),
+            activePlayerId = 0,
+        )
+        val clientGameService = FakeClientGameService(joinedState) { action, _ ->
+            action is GameAction.MoveConqueredTroops
+        }
+        val controller = GameController(
+            clientGameService = clientGameService,
+            gameId = "test",
+            playerIds = listOf(0),
+            scope = CoroutineScope(SupervisorJob()),
+        )
+
+        controller.mapController.clickCountry("b", isDoubleClick = false)
+        controller.hudController.changeTroopSlider(2)
+
+        val displayState = controller.mapController.state.value.displayState
+        assertEquals(1, displayState.map.getValue("a").troopCount)
+        assertEquals(2, displayState.map.getValue("b").troopCount)
+    }
 }
 
 private fun handoffClientGameService(): ClientGameService {

@@ -231,6 +231,41 @@ fun GameScreen(
 private fun activePlayerIds(countries: Map<String, CountryView>): Set<Int> =
     countries.values.map { it.ownerId }.toSet()
 
+internal fun GameView.withPendingConqueredTroopMovePreview(
+    actions: List<GameAction>,
+    uiState: UiState,
+): GameView {
+    if (phase != TurnPhase.Attack) {
+        return this
+    }
+
+    val selectedCountry = uiState.selectedCountry ?: return this
+    val latestAttack = actions
+        .filterIsInstance<GameAction.AttackCountry>()
+        .lastOrNull()
+        ?.takeIf { it.conquered }
+        ?.takeIf { it.defenderCountry == selectedCountry }
+        ?: return this
+
+    val sourceState = map[latestAttack.attackerCountry] ?: return this
+    val targetState = map[latestAttack.defenderCountry] ?: return this
+    if (sourceState.ownerId != playerId || targetState.ownerId != playerId) {
+        return this
+    }
+
+    val movableTroops = latestAttack.attackerTroops - latestAttack.attackerLosses
+    if (movableTroops <= 1) {
+        return this
+    }
+
+    val movedTroops = uiState.troopSliderValue.coerceIn(1, movableTroops - 1)
+    return copy(
+        map = map +
+            (latestAttack.attackerCountry to sourceState.copy(troopCount = movableTroops - movedTroops)) +
+            (latestAttack.defenderCountry to targetState.copy(troopCount = movedTroops)),
+    )
+}
+
 internal fun GameView.withPendingFortifyPreview(uiState: UiState): GameView {
     if (phase != TurnPhase.Fortify) {
         return this
