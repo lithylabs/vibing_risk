@@ -19,12 +19,15 @@ fun App(
 ) {
     MaterialTheme {
         val navController = viewModel { AppNavController() }
-        val appContext = remember(appServices) {
+        val appContext = remember(appServices, navController) {
             AppContext(
                 localPlayerId = 0,
                 navController = navController,
                 localClientGameService = LocalClientGameService(),
-                remoteClientGameService = RemoteClientGameService(),
+                remoteClientGameService = RemoteClientGameService(
+                    updateHub = appServices.updateHub,
+                    gameApi = appServices.gameApi,
+                ),
             )
         }
         CompositionLocalProvider(LocalAppContext provides appContext) {

@@ -1,5 +1,6 @@
 package com.lithylabs.allies.remote
 
+import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.service.*
 import io.ktor.client.*
 import io.ktor.client.call.*
@@ -12,17 +13,29 @@ import kotlinx.serialization.json.*
 class HttpGameApi(
     private val baseUrl: String = "http://localhost:3000",
     private val client: HttpClient = defaultClient(),
-) {
+) : GameApi {
     private val json = Json {
         ignoreUnknownKeys = true
         classDiscriminator = "type"
     }
 
-    suspend fun login(request: GameServiceRequest.Login): GameServiceResponse.Login =
+    override suspend fun login(request: GameServiceRequest.Login): GameServiceResponse.Login =
         client.post("$baseUrl/game") {
             contentType(ContentType.Application.Json)
             setBody(json.encodeToString(GameServiceRequest.serializer(), request))
         }.body<GameServiceResponse.Login>()
+
+    override fun createGame(request: GameServiceRequest.CreateGame): GameServiceResponse.CreateGame =
+        throw UnsupportedOperationException("HttpGameApi.createGame is not implemented")
+
+    override fun joinGame(request: GameServiceRequest.JoinGame): GameServiceResponse.JoinGame =
+        throw UnsupportedOperationException("HttpGameApi.joinGame is not implemented")
+
+    override fun leaveGame(request: GameServiceRequest.LeaveGame): GameServiceResponse.LeaveGame =
+        throw UnsupportedOperationException("HttpGameApi.leaveGame is not implemented")
+
+    override fun submitAction(request: GameServiceRequest.SubmitAction): GameServiceResponse.SubmitAction =
+        throw UnsupportedOperationException("HttpGameApi.submitAction is not implemented")
 
     companion object {
         private fun defaultClient(): HttpClient =

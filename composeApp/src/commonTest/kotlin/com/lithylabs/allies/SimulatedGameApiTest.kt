@@ -15,7 +15,6 @@ class SimulatedGameApiTest {
         val updateSubscriptionHub = LocalUpdateSubscriptionHub()
         val gameApi = SimulatedGameApi(
             lambda = SimulatedGameServiceLambda(
-                mapConfig = testMapConfig(),
                 updateSubscriptionHub = updateSubscriptionHub,
             )
         )
@@ -23,6 +22,7 @@ class SimulatedGameApiTest {
             GameServiceRequest.CreateGame(
                 playerId = -1,
                 aiCount = 1,
+                mapConfig = testMapConfig(),
             )
         ).gameId
 

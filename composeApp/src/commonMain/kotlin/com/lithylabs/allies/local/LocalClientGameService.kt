@@ -5,29 +5,20 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
-import com.lithylabs.allies.ui.*
-import kotlinx.coroutines.*
 import kotlin.random.*
 
 class LocalClientGameService(
     override val playerId: Int = -1,
-    initialMapConfig: MapConfig? = null,
 ) : ClientGameService {
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var mapConfig: MapConfig? = initialMapConfig
     private var activeGame: LocalGameHandle? = null
     private var joinedGame: JoinedGameConnection? = null
     private var nextGameId = 1
 
-    init {
-        if (initialMapConfig == null) {
-            serviceScope.launch {
-                mapConfig = loadMapConfig()
-            }
-        }
-    }
-
-    override fun createGame(playerId: Int, numberAis: Int): String {
+    override fun createGame(
+        playerId: Int,
+        numberAis: Int,
+        mapConfig: MapConfig,
+    ): String {
         val playerIds = listOf(playerId) + generateAiPlayerIds(
             localPlayerId = playerId,
             aiCount = numberAis,
@@ -37,14 +28,14 @@ class LocalClientGameService(
         }
         val gameId = "local-${nextGameId++}"
         val initialGameState = GameLogic.initializeBoard(
-            mapConfig = requireMapConfig(),
+            mapConfig = mapConfig,
             playerIds = playerIds,
             playerControllers = playerControllers,
             random = Random(gameId.hashCode()),
         )
         activeGame = LocalGameHandle(
             gameId = gameId,
-            initialGameState = initialGameState,
+            mapConfig = mapConfig,
             steps = GameMgr.createGame(initialGameState).toMutableList(),
         )
         joinedGame = null
@@ -64,7 +55,7 @@ class LocalClientGameService(
         )
         return JoinedGameState(
             gameId = gameId,
-            mapConfig = requireMapConfig(),
+            mapConfig = game.mapConfig,
             playerSteps = playerIds.associateWith { resolvedPlayerId ->
                 GameMgr.toViewSteps(game.steps, resolvedPlayerId)
             },
@@ -82,7 +73,7 @@ class LocalClientGameService(
         val game = requireGame(gameId)
         val submitResult = GameMgr.submitAction(
             existingSteps = game.steps,
-            mapConfig = requireMapConfig(),
+            mapConfig = game.mapConfig,
             gameId = gameId,
             action = action,
             continueAiTurns = true,
@@ -111,7 +102,7 @@ class LocalClientGameService(
 
     private data class LocalGameHandle(
         val gameId: String,
-        val initialGameState: GameState,
+        val mapConfig: MapConfig,
         val steps: MutableList<GameStep>,
     )
 
@@ -124,9 +115,6 @@ class LocalClientGameService(
     private fun requireGame(gameId: String): LocalGameHandle =
         activeGame?.takeIf { it.gameId == gameId }
             ?: error("Local game $gameId was not found")
-
-    private fun requireMapConfig(): MapConfig =
-        mapConfig ?: error("LocalClientGameService mapConfig has not been configured")
 
     private fun publishSteps(
         updateListener: UpdateListener,

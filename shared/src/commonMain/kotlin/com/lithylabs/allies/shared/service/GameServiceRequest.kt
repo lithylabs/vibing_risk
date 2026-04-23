@@ -1,6 +1,7 @@
 package com.lithylabs.allies.shared.service
 
 import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlinx.serialization.*
 
 @Serializable
@@ -16,6 +17,7 @@ sealed class GameServiceRequest {
     data class CreateGame(
         val playerId: Int,
         val aiCount: Int,
+        val mapConfig: MapConfig,
     ) : GameServiceRequest()
 
     @Serializable

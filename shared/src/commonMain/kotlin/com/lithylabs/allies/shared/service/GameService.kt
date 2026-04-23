@@ -8,12 +8,12 @@ import kotlin.random.*
 class GameService(
     private val gameStore: GameStore,
     private val updateSubscriptionHub: UpdateSubscriptionHub,
-    private val mapConfig: MapConfig,
 ) {
     fun createGame(
         gameId: String,
         playerIds: List<Int>,
         playerControllers: Map<Int, PlayerController>,
+        mapConfig: MapConfig,
         initialTroopsPerPlayer: Int = 0,
     ): GameEntity {
         val resolvedInitialTroopsPerPlayer = initialTroopsPerPlayer.takeIf { it > 0 }
@@ -27,6 +27,7 @@ class GameService(
         )
         val game = GameEntity(
             id = gameId,
+            mapConfig = mapConfig,
             initialGameState = initialGameState,
             steps = GameMgr.createGame(initialGameState),
         )
@@ -44,7 +45,7 @@ class GameService(
         val game = gameStore.getGame(gameId)
         val submitResult = GameMgr.submitAction(
             existingSteps = game.steps,
-            mapConfig = mapConfig,
+            mapConfig = game.mapConfig,
             gameId = gameId,
             action = action,
             continueAiTurns = continueAiTurns,

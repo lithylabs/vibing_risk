@@ -8,7 +8,7 @@ import androidx.compose.ui.tooling.preview.*
 import com.lithylabs.allies.ui.*
 
 class MainActivity : ComponentActivity() {
-    private val appServices = AppServices()
+    private val appServices = createAppServices()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -23,5 +23,5 @@ class MainActivity : ComponentActivity() {
 @Preview
 @Composable
 fun AppAndroidPreview() {
-    App(appServices = AppServices())
+    App(appServices = createAppServices())
 }

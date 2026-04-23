@@ -6,7 +6,7 @@ import com.lithylabs.allies.shared.service.*
 class SimulatedGameApi(
     private val lambda: SimulatedGameServiceLambda,
 ) : GameApi {
-    override fun login(request: GameServiceRequest.Login): GameServiceResponse.Login =
+    override suspend fun login(request: GameServiceRequest.Login): GameServiceResponse.Login =
         lambda.handleRequest(request) as? GameServiceResponse.Login
             ?: error("Missing Login response.")
 

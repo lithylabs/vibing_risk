@@ -3,11 +3,9 @@ package com.lithylabs.allies.remote
 import com.lithylabs.allies.local.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
-import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 
 class SimulatedGameServiceLambda(
-    private val mapConfig: MapConfig,
     private val updateSubscriptionHub: UpdateSubscriptionHub,
 ) {
     private val loginMgr = LoginMgr()
@@ -15,7 +13,6 @@ class SimulatedGameServiceLambda(
     private val commandService = GameService(
         gameStore = gameStore,
         updateSubscriptionHub = updateSubscriptionHub,
-        mapConfig = mapConfig,
     )
     private var nextGameId = 1
 
@@ -61,6 +58,7 @@ class SimulatedGameServiceLambda(
             gameId = gameId,
             playerIds = playerIds,
             playerControllers = playerControllers,
+            mapConfig = request.mapConfig,
         )
         return gameId
     }
@@ -69,7 +67,7 @@ class SimulatedGameServiceLambda(
         val game = gameStore.getGame(request.gameId)
         return JoinedGameState(
             gameId = request.gameId,
-            mapConfig = mapConfig,
+            mapConfig = game.mapConfig,
             playerSteps = request.playerIds.associateWith { playerId ->
                 game.toSteps(playerId)
             },
