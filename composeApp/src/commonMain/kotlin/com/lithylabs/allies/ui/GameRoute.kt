@@ -1,6 +1,7 @@
 package com.lithylabs.allies.ui
 
 import androidx.compose.runtime.*
+import androidx.lifecycle.viewmodel.compose.*
 import com.lithylabs.allies.*
 
 @Composable
@@ -8,33 +9,24 @@ internal fun GameRoute(
     clientGameService: ClientGameService,
     gameId: String,
     playerIds: List<Int>,
-    playbackSpeed: PlaybackSpeed,
-    onPlaybackSpeedChange: (PlaybackSpeed) -> Unit,
-    onExit: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    val gameController = remember(clientGameService, gameId, playerIds, scope) {
+    val appContext = LocalAppContext.current
+    val gameController = viewModel(key = "game:$gameId:${playerIds.joinToString(",")}") {
         GameController(
             clientGameService = clientGameService,
             gameId = gameId,
             playerIds = playerIds,
-            scope = scope,
-            initialPlaybackSpeed = playbackSpeed,
+            navController = appContext.navController,
         )
     }
-    LaunchedEffect(gameController, playbackSpeed) {
-        gameController.setPlaybackSpeed(playbackSpeed)
-    }
-    DisposableEffect(gameController) {
-        onDispose { gameController.dispose() }
-    }
+    val playbackSpeed by gameController.playbackSpeedState.collectAsState()
     GameScreen(
         mapController = gameController.mapController,
         hudController = gameController.hudController,
         worldMap = gameController.worldMap,
         requiresReadyHandoff = gameController.requiresReadyHandoff,
         playbackSpeed = playbackSpeed,
-        onPlaybackSpeedChange = onPlaybackSpeedChange,
-        onExit = onExit,
+        onPlaybackSpeedChange = gameController::setPlaybackSpeed,
+        onExit = gameController::exit,
     )
 }

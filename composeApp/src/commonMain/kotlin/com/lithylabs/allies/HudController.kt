@@ -1,12 +1,13 @@
 package com.lithylabs.allies
 
+import androidx.lifecycle.*
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import kotlinx.coroutines.flow.*
 
 class HudController(
     private var sessionController: PlayerSessionController,
     private val onReady: () -> Unit,
-) {
+) : ViewModel() {
     private var switchOverlayState: SwitchOverlayState? = null
     private val _state = MutableStateFlow(sessionController.state.value.toHudUiState(switchOverlayState))
     val state: StateFlow<HudUiState> = _state.asStateFlow()
@@ -61,6 +62,10 @@ class HudController(
 
     fun dispose() {
         unsubscribe()
+    }
+
+    override fun onCleared() {
+        dispose()
     }
 
     private fun onSessionStateChanged(sessionState: PlayerSessionUiState) {

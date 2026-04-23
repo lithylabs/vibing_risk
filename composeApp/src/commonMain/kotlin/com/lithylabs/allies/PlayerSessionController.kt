@@ -1,5 +1,6 @@
 package com.lithylabs.allies
 
+import androidx.lifecycle.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
@@ -16,7 +17,7 @@ class PlayerSessionController(
     initialSteps: List<GameViewStep>,
     private val scope: CoroutineScope,
     private val mapConfig: MapConfig,
-) : UpdateListener {
+) : ViewModel(), UpdateListener {
 
     interface Coordinator {
         val requiresReadyHandoff: Boolean
@@ -298,6 +299,12 @@ class PlayerSessionController(
         lastViewedStep = maxOf(lastViewedStep, actionIndex)
     }
 
+    fun dispose() {
+        replayJob?.cancel()
+        replayJob = null
+        listeners.clear()
+    }
+
     fun hasUnseenActions(): Boolean =
         visibleActionIndex < latestActionIndex
 
@@ -571,5 +578,9 @@ class PlayerSessionController(
         return existingSteps.map { step ->
             incomingByActionIndex[step.action.actionIndex] ?: step
         }
+    }
+
+    override fun onCleared() {
+        dispose()
     }
 }

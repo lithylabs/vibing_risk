@@ -5,29 +5,16 @@ import androidx.lifecycle.viewmodel.compose.*
 
 @Composable
 internal fun HomeRoute(
-    onStartLocal: (Int) -> Unit,
-    onStartRemote: (Int, Int) -> Unit,
 ) {
     val appContext = LocalAppContext.current
     val homeController = viewModel {
-        HomeController(appContext.remoteClientGameService)
+        HomeController(
+            localPlayerId = appContext.localPlayerId,
+            navController = appContext.navController,
+            localClientGameService = appContext.localClientGameService,
+            remoteClientGameService = appContext.remoteClientGameService,
+        )
     }
-    val playerCount by homeController.playerCount.collectAsState()
-    val loginUiState by homeController.loginUiState.collectAsState()
 
-    HomeScreen(
-        playerCount = playerCount,
-        loginUiState = loginUiState,
-        onPlayerCountChange = homeController::setPlayerCount,
-        onLogin = homeController::login,
-        onStartLocal = {
-            onStartLocal(playerCount)
-        },
-        onStartRemote = {
-            val playerId = loginUiState.playerId
-            if (playerId != null) {
-                onStartRemote(playerId, playerCount)
-            }
-        },
-    )
+    HomeScreen(homeController = homeController)
 }

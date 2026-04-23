@@ -1,12 +1,13 @@
 package com.lithylabs.allies
 
+import androidx.lifecycle.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.ui.*
 import kotlinx.coroutines.flow.*
 
 class MapController(
     private var sessionController: PlayerSessionController,
-) {
+) : ViewModel() {
     private val _state = MutableStateFlow(sessionController.state.value.toMapUiState())
     val state: StateFlow<MapUiState> = _state.asStateFlow()
     private var unsubscribe = sessionController.addStateListener(::onSessionStateChanged)
@@ -31,6 +32,10 @@ class MapController(
 
     fun dispose() {
         unsubscribe()
+    }
+
+    override fun onCleared() {
+        dispose()
     }
 
     private fun onSessionStateChanged(sessionState: PlayerSessionUiState) {

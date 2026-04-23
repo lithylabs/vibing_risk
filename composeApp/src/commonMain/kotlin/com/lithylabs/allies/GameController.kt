@@ -1,20 +1,25 @@
 package com.lithylabs.allies
 
+import androidx.lifecycle.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
-import kotlinx.coroutines.*
+import com.lithylabs.allies.ui.*
+import kotlinx.coroutines.flow.*
 
 class GameController(
     private val clientGameService: ClientGameService,
     private val gameId: String,
     private val playerIds: List<Int>,
-    private val scope: CoroutineScope,
-    initialPlaybackSpeed: PlaybackSpeed,
-) : PlayerSessionController.Coordinator {
-    override var playbackSpeed: PlaybackSpeed = initialPlaybackSpeed
-        private set
+    private val navController: AppNavController,
+) : ViewModel(), PlayerSessionController.Coordinator {
+    private val _playbackSpeed = MutableStateFlow(PlaybackSpeed.Normal)
+    val playbackSpeedState: StateFlow<PlaybackSpeed> = _playbackSpeed.asStateFlow()
+    private var isDisposed = false
+
+    override val playbackSpeed: PlaybackSpeed
+        get() = playbackSpeedState.value
 
     private val updateListener = object : UpdateListener {
         override fun receive(message: UpdateMessage) {
@@ -49,7 +54,7 @@ class GameController(
                 playerId = playerId,
                 initialView = steps.lastOrNull()?.view ?: error("Missing initial view for player $playerId"),
                 initialSteps = steps,
-                scope = scope,
+                scope = viewModelScope,
                 mapConfig = worldMap,
             )
         }
@@ -66,13 +71,27 @@ class GameController(
     }
 
     fun dispose() {
+        if (isDisposed) {
+            return
+        }
+        isDisposed = true
         clientGameService.leaveGame(gameId, playerIds)
+        sessionsByPlayerId.values.forEach(PlayerSessionController::dispose)
         mapController.dispose()
         hudController.dispose()
     }
 
+    fun exit() {
+        dispose()
+        navController.navHome()
+    }
+
+    override fun onCleared() {
+        dispose()
+    }
+
     fun setPlaybackSpeed(playbackSpeed: PlaybackSpeed) {
-        this.playbackSpeed = playbackSpeed
+        _playbackSpeed.value = playbackSpeed
     }
 
     override fun submitAction(action: GameAction): GameActionResult {

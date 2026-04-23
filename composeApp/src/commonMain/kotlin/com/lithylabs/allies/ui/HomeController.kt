@@ -7,6 +7,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class HomeController(
+    private val localPlayerId: Int,
+    private val navController: AppNavController,
+    private val localClientGameService: LocalClientGameService,
     private val remoteClientGameService: RemoteClientGameService,
 ) : ViewModel() {
     private val _playerCount = MutableStateFlow(GameLogic.DEFAULT_PLAYER_IDS.size)
@@ -17,6 +20,33 @@ class HomeController(
 
     fun setPlayerCount(playerCount: Int) {
         _playerCount.value = playerCount
+    }
+
+    fun startLocal() {
+        val resolvedPlayerCount = playerCount.value
+        val gameId = localClientGameService.createGame(
+            playerId = localPlayerId,
+            numberAis = (resolvedPlayerCount - 1).coerceAtLeast(0),
+        )
+        navController.navGame(
+            clientGameService = localClientGameService,
+            gameId = gameId,
+            playerIds = listOf(localPlayerId),
+        )
+    }
+
+    fun startRemote() {
+        val playerId = loginUiState.value.playerId ?: return
+        val resolvedPlayerCount = playerCount.value
+        val gameId = remoteClientGameService.createGame(
+            playerId = playerId,
+            numberAis = (resolvedPlayerCount - 1).coerceAtLeast(1),
+        )
+        navController.navGame(
+            clientGameService = remoteClientGameService,
+            gameId = gameId,
+            playerIds = listOf(playerId),
+        )
     }
 
     fun login(username: String) {

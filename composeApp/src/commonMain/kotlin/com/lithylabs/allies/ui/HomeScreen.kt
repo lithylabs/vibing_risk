@@ -11,13 +11,10 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 
 @Composable
 fun HomeScreen(
-    playerCount: Int,
-    loginUiState: LoginUiState,
-    onPlayerCountChange: (Int) -> Unit,
-    onLogin: (String) -> Unit,
-    onStartLocal: () -> Unit,
-    onStartRemote: () -> Unit,
+    homeController: HomeController,
 ) {
+    val playerCount by homeController.playerCount.collectAsState()
+    val loginUiState by homeController.loginUiState.collectAsState()
     var showLoginDialog by remember { mutableStateOf(false) }
     var loginName by remember(loginUiState.username) { mutableStateOf(loginUiState.username.orEmpty()) }
 
@@ -62,7 +59,7 @@ fun HomeScreen(
                     PlayerCountButton(
                         count = count,
                         selected = count == playerCount,
-                        onClick = { onPlayerCountChange(count) },
+                        onClick = { homeController.setPlayerCount(count) },
                     )
                 }
             }
@@ -73,11 +70,11 @@ fun HomeScreen(
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Button(onClick = onStartLocal) {
+                Button(onClick = homeController::startLocal) {
                     Text("Local")
                 }
                 Button(
-                    onClick = onStartRemote,
+                    onClick = homeController::startRemote,
                     enabled = loginUiState.remoteEnabled,
                 ) {
                     Text("Remote Play")
@@ -123,7 +120,7 @@ fun HomeScreen(
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            onLogin(loginName)
+                            homeController.login(loginName)
                         },
                         enabled = loginUiState.status != LoginStatus.LoggingIn,
                     ) {
