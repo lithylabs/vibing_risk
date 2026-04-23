@@ -12,10 +12,10 @@ class SimulatedGameApiTest {
 
     @Test
     fun `simulated api creates game joins and applies actions`() = runTest {
-        val updateSubscriptionHub = LocalUpdateSubscriptionHub()
+        val eventBus = LocalEventBus()
         val gameApi = SimulatedGameApi(
             lambda = SimulatedGameServiceLambda(
-                updateSubscriptionHub = updateSubscriptionHub,
+                serverEventBus = eventBus,
             )
         )
         val gameId = gameApi.createGame(

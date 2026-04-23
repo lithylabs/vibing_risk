@@ -5,13 +5,13 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
 
 class SimulatedGameServiceLambda(
-    private val updateSubscriptionHub: UpdateSubscriptionHub,
+    private val serverEventBus: ServerEventBus,
 ) {
     private val loginMgr = LoginMgr()
     private val gameStore = InMemoryGameStore()
     private val commandService = GameService(
         gameStore = gameStore,
-        updateSubscriptionHub = updateSubscriptionHub,
+        serverEventBus = serverEventBus,
     )
     private var nextGameId = 1
 

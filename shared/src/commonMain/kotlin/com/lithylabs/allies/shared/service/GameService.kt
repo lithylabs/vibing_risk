@@ -7,7 +7,7 @@ import kotlin.random.*
 
 class GameService(
     private val gameStore: GameStore,
-    private val updateSubscriptionHub: UpdateSubscriptionHub,
+    private val serverEventBus: ServerEventBus,
 ) {
     fun createGame(
         gameId: String,
@@ -57,26 +57,23 @@ class GameService(
             steps = game.steps + newSteps,
         )
         gameStore.storeGame(updatedGame)
-        val subscribedPlayerIds = updateSubscriptionHub.subscribedPlayerIds(gameId)
-        if (subscribedPlayerIds.isNotEmpty()) {
-            if (publishSubmittedSteps) {
-                updateSubscriptionHub.sendToGameSubscribers(
-                    gameId = gameId,
-                    updates = GameMgr.toPlayerUpdates(
-                        steps = listOf(actionStep),
-                        playerIds = subscribedPlayerIds.toList(),
-                    ),
-                )
-            }
-            if (publishAiSteps && aiSteps.isNotEmpty()) {
-                updateSubscriptionHub.sendToGameSubscribers(
-                    gameId = gameId,
-                    updates = GameMgr.toPlayerUpdates(
-                        steps = aiSteps,
-                        playerIds = subscribedPlayerIds.toList(),
-                    ),
-                )
-            }
+        if (publishSubmittedSteps) {
+            serverEventBus.publishToGame(
+                gameId = gameId,
+                updates = GameMgr.toPlayerUpdates(
+                    steps = listOf(actionStep),
+                    playerIds = game.gameState.playerOrder,
+                ),
+            )
+        }
+        if (publishAiSteps && aiSteps.isNotEmpty()) {
+            serverEventBus.publishToGame(
+                gameId = gameId,
+                updates = GameMgr.toPlayerUpdates(
+                    steps = aiSteps,
+                    playerIds = game.gameState.playerOrder,
+                ),
+            )
         }
 
         return SubmitActionResult(

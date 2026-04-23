@@ -25,7 +25,7 @@ fun App(
                 navController = navController,
                 localClientGameService = LocalClientGameService(),
                 remoteClientGameService = RemoteClientGameService(
-                    updateHub = appServices.updateHub,
+                    clientEventBus = appServices.clientEventBus,
                     gameApi = appServices.gameApi,
                 ),
             )

@@ -5,25 +5,26 @@ import com.lithylabs.allies.remote.*
 import com.lithylabs.allies.shared.service.*
 
 class AppServices(
-    internal val updateHub: UpdateSubscriptionHub,
+    internal val clientEventBus: ClientEventBus,
     val gameApi: GameApi,
 )
 
 fun createAppServices(
-    updateHub: UpdateSubscriptionHub? = null,
+    clientEventBus: ClientEventBus? = null,
     gameApi: GameApi? = null,
 ): AppServices {
-    val resolvedUpdateHub = updateHub ?: LocalUpdateSubscriptionHub()
+    val localEventBus = LocalEventBus()
+    val resolvedClientEventBus = clientEventBus ?: localEventBus
     return AppServices(
-        updateHub = resolvedUpdateHub,
-        gameApi = gameApi ?: createSimulatedGameApi(resolvedUpdateHub),
+        clientEventBus = resolvedClientEventBus,
+        gameApi = gameApi ?: createSimulatedGameApi(localEventBus),
     )
 }
 
 private fun createSimulatedGameApi(
-    updateHub: UpdateSubscriptionHub,
+    serverEventBus: ServerEventBus,
 ): GameApi = SimulatedGameApi(
     lambda = SimulatedGameServiceLambda(
-        updateSubscriptionHub = updateHub,
+        serverEventBus = serverEventBus,
     )
 )

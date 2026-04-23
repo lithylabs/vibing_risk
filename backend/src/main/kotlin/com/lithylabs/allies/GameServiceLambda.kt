@@ -12,10 +12,10 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
 ) {
     private val loginMgr = LoginMgr()
     private val gameStore: GameStore = InMemoryGameStore()
-    private val updateSubscriptionHub: UpdateSubscriptionHub = NoOpUpdateSubscriptionHub()
+    private val serverEventBus: ServerEventBus = NoOpServerEventBus()
     private val gameService = GameService(
         gameStore = gameStore,
-        updateSubscriptionHub = updateSubscriptionHub,
+        serverEventBus = serverEventBus,
     )
     private var nextGameId = 1
 

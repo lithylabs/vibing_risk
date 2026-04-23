@@ -9,7 +9,7 @@ import com.lithylabs.allies.shared.service.*
 import kotlin.random.*
 
 class RemoteClientGameService(
-    private val updateHub: UpdateSubscriptionHub,
+    private val clientEventBus: ClientEventBus,
     private val gameApi: GameApi,
 ) : ClientGameService {
     override val playerId: Int = -1
@@ -60,26 +60,22 @@ class RemoteClientGameService(
         updateListener: UpdateListener,
     ): JoinedGameState {
         clearJoinedGame()
-        val authoritativeConnectionId = "authoritative-$gameId-${playerIds.sorted().joinToString("-")}"
-        val authoritativeListener = UpdateListener { message ->
-            val gameUpdate = (message as? GameUpdateMessage) ?: return@UpdateListener
-            if (pendingSubmissionGameId == gameId) {
-                pendingAuthoritativeUpdates += gameUpdate
-                return@UpdateListener
+        val subscriptions = playerIds.map { resolvedPlayerId ->
+            clientEventBus.subscribeToGame(gameId, resolvedPlayerId) { update ->
+                val gameUpdate = GameUpdateMessage(update)
+                if (pendingSubmissionGameId == gameId) {
+                    pendingAuthoritativeUpdates += gameUpdate
+                    return@subscribeToGame
+                }
+                applyAuthoritativeUpdate(gameId, update.steps)
+                updateListener.receive(gameUpdate)
             }
-            applyAuthoritativeUpdate(gameId, gameUpdate.update.steps)
-            updateListener.receive(gameUpdate)
-        }
-        updateHub.registerConnection(authoritativeConnectionId, authoritativeListener)
-        playerIds.forEach { resolvedPlayerId ->
-            updateHub.subscribeToGame(authoritativeConnectionId, gameId, resolvedPlayerId)
         }
         joinedGame = JoinedGameConnection(
             gameId = gameId,
             playerIds = playerIds,
-            authoritativeConnectionId = authoritativeConnectionId,
+            subscriptions = subscriptions,
             updateListener = updateListener,
-            authoritativeListener = authoritativeListener,
         )
         val joinedState = gameApi.joinGame(
             gameId = gameId,
@@ -161,9 +157,8 @@ class RemoteClientGameService(
     private data class JoinedGameConnection(
         val gameId: String,
         val playerIds: List<Int>,
-        val authoritativeConnectionId: String,
+        val subscriptions: List<EventSubscription>,
         val updateListener: UpdateListener,
-        val authoritativeListener: UpdateListener,
     )
 
     private fun applyAuthoritativeUpdate(
@@ -209,11 +204,7 @@ class RemoteClientGameService(
 
     private fun clearJoinedGame() {
         val existingJoinedGame = joinedGame ?: return
-        updateHub.unsubscribeFromGame(existingJoinedGame.authoritativeConnectionId, existingJoinedGame.gameId)
-        updateHub.unregisterConnection(
-            existingJoinedGame.authoritativeConnectionId,
-            existingJoinedGame.authoritativeListener,
-        )
+        existingJoinedGame.subscriptions.forEach(EventSubscription::unsubscribe)
         joinedGame = null
         pendingSubmissionGameId = null
         pendingAuthoritativeUpdates.clear()
