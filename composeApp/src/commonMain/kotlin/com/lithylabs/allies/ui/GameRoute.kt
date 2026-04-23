@@ -1,6 +1,9 @@
 package com.lithylabs.allies.ui
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.lifecycle.viewmodel.compose.*
 import com.lithylabs.allies.*
 
@@ -18,6 +21,26 @@ internal fun GameRoute(
             playerIds = playerIds,
             navController = appContext.navController,
         )
+    }
+    val isReady by gameController.isReadyState.collectAsState()
+    val joinError by gameController.joinErrorState.collectAsState()
+    if (joinError != null) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(joinError ?: "Failed to join game")
+        }
+        return
+    }
+    if (!isReady) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator()
+        }
+        return
     }
     val playbackSpeed by gameController.playbackSpeedState.collectAsState()
     GameScreen(

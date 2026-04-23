@@ -5,17 +5,15 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
+import kotlinx.coroutines.test.*
 import kotlin.test.*
 
 class LocalClientGameServiceTest {
     @Test
-    fun `create and join returns player views for human and ai`() {
-        val service = LocalClientGameService(
-            playerId = 7,
-            initialMapConfig = testMapConfig(),
-        )
+    fun `create and join returns player views for human and ai`() = runTest {
+        val service = LocalClientGameService(playerId = 7)
 
-        val gameId = service.createGame(playerId = 7, numberAis = 2)
+        val gameId = service.createGame(playerId = 7, numberAis = 2, mapConfig = testMapConfig())
         val joined = service.joinGame(
             gameId = gameId,
             playerIds = listOf(7, 0, 1),
@@ -29,12 +27,9 @@ class LocalClientGameServiceTest {
     }
 
     @Test
-    fun `submit action notifies joined listeners through local service`() {
-        val service = LocalClientGameService(
-            playerId = 0,
-            initialMapConfig = testMapConfig(),
-        )
-        val gameId = service.createGame(playerId = 0, numberAis = 1)
+    fun `submit action notifies joined listeners through local service`() = runTest {
+        val service = LocalClientGameService(playerId = 0)
+        val gameId = service.createGame(playerId = 0, numberAis = 1, mapConfig = testMapConfig())
         val receivedUpdates = mutableListOf<PlayerGameUpdate>()
         val joined = service.joinGame(
             gameId = gameId,
@@ -66,13 +61,10 @@ class LocalClientGameServiceTest {
     }
 
     @Test
-    fun `create game replaces previous local game`() {
-        val service = LocalClientGameService(
-            playerId = 7,
-            initialMapConfig = testMapConfig(),
-        )
-        val firstGameId = service.createGame(playerId = 7, numberAis = 1)
-        val secondGameId = service.createGame(playerId = 7, numberAis = 1)
+    fun `create game replaces previous local game`() = runTest {
+        val service = LocalClientGameService(playerId = 7)
+        val firstGameId = service.createGame(playerId = 7, numberAis = 1, mapConfig = testMapConfig())
+        val secondGameId = service.createGame(playerId = 7, numberAis = 1, mapConfig = testMapConfig())
 
         assertFailsWith<IllegalStateException> {
             service.joinGame(
@@ -91,12 +83,9 @@ class LocalClientGameServiceTest {
     }
 
     @Test
-    fun `join game rejects mismatched game id`() {
-        val service = LocalClientGameService(
-            playerId = 7,
-            initialMapConfig = testMapConfig(),
-        )
-        service.createGame(playerId = 7, numberAis = 1)
+    fun `join game rejects mismatched game id`() = runTest {
+        val service = LocalClientGameService(playerId = 7)
+        service.createGame(playerId = 7, numberAis = 1, mapConfig = testMapConfig())
 
         val error = assertFailsWith<IllegalStateException> {
             service.joinGame(
@@ -110,12 +99,9 @@ class LocalClientGameServiceTest {
     }
 
     @Test
-    fun `ending turn publishes ai follow up steps to local player`() {
-        val service = LocalClientGameService(
-            playerId = 0,
-            initialMapConfig = testMapConfig(),
-        )
-        val gameId = service.createGame(playerId = 0, numberAis = 1)
+    fun `ending turn publishes ai follow up steps to local player`() = runTest {
+        val service = LocalClientGameService(playerId = 0)
+        val gameId = service.createGame(playerId = 0, numberAis = 1, mapConfig = testMapConfig())
         val receivedUpdates = mutableListOf<PlayerGameUpdate>()
         val joined = service.joinGame(
             gameId = gameId,

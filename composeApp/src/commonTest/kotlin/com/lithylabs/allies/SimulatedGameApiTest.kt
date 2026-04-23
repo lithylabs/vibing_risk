@@ -6,12 +6,13 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
+import kotlinx.coroutines.test.*
 import kotlin.test.*
 
 class SimulatedGameApiTest {
 
     @Test
-    fun `simulated api creates game joins and applies actions`() {
+    fun `simulated api creates game joins and applies actions`() = runTest {
         val updateSubscriptionHub = LocalUpdateSubscriptionHub()
         val gameApi = SimulatedGameApi(
             lambda = SimulatedGameServiceLambda(

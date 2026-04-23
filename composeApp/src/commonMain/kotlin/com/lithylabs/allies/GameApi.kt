@@ -4,8 +4,8 @@ import com.lithylabs.allies.shared.service.*
 
 interface GameApi {
     suspend fun login(request: GameServiceRequest.Login): GameServiceResponse.Login
-    fun createGame(request: GameServiceRequest.CreateGame): GameServiceResponse.CreateGame
-    fun joinGame(request: GameServiceRequest.JoinGame): GameServiceResponse.JoinGame
-    fun leaveGame(request: GameServiceRequest.LeaveGame): GameServiceResponse.LeaveGame
-    fun submitAction(request: GameServiceRequest.SubmitAction): GameServiceResponse.SubmitAction
+    suspend fun createGame(request: GameServiceRequest.CreateGame): GameServiceResponse.CreateGame
+    suspend fun joinGame(request: GameServiceRequest.JoinGame): GameServiceResponse.JoinGame
+    suspend fun leaveGame(request: GameServiceRequest.LeaveGame): GameServiceResponse.LeaveGame
+    suspend fun submitAction(request: GameServiceRequest.SubmitAction): GameServiceResponse.SubmitAction
 }

@@ -24,29 +24,33 @@ class HomeController(
 
     fun startLocal() {
         val resolvedPlayerCount = playerCount.value
-        val gameId = localClientGameService.createGame(
-            playerId = localPlayerId,
-            numberAis = (resolvedPlayerCount - 1).coerceAtLeast(0),
-        )
-        navController.navGame(
-            clientGameService = localClientGameService,
-            gameId = gameId,
-            playerIds = listOf(localPlayerId),
-        )
+        viewModelScope.launch {
+            val gameId = localClientGameService.createGame(
+                playerId = localPlayerId,
+                numberAis = (resolvedPlayerCount - 1).coerceAtLeast(0),
+            )
+            navController.navGame(
+                clientGameService = localClientGameService,
+                gameId = gameId,
+                playerIds = listOf(localPlayerId),
+            )
+        }
     }
 
     fun startRemote() {
         val playerId = loginUiState.value.playerId ?: return
         val resolvedPlayerCount = playerCount.value
-        val gameId = remoteClientGameService.createGame(
-            playerId = playerId,
-            numberAis = (resolvedPlayerCount - 1).coerceAtLeast(1),
-        )
-        navController.navGame(
-            clientGameService = remoteClientGameService,
-            gameId = gameId,
-            playerIds = listOf(playerId),
-        )
+        viewModelScope.launch {
+            val gameId = remoteClientGameService.createGame(
+                playerId = playerId,
+                numberAis = (resolvedPlayerCount - 1).coerceAtLeast(1),
+            )
+            navController.navGame(
+                clientGameService = remoteClientGameService,
+                gameId = gameId,
+                playerIds = listOf(playerId),
+            )
+        }
     }
 
     fun login(username: String) {

@@ -7,16 +7,16 @@ import com.lithylabs.allies.shared.service.*
 interface ClientGameService {
     val playerId: Int
 
-    fun createGame(
+    suspend fun createGame(
         playerId: Int,
         numberAis: Int,
         mapConfig: MapConfig = DefaultMapConfig.value,
     ): String
-    fun joinGame(
+    suspend fun joinGame(
         gameId: String,
         playerIds: List<Int>,
         updateListener: UpdateListener,
     ): JoinedGameState
-    fun leaveGame(gameId: String, playerIds: List<Int>)
-    fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult
+    suspend fun leaveGame(gameId: String, playerIds: List<Int>)
+    suspend fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult
 }

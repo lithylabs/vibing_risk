@@ -4,7 +4,7 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
-import kotlinx.coroutines.*
+import com.lithylabs.allies.ui.*
 import kotlin.test.*
 
 class GameControllerTest {
@@ -15,8 +15,7 @@ class GameControllerTest {
             clientGameService = handoffClientGameService(),
             gameId = "test",
             playerIds = listOf(0, 1),
-            scope = CoroutineScope(SupervisorJob()),
-            initialPlaybackSpeed = PlaybackSpeed.Normal,
+            navController = AppNavController(),
         )
 
         controller.hudController.endPhase()
@@ -73,17 +72,17 @@ class GameControllerTest {
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0, 1),
-            scope = CoroutineScope(SupervisorJob()),
-            initialPlaybackSpeed = PlaybackSpeed.Normal,
+            navController = AppNavController(),
         )
 
-        val accepted = controller.submitAction(
+        var accepted: GameActionResult? = null
+        controller.submitAction(
             GameAction.AdjustDraftTroops(
                 actionIndex = 1,
                 country = "a",
                 numberTroops = 1,
             )
-        )
+        ) { accepted = it }
 
         assertTrue(accepted is GameActionResult.Accepted)
         assertEquals(4, controller.hudController.state.value.gameView.map.getValue("a").troopCount)
@@ -136,8 +135,7 @@ class GameControllerTest {
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0),
-            scope = CoroutineScope(SupervisorJob()),
-            initialPlaybackSpeed = PlaybackSpeed.Normal,
+            navController = AppNavController(),
         )
 
         controller.mapController.clickCountry("a", isDoubleClick = false)
@@ -190,8 +188,7 @@ class GameControllerTest {
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0),
-            scope = CoroutineScope(SupervisorJob()),
-            initialPlaybackSpeed = PlaybackSpeed.Normal,
+            navController = AppNavController(),
         )
 
         controller.mapController.clickCountry("b", isDoubleClick = false)
@@ -279,9 +276,9 @@ private class FakeClientGameService(
     override val playerId: Int = joinedState.activePlayerId
     private var updateListener: UpdateListener? = null
 
-    override fun createGame(playerId: Int, numberAis: Int): String = joinedState.gameId
+    override suspend fun createGame(playerId: Int, numberAis: Int, mapConfig: MapConfig): String = joinedState.gameId
 
-    override fun joinGame(
+    override suspend fun joinGame(
         gameId: String,
         playerIds: List<Int>,
         updateListener: UpdateListener,
@@ -290,9 +287,9 @@ private class FakeClientGameService(
         return joinedState
     }
 
-    override fun leaveGame(gameId: String, playerIds: List<Int>) = Unit
+    override suspend fun leaveGame(gameId: String, playerIds: List<Int>) = Unit
 
-    override fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult =
+    override suspend fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult =
         submitHandler(action, updateListener ?: error("Missing update listener"))
 }
 

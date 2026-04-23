@@ -27,7 +27,7 @@ class RemoteClientGameService(
             )
         ).playerId
 
-    override fun createGame(
+    override suspend fun createGame(
         playerId: Int,
         numberAis: Int,
         mapConfig: MapConfig,
@@ -40,9 +40,9 @@ class RemoteClientGameService(
             )
         ).gameId.also { gameId ->
             val playerIds = listOf(playerId) + generateAiPlayerIds(
-            localPlayerId = playerId,
-            aiCount = numberAis,
-        )
+                localPlayerId = playerId,
+                aiCount = numberAis,
+            )
             val playerControllers = playerIds.associateWith { resolvedPlayerId ->
                 if (resolvedPlayerId == playerId) PlayerController.Human else PlayerController.RandomAi
             }
@@ -60,7 +60,7 @@ class RemoteClientGameService(
             clearJoinedGame()
         }
 
-    override fun joinGame(
+    override suspend fun joinGame(
         gameId: String,
         playerIds: List<Int>,
         updateListener: UpdateListener,
@@ -97,7 +97,7 @@ class RemoteClientGameService(
         return joinedState
     }
 
-    override fun leaveGame(gameId: String, playerIds: List<Int>) {
+    override suspend fun leaveGame(gameId: String, playerIds: List<Int>) {
         try {
             gameApi.leaveGame(
                 GameServiceRequest.LeaveGame(
@@ -112,7 +112,7 @@ class RemoteClientGameService(
         }
     }
 
-    override fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult {
+    override suspend fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult {
         val game = requireGame(gameId)
         val optimisticResult = GameMgr.submitAction(
             existingSteps = game.steps,

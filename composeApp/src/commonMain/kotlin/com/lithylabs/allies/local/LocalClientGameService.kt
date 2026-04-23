@@ -14,7 +14,7 @@ class LocalClientGameService(
     private var joinedGame: JoinedGameConnection? = null
     private var nextGameId = 1
 
-    override fun createGame(
+    override suspend fun createGame(
         playerId: Int,
         numberAis: Int,
         mapConfig: MapConfig,
@@ -42,7 +42,7 @@ class LocalClientGameService(
         return gameId
     }
 
-    override fun joinGame(
+    override suspend fun joinGame(
         gameId: String,
         playerIds: List<Int>,
         updateListener: UpdateListener,
@@ -63,13 +63,13 @@ class LocalClientGameService(
         )
     }
 
-    override fun leaveGame(gameId: String, playerIds: List<Int>) {
+    override suspend fun leaveGame(gameId: String, playerIds: List<Int>) {
         if (joinedGame?.gameId == gameId) {
             joinedGame = null
         }
     }
 
-    override fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult {
+    override suspend fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult {
         val game = requireGame(gameId)
         val submitResult = GameMgr.submitAction(
             existingSteps = game.steps,

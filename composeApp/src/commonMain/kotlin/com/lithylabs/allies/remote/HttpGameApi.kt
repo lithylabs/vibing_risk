@@ -25,16 +25,16 @@ class HttpGameApi(
             setBody(json.encodeToString(GameServiceRequest.serializer(), request))
         }.body<GameServiceResponse.Login>()
 
-    override fun createGame(request: GameServiceRequest.CreateGame): GameServiceResponse.CreateGame =
+    override suspend fun createGame(request: GameServiceRequest.CreateGame): GameServiceResponse.CreateGame =
         throw UnsupportedOperationException("HttpGameApi.createGame is not implemented")
 
-    override fun joinGame(request: GameServiceRequest.JoinGame): GameServiceResponse.JoinGame =
+    override suspend fun joinGame(request: GameServiceRequest.JoinGame): GameServiceResponse.JoinGame =
         throw UnsupportedOperationException("HttpGameApi.joinGame is not implemented")
 
-    override fun leaveGame(request: GameServiceRequest.LeaveGame): GameServiceResponse.LeaveGame =
+    override suspend fun leaveGame(request: GameServiceRequest.LeaveGame): GameServiceResponse.LeaveGame =
         throw UnsupportedOperationException("HttpGameApi.leaveGame is not implemented")
 
-    override fun submitAction(request: GameServiceRequest.SubmitAction): GameServiceResponse.SubmitAction =
+    override suspend fun submitAction(request: GameServiceRequest.SubmitAction): GameServiceResponse.SubmitAction =
         throw UnsupportedOperationException("HttpGameApi.submitAction is not implemented")
 
     companion object {
