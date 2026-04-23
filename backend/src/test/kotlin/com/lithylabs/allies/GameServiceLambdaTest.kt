@@ -81,6 +81,20 @@ class GameServiceLambdaTest {
         assertEquals(200, result.statusCode)
         assertEquals("""{"type":"joinGameStub","status":"stubbed"}""", result.body)
     }
+
+    @Test
+    fun `returns structured 400 when request type is missing`() {
+        val result = handler.handleRequest(
+            input = APIGatewayProxyRequestEvent().withBody("""{"username":"jeffrey"}"""),
+            context = GameServiceTestContext(),
+        )
+
+        assertEquals(400, result.statusCode)
+        assertEquals(
+            """{"error":"invalid_request","message":"Request body must include type.","expectedTypeField":"type","example":{"type":"login","username":"jeffrey"}}""",
+            result.body,
+        )
+    }
 }
 
 private class GameServiceTestContext : Context {

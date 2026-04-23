@@ -16,6 +16,7 @@ class RemoteClientGameService : ClientGameService {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var mapConfig: MapConfig? = null
     private val authoritativeUpdateSubscriptionHub = LocalUpdateSubscriptionHub()
+    private val loginApi by lazy { HttpGameApi() }
     private val gameApi by lazy {
         SimulatedGameApi(
             lambda = SimulatedGameServiceLambda(
@@ -34,6 +35,13 @@ class RemoteClientGameService : ClientGameService {
             mapConfig = loadMapConfig()
         }
     }
+
+    suspend fun login(username: String): Int =
+        loginApi.login(
+            GameServiceRequest.Login(
+                username = username,
+            )
+        ).playerId
 
     override fun createGame(playerId: Int, numberAis: Int): String =
         gameApi.createGame(

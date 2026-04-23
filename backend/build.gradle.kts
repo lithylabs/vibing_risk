@@ -22,13 +22,11 @@ tasks.shadowJar {
 tasks.register<Exec>("samLocalStartApi") {
     dependsOn(tasks.shadowJar)
     workingDir = projectDir
+    standardOutput = System.out
+    errorOutput = System.err
     commandLine(
         "sam",
         "local",
-        "start-api",
-        "--template-file",
-        "template.yaml",
-        "--warm-containers",
-        "eager",
+        "start-api"
     )
 }
