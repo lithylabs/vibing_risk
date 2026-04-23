@@ -8,6 +8,8 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
     requestSerializer = GameServiceRequest.serializer(),
     responseSerializer = GameServiceResponse.serializer(),
 ) {
+    private val loginMgr = LoginMgr()
+
     override fun handleRequest(
         input: APIGatewayProxyRequestEvent,
         request: GameServiceRequest,
@@ -16,6 +18,9 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
         context.logger.log("Handling game service request: ${request::class.simpleName}")
 
         return when (request) {
+            is GameServiceRequest.Login -> GameServiceResponse.Login(
+                playerId = loginMgr.login(request.username),
+            )
             is GameServiceRequest.CreateGame -> buildCreateGameStubResponse()
             is GameServiceRequest.JoinGame -> buildJoinGameStubResponse()
             is GameServiceRequest.LeaveGame -> buildLeaveGameStubResponse()

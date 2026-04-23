@@ -12,6 +12,35 @@ class GameServiceLambdaTest {
     private val json = Json { classDiscriminator = "type" }
 
     @Test
+    fun `login returns same player id for same username`() {
+        val firstResult = handler.handleRequest(
+            input = APIGatewayProxyRequestEvent().withBody(
+                json.encodeToString(
+                    GameServiceRequest.serializer(),
+                    GameServiceRequest.Login(username = "jeff"),
+                )
+            ),
+            context = GameServiceTestContext(),
+        )
+        val secondResult = handler.handleRequest(
+            input = APIGatewayProxyRequestEvent().withBody(
+                json.encodeToString(
+                    GameServiceRequest.serializer(),
+                    GameServiceRequest.Login(username = "jeff"),
+                )
+            ),
+            context = GameServiceTestContext(),
+        )
+        val firstLogin = json.decodeFromString(GameServiceResponse.serializer(), firstResult.body ?: "")
+        val secondLogin = json.decodeFromString(GameServiceResponse.serializer(), secondResult.body ?: "")
+
+        assertTrue(firstLogin is GameServiceResponse.Login)
+        assertTrue(secondLogin is GameServiceResponse.Login)
+        assertEquals(firstLogin.playerId, secondLogin.playerId)
+        assertTrue(firstLogin.playerId in 1000..9999)
+    }
+
+    @Test
     fun stubsSubmitActionRequests() {
         val result = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(

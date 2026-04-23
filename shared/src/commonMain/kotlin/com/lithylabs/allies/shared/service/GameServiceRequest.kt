@@ -6,6 +6,12 @@ import kotlinx.serialization.*
 @Serializable
 sealed class GameServiceRequest {
     @Serializable
+    @SerialName("login")
+    data class Login(
+        val username: String,
+    ) : GameServiceRequest()
+
+    @Serializable
     @SerialName("createGame")
     data class CreateGame(
         val playerId: Int,

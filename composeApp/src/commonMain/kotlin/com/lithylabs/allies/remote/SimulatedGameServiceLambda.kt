@@ -10,6 +10,7 @@ class SimulatedGameServiceLambda(
     private val mapConfig: MapConfig,
     private val updateSubscriptionHub: UpdateSubscriptionHub,
 ) {
+    private val loginMgr = LoginMgr()
     private val gameStore = InMemoryGameStore()
     private val commandService = GameService(
         gameStore = gameStore,
@@ -20,6 +21,10 @@ class SimulatedGameServiceLambda(
 
     fun handleRequest(request: GameServiceRequest): GameServiceResponse =
         when (request) {
+            is GameServiceRequest.Login -> GameServiceResponse.Login(
+                playerId = loginMgr.login(request.username),
+            )
+
             is GameServiceRequest.CreateGame -> GameServiceResponse.CreateGame(
                 gameId = createGame(request),
             )
