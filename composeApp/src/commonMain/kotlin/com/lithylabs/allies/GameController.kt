@@ -126,24 +126,11 @@ class GameController(
 
     override fun submitAction(
         action: GameAction,
-        onResult: (GameActionResult) -> Unit,
+        onSuccess: (GameAction?) -> Unit,
     ) {
-        if (!_isReady.value) {
-            onResult(GameActionResult.Rejected("Game is not ready"))
-            return
-        }
+        check(_isReady.value) { "Game is not ready" }
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val result = when (val serviceResult = clientGameService.submitAction(gameId, action)) {
-                is ClientSubmitActionResult.Accepted -> {
-                    if (serviceResult.wasReconciled) {
-                        hudControllerValue?.setSwitchOverlayState(SwitchOverlayState.Mismatch())
-                    }
-                    GameActionResult.Accepted(resolvedAction = serviceResult.resolvedAction)
-                }
-
-                is ClientSubmitActionResult.Rejected -> GameActionResult.Rejected(serviceResult.reason)
-            }
-            onResult(result)
+            onSuccess(clientGameService.submitAction(gameId, action))
         }
     }
 

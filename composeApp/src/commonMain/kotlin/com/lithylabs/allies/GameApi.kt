@@ -1,11 +1,27 @@
 package com.lithylabs.allies
 
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 
 interface GameApi {
-    suspend fun login(request: GameServiceRequest.Login): GameServiceResponse.Login
-    suspend fun createGame(request: GameServiceRequest.CreateGame): GameServiceResponse.CreateGame
-    suspend fun joinGame(request: GameServiceRequest.JoinGame): GameServiceResponse.JoinGame
-    suspend fun leaveGame(request: GameServiceRequest.LeaveGame): GameServiceResponse.LeaveGame
-    suspend fun submitAction(request: GameServiceRequest.SubmitAction): GameServiceResponse.SubmitAction
+    suspend fun login(username: String): Int
+    suspend fun createGame(
+        playerId: Int,
+        aiCount: Int,
+        mapConfig: MapConfig,
+    ): String
+    suspend fun joinGame(
+        gameId: String,
+        playerIds: List<Int>,
+    ): JoinedGameState
+    suspend fun leaveGame(
+        gameId: String,
+        playerIds: List<Int>,
+    )
+    suspend fun submitAction(
+        gameId: String,
+        viewerPlayerId: Int,
+        action: GameAction,
+    ): GameViewStep
 }

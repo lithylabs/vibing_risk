@@ -1,9 +1,6 @@
-package com.lithylabs.allies.local
+package com.lithylabs.allies.shared.service
 
-import com.lithylabs.allies.shared.service.*
-
-class InMemoryGameStore(
-) : GameStore {
+class InMemoryGameStore : GameStore {
     private val games = mutableMapOf<String, GameEntity>()
 
     override fun getGame(gameId: String): GameEntity =

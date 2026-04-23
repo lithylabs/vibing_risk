@@ -5,7 +5,6 @@ import com.lithylabs.allies.remote.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.test.*
 import kotlin.test.*
 
@@ -20,44 +19,36 @@ class SimulatedGameApiTest {
             )
         )
         val gameId = gameApi.createGame(
-            GameServiceRequest.CreateGame(
-                playerId = -1,
-                aiCount = 1,
-                mapConfig = testMapConfig(),
-            )
-        ).gameId
+            playerId = -1,
+            aiCount = 1,
+            mapConfig = testMapConfig(),
+        )
 
         val joinedState = gameApi.joinGame(
-            GameServiceRequest.JoinGame(
-                gameId = gameId,
-                playerIds = listOf(-1, 0),
-            )
-        ).state
+            gameId = gameId,
+            playerIds = listOf(-1, 0),
+        )
         val ownedCountry = joinedState.playerSteps.getValue(-1).last().view.map.entries.first { (_, country) ->
             country.ownerId == -1
         }.key
 
-        val accepted = gameApi.submitAction(
-            GameServiceRequest.SubmitAction(
-                gameId = gameId,
-                viewerPlayerId = -1,
-                action = GameAction.AdjustDraftTroops(
-                    actionIndex = GameLogic.nextActionIndex(joinedState.playerSteps.getValue(-1).map(GameViewStep::action)),
-                    country = ownedCountry,
-                    numberTroops = 1,
-                    playerId = -1,
-                ),
-            )
-        ).accepted
+        val submittedStep = gameApi.submitAction(
+            gameId = gameId,
+            viewerPlayerId = -1,
+            action = GameAction.AdjustDraftTroops(
+                actionIndex = GameLogic.nextActionIndex(joinedState.playerSteps.getValue(-1).map(GameViewStep::action)),
+                country = ownedCountry,
+                numberTroops = 1,
+                playerId = -1,
+            ),
+        )
 
         val updatedState = gameApi.joinGame(
-            GameServiceRequest.JoinGame(
-                gameId = gameId,
-                playerIds = listOf(-1, 0),
-            )
-        ).state
+            gameId = gameId,
+            playerIds = listOf(-1, 0),
+        )
 
-        assertTrue(accepted)
+        assertEquals(GameAction.AdjustDraftTroops::class, submittedStep.action::class)
         assertEquals(
             joinedState.playerSteps.getValue(-1).size + 1,
             updatedState.playerSteps.getValue(-1).size,

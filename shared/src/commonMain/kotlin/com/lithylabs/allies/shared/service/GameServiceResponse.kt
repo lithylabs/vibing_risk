@@ -32,31 +32,6 @@ sealed class GameServiceResponse {
     @Serializable
     @SerialName("submitAction")
     data class SubmitAction(
-        val accepted: Boolean,
-        val playerStep: GameViewStep? = null,
-    ) : GameServiceResponse()
-
-    @Serializable
-    @SerialName("createGameStub")
-    data class CreateGameStub(
-        val status: String,
-    ) : GameServiceResponse()
-
-    @Serializable
-    @SerialName("joinGameStub")
-    data class JoinGameStub(
-        val status: String,
-    ) : GameServiceResponse()
-
-    @Serializable
-    @SerialName("leaveGameStub")
-    data class LeaveGameStub(
-        val status: String,
-    ) : GameServiceResponse()
-
-    @Serializable
-    @SerialName("submitActionStub")
-    data class SubmitActionStub(
-        val status: String,
+        val playerStep: GameViewStep,
     ) : GameServiceResponse()
 }

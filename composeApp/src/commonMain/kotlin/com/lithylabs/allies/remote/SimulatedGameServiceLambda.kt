@@ -1,6 +1,5 @@
 package com.lithylabs.allies.remote
 
-import com.lithylabs.allies.local.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
@@ -36,7 +35,6 @@ class SimulatedGameServiceLambda(
 
             is GameServiceRequest.SubmitAction -> submitAction(request).let { result ->
                 GameServiceResponse.SubmitAction(
-                    accepted = true,
                     playerStep = GameViewStep(
                         action = result.actionStep.action,
                         view = GameMgr.convertToView(result.actionStep.gameState, request.viewerPlayerId),

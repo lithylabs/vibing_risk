@@ -21,11 +21,7 @@ class RemoteClientGameService(
     private val pendingAuthoritativeUpdates = mutableListOf<GameUpdateMessage>()
 
     suspend fun login(username: String): Int =
-        loginApi.login(
-            GameServiceRequest.Login(
-                username = username,
-            )
-        ).playerId
+        loginApi.login(username)
 
     override suspend fun createGame(
         playerId: Int,
@@ -33,12 +29,10 @@ class RemoteClientGameService(
         mapConfig: MapConfig,
     ): String =
         gameApi.createGame(
-            GameServiceRequest.CreateGame(
-                playerId = playerId,
-                aiCount = numberAis,
-                mapConfig = mapConfig,
-            )
-        ).gameId.also { gameId ->
+            playerId = playerId,
+            aiCount = numberAis,
+            mapConfig = mapConfig,
+        ).also { gameId ->
             val playerIds = listOf(playerId) + generateAiPlayerIds(
                 localPlayerId = playerId,
                 aiCount = numberAis,
@@ -88,11 +82,9 @@ class RemoteClientGameService(
             authoritativeListener = authoritativeListener,
         )
         val joinedState = gameApi.joinGame(
-            GameServiceRequest.JoinGame(
-                gameId = gameId,
-                playerIds = playerIds,
-            )
-        ).state
+            gameId = gameId,
+            playerIds = playerIds,
+        )
         activeGame = requireGame(gameId).copy(mapConfig = joinedState.mapConfig)
         return joinedState
     }
@@ -100,10 +92,8 @@ class RemoteClientGameService(
     override suspend fun leaveGame(gameId: String, playerIds: List<Int>) {
         try {
             gameApi.leaveGame(
-                GameServiceRequest.LeaveGame(
-                    gameId = gameId,
-                    playerIds = playerIds,
-                )
+                gameId = gameId,
+                playerIds = playerIds,
             )
         } finally {
             if (joinedGame?.gameId == gameId) {
@@ -112,7 +102,7 @@ class RemoteClientGameService(
         }
     }
 
-    override suspend fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult {
+    override suspend fun submitAction(gameId: String, action: GameAction): GameAction? {
         val game = requireGame(gameId)
         val optimisticResult = GameMgr.submitAction(
             existingSteps = game.steps,
@@ -136,18 +126,16 @@ class RemoteClientGameService(
         pendingSubmissionGameId = gameId
         val response = try {
             gameApi.submitAction(
-                GameServiceRequest.SubmitAction(
-                    gameId = gameId,
-                    viewerPlayerId = playerId,
-                    action = action,
-                )
+                gameId = gameId,
+                viewerPlayerId = playerId,
+                action = action,
             )
         } finally {
             pendingSubmissionGameId = null
         }
         val queuedUpdates = pendingAuthoritativeUpdates.toList()
         pendingAuthoritativeUpdates.clear()
-        val authoritativeStep = response.playerStep ?: error("Missing authoritative playerStep")
+        val authoritativeStep = response
         val wasReconciled = optimisticStep != authoritativeStep
         val appliedSteps = replaceMirrorSteps(
             gameId = gameId,
@@ -161,10 +149,7 @@ class RemoteClientGameService(
             applyAuthoritativeUpdate(gameId, gameUpdate.update.steps)
             joinedGame?.takeIf { it.gameId == gameId }?.updateListener?.receive(gameUpdate)
         }
-        return ClientSubmitActionResult.Accepted(
-            resolvedAction = null,
-            wasReconciled = wasReconciled,
-        )
+        return if (wasReconciled) authoritativeStep.action else null
     }
 
     private data class LocalGameHandle(

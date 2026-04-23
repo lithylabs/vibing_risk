@@ -69,7 +69,7 @@ class LocalClientGameService(
         }
     }
 
-    override suspend fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult {
+    override suspend fun submitAction(gameId: String, action: GameAction): GameAction? {
         val game = requireGame(gameId)
         val submitResult = GameMgr.submitAction(
             existingSteps = game.steps,
@@ -97,7 +97,7 @@ class LocalClientGameService(
                 )
             }
         }
-        return ClientSubmitActionResult.Accepted(resolvedAction = null)
+        return null
     }
 
     private data class LocalGameHandle(

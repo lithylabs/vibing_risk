@@ -48,7 +48,7 @@ class GameControllerTest {
             joinedState = joinedState,
         ) { action, updateListener ->
             if (action !is GameAction.AdjustDraftTroops) {
-                return@FakeClientGameService ClientSubmitActionResult.Rejected("unsupported")
+                error("unsupported")
             }
             updateListener.receive(
                 GameUpdateMessage(
@@ -66,7 +66,7 @@ class GameControllerTest {
                     )
                 )
             )
-            ClientSubmitActionResult.Accepted(resolvedAction = null)
+            null
         }
         val controller = GameController(
             clientGameService = clientGameService,
@@ -75,16 +75,16 @@ class GameControllerTest {
             navController = AppNavController(),
         )
 
-        var accepted: GameActionResult? = null
+        var resolvedAction: GameAction? = null
         controller.submitAction(
             GameAction.AdjustDraftTroops(
                 actionIndex = 1,
                 country = "a",
                 numberTroops = 1,
             )
-        ) { accepted = it }
+        ) { resolvedAction = it }
 
-        assertTrue(accepted is GameActionResult.Accepted)
+        assertNull(resolvedAction)
         assertEquals(4, controller.hudController.state.value.gameView.map.getValue("a").troopCount)
         assertEquals(2, controller.hudController.state.value.currentState.resources)
     }
@@ -107,7 +107,7 @@ class GameControllerTest {
         )
         val clientGameService = FakeClientGameService(joinedState) { action, updateListener ->
             if (action !is GameAction.AttackCountry) {
-                return@FakeClientGameService ClientSubmitActionResult.Rejected("unsupported")
+                error("unsupported")
             }
             updateListener.receive(
                 GameUpdateMessage(
@@ -129,7 +129,7 @@ class GameControllerTest {
                     )
                 )
             )
-            ClientSubmitActionResult.Accepted(resolvedAction = null)
+            null
         }
         val controller = GameController(
             clientGameService = clientGameService,
@@ -179,9 +179,9 @@ class GameControllerTest {
         )
         val clientGameService = FakeClientGameService(joinedState) { action, _ ->
             if (action is GameAction.MoveConqueredTroops) {
-                ClientSubmitActionResult.Accepted(resolvedAction = null)
+                null
             } else {
-                ClientSubmitActionResult.Rejected("unsupported")
+                error("unsupported")
             }
         }
         val controller = GameController(
@@ -226,7 +226,7 @@ private fun handoffClientGameService(): ClientGameService {
                 updateListener.receive(
                     GameUpdateMessage(PlayerGameUpdate(1, listOf(step(action, playerZeroAttack, 1))))
                 )
-                ClientSubmitActionResult.Accepted(resolvedAction = null)
+                null
             }
 
             is GameAction.EndAttack -> {
@@ -236,7 +236,7 @@ private fun handoffClientGameService(): ClientGameService {
                 updateListener.receive(
                     GameUpdateMessage(PlayerGameUpdate(1, listOf(step(action, playerZeroFortify, 1))))
                 )
-                ClientSubmitActionResult.Accepted(resolvedAction = null)
+                null
             }
 
             is GameAction.EndTurn -> {
@@ -261,17 +261,17 @@ private fun handoffClientGameService(): ClientGameService {
                         )
                     )
                 )
-                ClientSubmitActionResult.Accepted(resolvedAction = null)
+                null
             }
 
-            else -> ClientSubmitActionResult.Rejected("unsupported")
+            else -> error("unsupported")
         }
     }
 }
 
 private class FakeClientGameService(
     private val joinedState: JoinedGameState,
-    private val submitHandler: (GameAction, UpdateListener) -> ClientSubmitActionResult,
+    private val submitHandler: (GameAction, UpdateListener) -> GameAction?,
 ) : ClientGameService {
     override val playerId: Int = joinedState.activePlayerId
     private var updateListener: UpdateListener? = null
@@ -289,7 +289,7 @@ private class FakeClientGameService(
 
     override suspend fun leaveGame(gameId: String, playerIds: List<Int>) = Unit
 
-    override suspend fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult =
+    override suspend fun submitAction(gameId: String, action: GameAction): GameAction? =
         submitHandler(action, updateListener ?: error("Missing update listener"))
 }
 

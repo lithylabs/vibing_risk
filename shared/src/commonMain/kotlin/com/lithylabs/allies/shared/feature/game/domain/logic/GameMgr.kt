@@ -3,14 +3,10 @@ package com.lithylabs.allies.shared.feature.game.domain.logic
 import com.lithylabs.allies.shared.feature.game.domain.ai.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import com.lithylabs.allies.shared.service.*
 import kotlin.random.*
 
 object GameMgr {
-    data class SubmitResult(
-        val actionStep: GameStep,
-        val aiSteps: List<GameStep>,
-    )
-
     fun convertToView(
         gameState: GameState,
         viewerPlayerId: Int,
@@ -77,7 +73,7 @@ object GameMgr {
         gameId: String,
         action: GameAction,
         continueAiTurns: Boolean = true,
-    ): SubmitResult {
+    ): SubmitActionResult {
         val random = Random(seedFor(gameId, action.actionIndex))
         val actionStep = submitPlayerAction(
             existingSteps = existingSteps,
@@ -94,7 +90,7 @@ object GameMgr {
         } else {
             emptyList()
         }
-        return SubmitResult(
+        return SubmitActionResult(
             actionStep = actionStep,
             aiSteps = aiSteps,
         )

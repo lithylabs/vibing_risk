@@ -18,5 +18,5 @@ interface ClientGameService {
         updateListener: UpdateListener,
     ): JoinedGameState
     suspend fun leaveGame(gameId: String, playerIds: List<Int>)
-    suspend fun submitAction(gameId: String, action: GameAction): ClientSubmitActionResult
+    suspend fun submitAction(gameId: String, action: GameAction): GameAction?
 }

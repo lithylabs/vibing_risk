@@ -43,7 +43,7 @@ class LocalClientGameServiceTest {
         val ownedCountry = currentView.map.entries.first { it.value.ownerId == 0 }.key
         val nextActionIndex = joined.playerSteps.getValue(0).last().action.actionIndex + 1
 
-        val accepted = service.submitAction(
+        val resolvedAction = service.submitAction(
             gameId = gameId,
             action = GameAction.AdjustDraftTroops(
                 actionIndex = nextActionIndex,
@@ -53,7 +53,7 @@ class LocalClientGameServiceTest {
             ),
         )
 
-        assertTrue(accepted is ClientSubmitActionResult.Accepted)
+        assertNull(resolvedAction)
         assertEquals(setOf(0, 1), receivedUpdates.map(PlayerGameUpdate::playerId).toSet())
         assertTrue(receivedUpdates.all { update ->
             update.steps.last().view.phase == TurnPhase.Draft

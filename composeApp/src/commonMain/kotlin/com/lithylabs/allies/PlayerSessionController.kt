@@ -22,7 +22,7 @@ class PlayerSessionController(
     interface Coordinator {
         val requiresReadyHandoff: Boolean
         val playbackSpeed: PlaybackSpeed
-        fun submitAction(action: GameAction, onResult: (GameActionResult) -> Unit = {})
+        fun submitAction(action: GameAction, onSuccess: (GameAction?) -> Unit = {})
     }
 
     private var coordinator: Coordinator? = null
@@ -139,14 +139,10 @@ class PlayerSessionController(
             TurnPhase.Attack -> GameAction.EndAttack(actionIndex)
             TurnPhase.Fortify -> {
                 if (hasPendingFortify(sessionState)) {
-                    submitPendingFortify(sessionState) { result ->
-                        if (result is GameActionResult.Accepted) {
-                            submitAction(GameAction.EndTurn(GameLogic.nextActionIndex(state.value.actions))) { endTurnResult ->
-                                if (endTurnResult is GameActionResult.Accepted) {
-                                    uiState = UiState()
-                                    publishState()
-                                }
-                            }
+                    submitPendingFortify(sessionState) {
+                        submitAction(GameAction.EndTurn(GameLogic.nextActionIndex(state.value.actions))) {
+                            uiState = UiState()
+                            publishState()
                         }
                     }
                     return
@@ -154,11 +150,9 @@ class PlayerSessionController(
                 GameAction.EndTurn(GameLogic.nextActionIndex(state.value.actions))
             }
         }
-        submitAction(action) { result ->
-            if (result is GameActionResult.Accepted) {
-                uiState = UiState()
-                publishState()
-            }
+        submitAction(action) {
+            uiState = UiState()
+            publishState()
         }
     }
 
@@ -173,11 +167,9 @@ class PlayerSessionController(
                 actionIndex = GameLogic.nextActionIndex(sessionState.actions),
                 cardIds = cards.map { it.id },
             )
-        ) { result ->
-            if (result is GameActionResult.Accepted) {
-                uiState = uiState.copy(troopSliderValue = 1)
-                publishState()
-            }
+        ) {
+            uiState = uiState.copy(troopSliderValue = 1)
+            publishState()
         }
     }
 
@@ -254,14 +246,10 @@ class PlayerSessionController(
         if (!hasPendingFortify(sessionState)) {
             return
         }
-        submitPendingFortify(sessionState) { result ->
-            if (result is GameActionResult.Accepted) {
-                submitAction(GameAction.EndTurn(GameLogic.nextActionIndex(state.value.actions))) { endTurnResult ->
-                    if (endTurnResult is GameActionResult.Accepted) {
-                        uiState = UiState()
-                        publishState()
-                    }
-                }
+        submitPendingFortify(sessionState) {
+            submitAction(GameAction.EndTurn(GameLogic.nextActionIndex(state.value.actions))) {
+                uiState = UiState()
+                publishState()
             }
         }
     }
@@ -386,26 +374,22 @@ class PlayerSessionController(
 
     private fun submitAction(
         action: GameAction,
-        onResult: (GameActionResult) -> Unit = {},
+        onSuccess: (GameAction?) -> Unit = {},
     ) {
         val coordinator = coordinator ?: error("PlayerSessionController coordinator is not bound")
-        coordinator.submitAction(action) { result ->
+        coordinator.submitAction(action) { resolvedAction ->
             publishState()
-            onResult(result)
+            onSuccess(resolvedAction)
         }
     }
 
-    private fun handleActionResult(result: GameActionResult) {
-        if (result !is GameActionResult.Accepted) {
-            return
-        }
-
-        val resolvedAction = result.resolvedAction ?: visibleSteps.lastOrNull()?.action
-        if (resolvedAction is GameAction.AttackCountry && resolvedAction.conquered) {
+    private fun handleActionResult(resolvedAction: GameAction?) {
+        val action = resolvedAction ?: visibleSteps.lastOrNull()?.action
+        if (action is GameAction.AttackCountry && action.conquered) {
             uiState = uiState.copy(
-                selectedCountry = resolvedAction.defenderCountry,
+                selectedCountry = action.defenderCountry,
                 targetCountry = null,
-                troopSliderValue = resolvedAction.movedTroops,
+                troopSliderValue = action.movedTroops,
             )
             publishState()
         }
@@ -495,7 +479,7 @@ class PlayerSessionController(
 
     private fun submitPendingFortify(
         sessionState: PlayerSessionUiState,
-        onResult: (GameActionResult) -> Unit = {},
+        onSuccess: (GameAction?) -> Unit = {},
     ): Boolean {
         if (!sessionState.inputEnabled || sessionState.currentState.phase != TurnPhase.Fortify) {
             return false
@@ -513,7 +497,7 @@ class PlayerSessionController(
                 targetCountry = pendingTarget.second,
                 numberTroops = uiState.troopSliderValue.coerceIn(1, maxTroops),
             ),
-            onResult = onResult,
+            onSuccess = onSuccess,
         )
         return true
     }

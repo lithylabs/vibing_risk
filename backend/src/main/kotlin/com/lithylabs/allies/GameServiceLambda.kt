@@ -2,6 +2,8 @@ package com.lithylabs.allies
 
 import com.amazonaws.services.lambda.runtime.*
 import com.amazonaws.services.lambda.runtime.events.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
 
 class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResponse>(
@@ -9,6 +11,13 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
     responseSerializer = GameServiceResponse.serializer(),
 ) {
     private val loginMgr = LoginMgr()
+    private val gameStore: GameStore = InMemoryGameStore()
+    private val updateSubscriptionHub: UpdateSubscriptionHub = NoOpUpdateSubscriptionHub()
+    private val gameService = GameService(
+        gameStore = gameStore,
+        updateSubscriptionHub = updateSubscriptionHub,
+    )
+    private var nextGameId = 1
 
     override fun handleRequest(
         input: APIGatewayProxyRequestEvent,
@@ -21,30 +30,78 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
             is GameServiceRequest.Login -> GameServiceResponse.Login(
                 playerId = loginMgr.login(request.username),
             )
-            is GameServiceRequest.CreateGame -> buildCreateGameStubResponse()
-            is GameServiceRequest.JoinGame -> buildJoinGameStubResponse()
-            is GameServiceRequest.LeaveGame -> buildLeaveGameStubResponse()
-            is GameServiceRequest.SubmitAction -> buildSubmitActionStubResponse()
+            is GameServiceRequest.CreateGame -> GameServiceResponse.CreateGame(
+                gameId = createGame(request),
+            )
+            is GameServiceRequest.JoinGame -> GameServiceResponse.JoinGame(
+                state = joinGame(request),
+            )
+            is GameServiceRequest.LeaveGame -> GameServiceResponse.LeaveGame(
+                status = leaveGame(request),
+            )
+            is GameServiceRequest.SubmitAction -> submitAction(request).let { result ->
+                GameServiceResponse.SubmitAction(
+                    playerStep = GameViewStep(
+                        action = result.actionStep.action,
+                        view = GameMgr.convertToView(result.actionStep.gameState, request.viewerPlayerId),
+                    ),
+                )
+            }
         }
     }
 
-    private fun buildCreateGameStubResponse(): GameServiceResponse =
-        GameServiceResponse.CreateGameStub(
-            status = "stubbed",
+    private fun createGame(request: GameServiceRequest.CreateGame): String {
+        val playerIds = listOf(request.playerId) + generateAiPlayerIds(
+            localPlayerId = request.playerId,
+            aiCount = request.aiCount,
+        )
+        val playerControllers = playerIds.associateWith { playerId ->
+            if (playerId == request.playerId) PlayerController.Human else PlayerController.RandomAi
+        }
+        val gameId = "remote-${nextGameId++}"
+        gameService.createGame(
+            gameId = gameId,
+            playerIds = playerIds,
+            playerControllers = playerControllers,
+            mapConfig = request.mapConfig,
+        )
+        return gameId
+    }
+
+    private fun joinGame(request: GameServiceRequest.JoinGame): JoinedGameState {
+        val game = gameStore.getGame(request.gameId)
+        return JoinedGameState(
+            gameId = request.gameId,
+            mapConfig = game.mapConfig,
+            playerSteps = request.playerIds.associateWith { playerId ->
+                game.toSteps(playerId)
+            },
+            activePlayerId = game.gameState.currentPlayerId,
+        )
+    }
+
+    private fun leaveGame(request: GameServiceRequest.LeaveGame): String = "left:${request.gameId}"
+
+    private fun submitAction(request: GameServiceRequest.SubmitAction): SubmitActionResult =
+        gameService.submitAction(
+            gameId = request.gameId,
+            action = request.action,
+            continueAiTurns = true,
+            publishSubmittedSteps = false,
+            publishAiSteps = true,
         )
 
-    private fun buildJoinGameStubResponse(): GameServiceResponse =
-        GameServiceResponse.JoinGameStub(
-            status = "stubbed",
-        )
-
-    private fun buildLeaveGameStubResponse(): GameServiceResponse =
-        GameServiceResponse.LeaveGameStub(
-            status = "stubbed",
-        )
-
-    private fun buildSubmitActionStubResponse(): GameServiceResponse =
-        GameServiceResponse.SubmitActionStub(
-            status = "stubbed",
-        )
+    private fun generateAiPlayerIds(
+        localPlayerId: Int,
+        aiCount: Int,
+    ): List<Int> = buildList {
+        var nextPlayerId = 0
+        repeat(aiCount) {
+            while (nextPlayerId == localPlayerId || nextPlayerId in this) {
+                nextPlayerId++
+            }
+            add(nextPlayerId)
+            nextPlayerId++
+        }
+    }
 }

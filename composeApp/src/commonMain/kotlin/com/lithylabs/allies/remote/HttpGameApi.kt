@@ -1,6 +1,8 @@
 package com.lithylabs.allies.remote
 
 import com.lithylabs.allies.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 import io.ktor.client.*
 import io.ktor.client.call.*
@@ -19,22 +21,42 @@ class HttpGameApi(
         classDiscriminator = "type"
     }
 
-    override suspend fun login(request: GameServiceRequest.Login): GameServiceResponse.Login =
+    override suspend fun login(username: String): Int =
         client.post("$baseUrl/game") {
             contentType(ContentType.Application.Json)
-            setBody(json.encodeToString(GameServiceRequest.serializer(), request))
-        }.body<GameServiceResponse.Login>()
+            setBody(
+                json.encodeToString(
+                    GameServiceRequest.serializer(),
+                    GameServiceRequest.Login(username = username),
+                )
+            )
+        }.body<GameServiceResponse.Login>().playerId
 
-    override suspend fun createGame(request: GameServiceRequest.CreateGame): GameServiceResponse.CreateGame =
+    override suspend fun createGame(
+        playerId: Int,
+        aiCount: Int,
+        mapConfig: MapConfig,
+    ): String =
         throw UnsupportedOperationException("HttpGameApi.createGame is not implemented")
 
-    override suspend fun joinGame(request: GameServiceRequest.JoinGame): GameServiceResponse.JoinGame =
+    override suspend fun joinGame(
+        gameId: String,
+        playerIds: List<Int>,
+    ): JoinedGameState =
         throw UnsupportedOperationException("HttpGameApi.joinGame is not implemented")
 
-    override suspend fun leaveGame(request: GameServiceRequest.LeaveGame): GameServiceResponse.LeaveGame =
+    override suspend fun leaveGame(
+        gameId: String,
+        playerIds: List<Int>,
+    ) {
         throw UnsupportedOperationException("HttpGameApi.leaveGame is not implemented")
+    }
 
-    override suspend fun submitAction(request: GameServiceRequest.SubmitAction): GameServiceResponse.SubmitAction =
+    override suspend fun submitAction(
+        gameId: String,
+        viewerPlayerId: Int,
+        action: GameAction,
+    ): GameViewStep =
         throw UnsupportedOperationException("HttpGameApi.submitAction is not implemented")
 
     companion object {
