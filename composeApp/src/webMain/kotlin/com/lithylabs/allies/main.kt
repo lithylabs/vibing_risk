@@ -6,7 +6,8 @@ import com.lithylabs.allies.ui.*
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    val appServices = AppServices()
     ComposeViewport {
-        App()
+        App(appServices = appServices)
     }
 }

@@ -2,8 +2,8 @@ package com.lithylabs.allies.ui
 
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.tooling.preview.*
 import androidx.lifecycle.viewmodel.compose.*
+import com.lithylabs.allies.*
 import com.lithylabs.allies.local.*
 
 /**
@@ -14,11 +14,12 @@ import com.lithylabs.allies.local.*
  * home-screen login dialog, should stay inside the corresponding screen.
  */
 @Composable
-@Preview
-fun App() {
+fun App(
+    appServices: AppServices,
+) {
     MaterialTheme {
         val navController = viewModel { AppNavController() }
-        val appContext = remember {
+        val appContext = remember(appServices) {
             AppContext(
                 localPlayerId = 0,
                 navController = navController,
