@@ -6,6 +6,7 @@ import com.lithylabs.allies.local.*
 data class AppContext(
     val localPlayerId: Int,
     val navController: AppNavController,
+    val playerViewModel: PlayerViewModel,
     val localClientGameService: LocalClientGameService,
     val remoteClientGameService: RemoteClientGameService,
 )

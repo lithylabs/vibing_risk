@@ -1,4 +1,4 @@
-package com.lithylabs.allies.compose.screens.home
+package com.lithylabs.allies.compose.screens.localsetup
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*

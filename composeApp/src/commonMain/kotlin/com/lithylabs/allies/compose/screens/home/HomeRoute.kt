@@ -1,21 +1,18 @@
 package com.lithylabs.allies.compose.screens.home
 
 import androidx.compose.runtime.*
-import androidx.lifecycle.viewmodel.compose.*
 import com.lithylabs.allies.compose.screens.app.*
 
 @Composable
 internal fun HomeRoute(
 ) {
     val appContext = LocalAppContext.current
-    val homeController = viewModel {
-        HomeController(
-            localPlayerId = appContext.localPlayerId,
-            navController = appContext.navController,
-            localClientGameService = appContext.localClientGameService,
-            remoteClientGameService = appContext.remoteClientGameService,
-        )
-    }
+    val loginUiState by appContext.playerViewModel.loginUiState.collectAsState()
 
-    HomeScreen(homeController = homeController)
+    HomeScreen(
+        loginUiState = loginUiState,
+        onLogin = appContext.playerViewModel::login,
+        onPlay = appContext.navController::navLocalSetup,
+        onPlayRemote = appContext.navController::navRemoteSetup,
+    )
 }

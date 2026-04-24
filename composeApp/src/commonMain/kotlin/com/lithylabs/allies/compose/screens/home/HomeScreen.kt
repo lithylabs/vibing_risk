@@ -7,14 +7,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
-import com.lithylabs.allies.shared.feature.game.domain.logic.*
+import com.lithylabs.allies.compose.screens.app.*
 
 @Composable
 fun HomeScreen(
-    homeController: HomeController,
+    loginUiState: LoginUiState,
+    onLogin: (String) -> Unit,
+    onPlay: () -> Unit,
+    onPlayRemote: () -> Unit,
 ) {
-    val playerCount by homeController.playerCount.collectAsState()
-    val loginUiState by homeController.loginUiState.collectAsState()
     var showLoginDialog by remember { mutableStateOf(false) }
     var loginName by remember(loginUiState.username) { mutableStateOf(loginUiState.username.orEmpty()) }
 
@@ -48,36 +49,21 @@ fun HomeScreen(
                 style = MaterialTheme.typography.headlineMedium,
             )
             Text(
-                text = "Players",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                (GameLogic.MIN_PLAYERS..GameLogic.MAX_PLAYERS).forEach { count ->
-                    PlayerCountButton(
-                        count = count,
-                        selected = count == playerCount,
-                        onClick = { homeController.setPlayerCount(count) },
-                    )
-                }
-            }
-            Text(
-                text = "1 person, ${playerCount - 1} random AI",
+                text = "Pick your preferred flavor of geopolitical regret.",
                 style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Button(onClick = homeController::startLocal) {
-                    Text("Local")
+                Button(onClick = onPlay) {
+                    Text("Play")
                 }
                 Button(
-                    onClick = homeController::startRemote,
+                    onClick = onPlayRemote,
                     enabled = loginUiState.remoteEnabled,
                 ) {
-                    Text("Remote Play")
+                    Text("Play Remote")
                 }
             }
             if (!loginUiState.remoteEnabled) {
@@ -120,7 +106,7 @@ fun HomeScreen(
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            homeController.login(loginName)
+                            onLogin(loginName)
                         },
                         enabled = loginUiState.status != LoginStatus.LoggingIn,
                     ) {

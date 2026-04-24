@@ -6,6 +6,8 @@ import androidx.lifecycle.viewmodel.compose.*
 import com.lithylabs.allies.*
 import com.lithylabs.allies.compose.screens.game.*
 import com.lithylabs.allies.compose.screens.home.*
+import com.lithylabs.allies.compose.screens.localsetup.*
+import com.lithylabs.allies.compose.screens.remotesetup.*
 import com.lithylabs.allies.local.*
 
 /**
@@ -21,27 +23,38 @@ fun App(
 ) {
     MaterialTheme {
         val navController = viewModel { AppNavController() }
-        val appContext = remember(appServices, navController) {
+        val remoteClientGameService = remember(appServices) {
+            RemoteClientGameService(
+                clientEventBus = appServices.clientEventBus,
+                gameApi = appServices.gameApi,
+            )
+        }
+        val playerViewModel = viewModel {
+            PlayerViewModel(
+                remoteClientGameService = remoteClientGameService,
+            )
+        }
+        val appContext = remember(appServices, navController, playerViewModel, remoteClientGameService) {
             AppContext(
                 localPlayerId = 0,
                 navController = navController,
+                playerViewModel = playerViewModel,
                 localClientGameService = LocalClientGameService(),
-                remoteClientGameService = RemoteClientGameService(
-                    clientEventBus = appServices.clientEventBus,
-                    gameApi = appServices.gameApi,
-                ),
+                remoteClientGameService = remoteClientGameService,
             )
         }
         CompositionLocalProvider(LocalAppContext provides appContext) {
-            val currentGame = appContext.navController.currentGame
-            if (currentGame == null) {
-                HomeRoute()
-            } else {
-                GameRoute(
-                    clientGameService = currentGame.clientGameService,
-                    gameId = currentGame.gameId,
-                    playerIds = currentGame.playerIds,
-                )
+            when (val screen = appContext.navController.currentScreen) {
+                AppScreen.Home -> HomeRoute()
+                AppScreen.LocalSetup -> LocalSetupRoute()
+                AppScreen.RemoteSetup -> RemoteSetupRoute()
+                is AppScreen.Game -> {
+                    GameRoute(
+                        clientGameService = screen.state.clientGameService,
+                        gameId = screen.state.gameId,
+                        playerIds = screen.state.playerIds,
+                    )
+                }
             }
         }
     }

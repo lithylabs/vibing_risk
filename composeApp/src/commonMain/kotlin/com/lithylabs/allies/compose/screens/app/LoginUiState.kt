@@ -1,4 +1,4 @@
-package com.lithylabs.allies.compose.screens.home
+package com.lithylabs.allies.compose.screens.app
 
 data class LoginUiState(
     val username: String? = null,

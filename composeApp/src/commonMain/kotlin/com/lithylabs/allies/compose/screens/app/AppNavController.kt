@@ -5,11 +5,19 @@ import androidx.lifecycle.*
 import com.lithylabs.allies.*
 
 class AppNavController : ViewModel() {
-    var currentGame by mutableStateOf<GameNavigationState?>(null)
+    var currentScreen by mutableStateOf<AppScreen>(AppScreen.Home)
         private set
 
     fun navHome() {
-        currentGame = null
+        currentScreen = AppScreen.Home
+    }
+
+    fun navLocalSetup() {
+        currentScreen = AppScreen.LocalSetup
+    }
+
+    fun navRemoteSetup() {
+        currentScreen = AppScreen.RemoteSetup
     }
 
     fun navGame(
@@ -17,10 +25,12 @@ class AppNavController : ViewModel() {
         gameId: String,
         playerIds: List<Int>,
     ) {
-        currentGame = GameNavigationState(
-            clientGameService = clientGameService,
-            gameId = gameId,
-            playerIds = playerIds,
+        currentScreen = AppScreen.Game(
+            GameNavigationState(
+                clientGameService = clientGameService,
+                gameId = gameId,
+                playerIds = playerIds,
+            )
         )
     }
 }
