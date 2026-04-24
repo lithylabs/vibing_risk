@@ -5,7 +5,7 @@ import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.tooling.preview.*
-import com.lithylabs.allies.ui.*
+import com.lithylabs.allies.compose.screens.app.*
 
 class MainActivity : ComponentActivity() {
     private val appServices = createAppServices()

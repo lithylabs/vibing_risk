@@ -1,10 +1,12 @@
 package com.lithylabs.allies
 
+import com.lithylabs.allies.compose.screens.app.*
+import com.lithylabs.allies.compose.screens.game.*
+import com.lithylabs.allies.compose.screens.game.hud.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
-import com.lithylabs.allies.ui.*
 import kotlin.test.*
 
 class GameControllerTest {
