@@ -25,13 +25,18 @@ class GameService(
             initialTroopsPerPlayer = resolvedInitialTroopsPerPlayer,
             random = Random(gameId.hashCode()),
         )
+        val initialSteps = GameMgr.createGame(initialGameState)
         val game = GameEntity(
             id = gameId,
             mapConfig = mapConfig,
             initialGameState = initialGameState,
-            steps = GameMgr.createGame(initialGameState),
+            currentGameState = initialSteps.lastOrNull()?.gameState ?: initialGameState,
+            nextActionIndex = initialSteps.maxOfOrNull { it.action.actionIndex + 1 } ?: 0,
         )
-        gameStore.storeGame(game)
+        gameStore.createGame(
+            game = game,
+            steps = initialSteps.map { step -> step.toEntity(gameId) },
+        )
         return game
     }
 
@@ -43,8 +48,9 @@ class GameService(
         publishAiSteps: Boolean = true,
     ): SubmitActionResult {
         val game = gameStore.getGame(gameId)
+        val existingSteps = gameStore.getSteps(gameId).map(GameStepEntity::step)
         val submitResult = GameMgr.submitAction(
-            existingSteps = game.steps,
+            existingSteps = existingSteps,
             mapConfig = game.mapConfig,
             gameId = gameId,
             action = action,
@@ -53,10 +59,15 @@ class GameService(
         val actionStep = submitResult.actionStep
         val aiSteps = submitResult.aiSteps
         val newSteps = listOf(actionStep) + aiSteps
-        val updatedGame = game.copy(
-            steps = game.steps + newSteps,
+        gameStore.appendSteps(
+            gameId = gameId,
+            steps = newSteps.map { step -> step.toEntity(gameId) },
         )
-        gameStore.storeGame(updatedGame)
+        val updatedGame = game.copy(
+            currentGameState = newSteps.lastOrNull()?.gameState ?: game.gameState,
+            nextActionIndex = newSteps.maxOfOrNull { it.action.actionIndex + 1 } ?: game.nextActionIndex,
+        )
+        gameStore.updateGame(updatedGame)
         val nonAiPlayerIds = game.gameState.playerOrder.filter { playerId ->
             game.gameState.players.getValue(playerId).playerType == PlayerType.Human
         }

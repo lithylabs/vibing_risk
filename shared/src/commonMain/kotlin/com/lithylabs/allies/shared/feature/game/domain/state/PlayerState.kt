@@ -8,6 +8,7 @@ enum class PlayerType {
     AI,
 }
 
+@Serializable
 data class PlayerState(
     val id: Int,
     val colorPaletteIndex: Int,

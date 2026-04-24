@@ -9,7 +9,7 @@ Globals:
       AllowMethods: "'OPTIONS,POST'"
 
 Resources:
-  AlliesGameTable:
+  AlliesPlayerTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
@@ -36,6 +36,32 @@ Resources:
               KeyType: RANGE
           Projection:
             ProjectionType: ALL
+
+  AlliesGameTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: gameId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: gameId
+          KeyType: HASH
+
+  AlliesGameStepTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: gameId
+          AttributeType: S
+        - AttributeName: actionIndex
+          AttributeType: N
+      KeySchema:
+        - AttributeName: gameId
+          KeyType: HASH
+        - AttributeName: actionIndex
+          KeyType: RANGE
 
   HelloWorldFunction:
     Type: AWS::Serverless::Function
@@ -68,12 +94,18 @@ Resources:
       Timeout: 15
       Environment:
         Variables:
-          PLAYER_TABLE_NAME: !Ref AlliesGameTable
+          PLAYER_TABLE_NAME: !Ref AlliesPlayerTable
+          GAME_TABLE_NAME: !Ref AlliesGameTable
+          GAME_STEP_TABLE_NAME: !Ref AlliesGameStepTable
           AWS_REGION: !Ref AWS::Region
           DYNAMODB_ENDPOINT: ""
       Policies:
         - DynamoDBCrudPolicy:
+            TableName: !Ref AlliesPlayerTable
+        - DynamoDBCrudPolicy:
             TableName: !Ref AlliesGameTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AlliesGameStepTable
       Events:
         GameApi:
           Type: Api
@@ -84,6 +116,14 @@ Resources:
       SkipBuild: true
 
 Outputs:
+  AlliesPlayerTableName:
+    Description: DynamoDB table name for player identity data
+    Value: !Ref AlliesPlayerTable
+
   AlliesGameTableName:
-    Description: DynamoDB table name for game state and setup data
+    Description: DynamoDB table name for game state snapshots
     Value: !Ref AlliesGameTable
+
+  AlliesGameStepTableName:
+    Description: DynamoDB table name for ordered game steps
+    Value: !Ref AlliesGameStepTable

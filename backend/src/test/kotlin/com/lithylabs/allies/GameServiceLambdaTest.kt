@@ -16,6 +16,7 @@ class GameServiceLambdaTest {
         val handler = GameServiceLambda(
             playerStore = InMemoryPlayerStore(),
             newPlayerId = { "player-jeff" },
+            gameStore = InMemoryGameStore(),
         )
         val firstResult = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
@@ -51,6 +52,7 @@ class GameServiceLambdaTest {
             currentTimeMillis = { now },
             playerStore = InMemoryPlayerStore(),
             newPlayerId = { "player-remote" },
+            gameStore = InMemoryGameStore(),
         )
         val loginResult = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
@@ -150,6 +152,7 @@ class GameServiceLambdaTest {
         val handler = GameServiceLambda(
             playerStore = InMemoryPlayerStore(),
             newPlayerId = { "player-any" },
+            gameStore = InMemoryGameStore(),
         )
         val result = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody("""{"username":"jeffrey"}"""),

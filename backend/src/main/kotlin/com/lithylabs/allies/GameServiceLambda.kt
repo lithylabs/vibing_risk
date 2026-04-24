@@ -12,6 +12,7 @@ class GameServiceLambda(
     private val currentTimeMillis: () -> Long = { System.currentTimeMillis() },
     private val playerStore: PlayerStore = DynamoPlayerStore(),
     private val newPlayerId: () -> String = { UUID.randomUUID().toString() },
+    private val gameStore: GameStore = DynamoGameStore(),
 ) : SerializableLambda<GameServiceRequest, GameServiceResponse>(
     requestSerializer = GameServiceRequest.serializer(),
     responseSerializer = GameServiceResponse.serializer(),
@@ -21,7 +22,6 @@ class GameServiceLambda(
         playerStore = playerStore,
         newPlayerId = newPlayerId,
     )
-    private val gameStore: GameStore = InMemoryGameStore()
     private val serverEventBus = PollingServerEventBus()
     private val gameService = GameService(
         gameStore = gameStore,
@@ -89,11 +89,12 @@ class GameServiceLambda(
 
     private fun joinGame(request: GameServiceRequest.JoinGame): JoinedGameState {
         val game = gameStore.getGame(request.gameId)
+        val gameSteps = gameStore.getSteps(request.gameId).map(GameStepEntity::step)
         return JoinedGameState(
             gameId = request.gameId,
             mapConfig = game.mapConfig,
             playerSteps = request.playerIds.associateWith { playerId ->
-                game.toSteps(playerId)
+                gameSteps.toViewSteps(playerId)
             },
             activePlayerId = game.gameState.currentPlayerId,
         )

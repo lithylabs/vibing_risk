@@ -12,7 +12,7 @@ class SetupMgr(
 ) {
     companion object {
         const val REMOTE_PLAYER_TARGET = 6
-        const val REMOTE_SETUP_START_DELAY_MS = 60_000L
+        const val REMOTE_SETUP_START_DELAY_MS = 6_000L
     }
 
     fun playRemote(
