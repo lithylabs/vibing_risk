@@ -5,10 +5,41 @@ import com.lithylabs.allies.remote.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.test.*
 import kotlin.test.*
 
 class SimulatedGameApiTest {
+
+    @Test
+    fun `remote play creates setup and starts after timeout`() = runTest {
+        val eventBus = LocalEventBus()
+        var now = 0L
+        val gameApi = SimulatedGameApi(
+            lambda = SimulatedGameServiceLambda(
+                serverEventBus = eventBus,
+                currentTimeMillis = { now },
+            )
+        )
+        val playerId = gameApi.login("annie")
+
+        val setup = gameApi.playRemote(
+            playerId = playerId,
+            mapConfig = testMapConfig(),
+        )
+
+        assertEquals(GameSetupStatus.Waiting, setup.status)
+        assertEquals(listOf("annie"), setup.players.map(GameSetupPlayer::name))
+
+        now = 61_000L
+        val startedSetup = gameApi.checkRemotePlayStatus(
+            setupId = setup.id,
+            playerId = playerId,
+        )
+
+        assertEquals(GameSetupStatus.Started, startedSetup.status)
+        assertNotNull(startedSetup.startedGameId)
+    }
 
     @Test
     fun `simulated api creates game joins and applies actions`() = runTest {

@@ -32,6 +32,39 @@ class HttpGameApi(
             GameServiceRequest.Login(username = username)
         ).playerId
 
+    override suspend fun playRemote(
+        playerId: Int,
+        mapConfig: MapConfig,
+    ): GameSetup =
+        postGameRequest<GameServiceResponse.PlayRemote>(
+            GameServiceRequest.PlayRemote(
+                playerId = playerId,
+                mapConfig = mapConfig,
+            )
+        ).setup
+
+    override suspend fun checkRemotePlayStatus(
+        setupId: String,
+        playerId: Int,
+    ): GameSetup =
+        postGameRequest<GameServiceResponse.CheckRemotePlayStatus>(
+            GameServiceRequest.CheckRemotePlayStatus(
+                setupId = setupId,
+                playerId = playerId,
+            )
+        ).setup
+
+    override suspend fun playCancel(
+        setupId: String,
+        playerId: Int,
+    ): PlayCancelResult =
+        postGameRequest<GameServiceResponse.PlayCancel>(
+            GameServiceRequest.PlayCancel(
+                setupId = setupId,
+                playerId = playerId,
+            )
+        ).result
+
     override suspend fun createGame(
         playerId: Int,
         aiCount: Int,

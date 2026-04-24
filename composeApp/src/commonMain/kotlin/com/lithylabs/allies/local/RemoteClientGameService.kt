@@ -1,12 +1,10 @@
 package com.lithylabs.allies.local
 
 import com.lithylabs.allies.*
-import com.lithylabs.allies.remote.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
-import kotlin.random.*
 
 class RemoteClientGameService(
     private val clientEventBus: ClientEventBus,
@@ -14,14 +12,28 @@ class RemoteClientGameService(
 ) : ClientGameService {
     override val playerId: Int = -1
 
-    private val loginApi by lazy { HttpGameApi() }
-    private var activeGame: LocalGameHandle? = null
     private var joinedGame: JoinedGameConnection? = null
-    private var pendingSubmissionGameId: String? = null
-    private val pendingAuthoritativeUpdates = mutableListOf<GameUpdateMessage>()
+    private val remoteGameMirror = RemoteGameMirror()
+    private val pendingAuthoritativeUpdates = mutableMapOf<String, MutableList<PlayerGameUpdate>>()
+    private val pendingSubmissionGameIds = mutableSetOf<String>()
 
     suspend fun login(username: String): Int =
-        loginApi.login(username)
+        gameApi.login(username)
+
+    suspend fun playRemote(
+        playerId: Int,
+        mapConfig: MapConfig = DefaultMapConfig.value,
+    ): GameSetup = gameApi.playRemote(playerId = playerId, mapConfig = mapConfig)
+
+    suspend fun checkRemotePlayStatus(
+        setupId: String,
+        playerId: Int,
+    ): GameSetup = gameApi.checkRemotePlayStatus(setupId = setupId, playerId = playerId)
+
+    suspend fun playCancel(
+        setupId: String,
+        playerId: Int,
+    ): PlayCancelResult = gameApi.playCancel(setupId = setupId, playerId = playerId)
 
     override suspend fun createGame(
         playerId: Int,
@@ -32,25 +44,7 @@ class RemoteClientGameService(
             playerId = playerId,
             aiCount = numberAis,
             mapConfig = mapConfig,
-        ).also { gameId ->
-            val playerIds = listOf(playerId) + generateAiPlayerIds(
-                localPlayerId = playerId,
-                aiCount = numberAis,
-            )
-            val playerControllers = playerIds.associateWith { resolvedPlayerId ->
-                if (resolvedPlayerId == playerId) PlayerController.Human else PlayerController.RandomAi
-            }
-            val initialGameState = GameLogic.initializeBoard(
-                mapConfig = mapConfig,
-                playerIds = playerIds,
-                playerControllers = playerControllers,
-                random = Random(gameId.hashCode()),
-            )
-            activeGame = LocalGameHandle(
-                gameId = gameId,
-                mapConfig = mapConfig,
-                steps = GameMgr.createGame(initialGameState).toMutableList(),
-            )
+        ).also {
             clearJoinedGame()
         }
 
@@ -64,18 +58,23 @@ class RemoteClientGameService(
             gameId = gameId,
             playerIds = playerIds,
         )
+        remoteGameMirror.initialize(joinedState)
         val subscriptions = playerIds.map { resolvedPlayerId ->
             clientEventBus.subscribeToGame(
                 gameId = gameId,
                 playerId = resolvedPlayerId,
             ) { update ->
-                val gameUpdate = GameUpdateMessage(update)
-                if (pendingSubmissionGameId == gameId) {
-                    pendingAuthoritativeUpdates += gameUpdate
+                if (gameId in pendingSubmissionGameIds) {
+                    pendingAuthoritativeUpdates
+                        .getOrPut(gameId) { mutableListOf() }
+                        .add(update)
                     return@subscribeToGame
                 }
-                applyAuthoritativeUpdate(gameId, update.steps)
-                updateListener.receive(gameUpdate)
+                remoteGameMirror.applyAuthoritativeUpdate(
+                    gameId = gameId,
+                    steps = update.steps,
+                )
+                updateListener.receive(GameUpdateMessage(update))
             }
         }
         joinedGame = JoinedGameConnection(
@@ -84,7 +83,6 @@ class RemoteClientGameService(
             subscriptions = subscriptions,
             updateListener = updateListener,
         )
-        activeGame = requireGame(gameId).copy(mapConfig = joinedState.mapConfig)
         return joinedState
     }
 
@@ -101,61 +99,50 @@ class RemoteClientGameService(
         }
     }
 
-    override suspend fun submitAction(gameId: String, action: GameAction): GameAction? {
-        val game = requireGame(gameId)
-        val optimisticResult = GameMgr.submitAction(
-            existingSteps = game.steps,
-            mapConfig = game.mapConfig,
+    override suspend fun submitAction(gameId: String, action: GameAction): GameAction {
+        val joinedGame = joinedGame?.takeIf { it.gameId == gameId }
+            ?: error("Remote game $gameId was not joined")
+        val optimisticSteps = remoteGameMirror.submitOptimisticAction(
             gameId = gameId,
             action = action,
-            continueAiTurns = false,
         )
-        val optimisticActionStep = optimisticResult.actionStep
-        game.steps += optimisticActionStep
         publishSteps(
-            updateListener = joinedGame?.takeIf { it.gameId == gameId }?.updateListener,
-            playerIds = joinedGame?.playerIds.orEmpty(),
-            steps = listOf(optimisticActionStep),
+            updateListener = joinedGame.updateListener,
+            playerIds = joinedGame.playerIds,
+            steps = optimisticSteps,
         )
-        val optimisticStep = GameViewStep(
-            action = optimisticActionStep.action,
-            view = GameMgr.convertToView(optimisticActionStep.gameState, playerId),
+        val optimisticViewerStep = GameMgr.toViewSteps(
+            steps = optimisticSteps,
+            viewerPlayerId = action.playerId,
+        ).single()
+        pendingSubmissionGameIds += gameId
+        val authoritativeStep = gameApi.submitAction(
+            gameId = gameId,
+            viewerPlayerId = action.playerId,
+            action = action,
         )
-
-        pendingSubmissionGameId = gameId
-        val response = try {
-            gameApi.submitAction(
-                gameId = gameId,
-                viewerPlayerId = playerId,
-                action = action,
-            )
-        } finally {
-            pendingSubmissionGameId = null
-        }
-        val queuedUpdates = pendingAuthoritativeUpdates.toList()
-        pendingAuthoritativeUpdates.clear()
-        val authoritativeStep = response
-        val wasReconciled = optimisticStep != authoritativeStep
-        val appliedSteps = replaceMirrorSteps(
+        pendingSubmissionGameIds -= gameId
+        val correctedSteps = remoteGameMirror.reconcileSubmittedAction(
             gameId = gameId,
             actionIndex = action.actionIndex,
-            authoritativeActions = listOf(authoritativeStep.action),
+            authoritativeAction = authoritativeStep.action,
         )
-        if (wasReconciled) {
-            dispatchCorrection(gameId, appliedSteps)
+        if (optimisticViewerStep != authoritativeStep) {
+            publishSteps(
+                updateListener = joinedGame.updateListener,
+                playerIds = joinedGame.playerIds,
+                steps = correctedSteps,
+            )
         }
-        queuedUpdates.forEach { gameUpdate ->
-            applyAuthoritativeUpdate(gameId, gameUpdate.update.steps)
-            joinedGame?.takeIf { it.gameId == gameId }?.updateListener?.receive(gameUpdate)
+        pendingAuthoritativeUpdates.remove(gameId).orEmpty().forEach { update ->
+            remoteGameMirror.applyAuthoritativeUpdate(
+                gameId = gameId,
+                steps = update.steps,
+            )
+            joinedGame.updateListener.receive(GameUpdateMessage(update))
         }
-        return if (wasReconciled) authoritativeStep.action else null
+        return authoritativeStep.action
     }
-
-    private data class LocalGameHandle(
-        val gameId: String,
-        val mapConfig: MapConfig,
-        val steps: MutableList<GameStep>,
-    )
 
     private data class JoinedGameConnection(
         val gameId: String,
@@ -164,86 +151,28 @@ class RemoteClientGameService(
         val updateListener: UpdateListener,
     )
 
-    private fun applyAuthoritativeUpdate(
-        gameId: String,
-        steps: List<GameViewStep>,
+    private fun clearJoinedGame() {
+        val existingJoinedGame = joinedGame ?: return
+        existingJoinedGame.subscriptions.forEach(EventSubscription::unsubscribe)
+        pendingSubmissionGameIds -= existingJoinedGame.gameId
+        pendingAuthoritativeUpdates.remove(existingJoinedGame.gameId)
+        remoteGameMirror.remove(existingJoinedGame.gameId)
+        joinedGame = null
+    }
+
+    private fun publishSteps(
+        updateListener: UpdateListener,
+        playerIds: List<Int>,
+        steps: List<GameStep>,
     ) {
         if (steps.isEmpty()) {
             return
         }
-        replaceMirrorSteps(
-            gameId = gameId,
-            actionIndex = steps.first().action.actionIndex,
-            authoritativeActions = steps.map(GameViewStep::action),
-        )
-    }
-
-    private fun replaceMirrorSteps(
-        gameId: String,
-        actionIndex: Int,
-        authoritativeActions: List<GameAction>,
-    ): List<GameStep> {
-        val game = requireGame(gameId)
-        val baseSteps = game.steps.filter { it.action.actionIndex < actionIndex }
-        val trailingActions = game.steps
-            .filter { it.action.actionIndex > actionIndex + authoritativeActions.size - 1 }
-            .map(GameStep::action)
-        val rebuiltSteps = GameMgr.appendResolvedActions(baseSteps, authoritativeActions + trailingActions)
-        game.steps.clear()
-        game.steps += rebuiltSteps
-        return rebuiltSteps.filter { it.action.actionIndex in actionIndex until actionIndex + authoritativeActions.size }
-    }
-
-    private fun dispatchCorrection(
-        gameId: String,
-        correctedSteps: List<GameStep>,
-    ) {
-        publishSteps(
-            updateListener = joinedGame?.takeIf { it.gameId == gameId }?.updateListener,
-            playerIds = joinedGame?.playerIds.orEmpty(),
-            steps = correctedSteps,
-        )
-    }
-
-    private fun clearJoinedGame() {
-        val existingJoinedGame = joinedGame ?: return
-        existingJoinedGame.subscriptions.forEach(EventSubscription::unsubscribe)
-        joinedGame = null
-        pendingSubmissionGameId = null
-        pendingAuthoritativeUpdates.clear()
-    }
-
-    private fun requireGame(gameId: String): LocalGameHandle =
-        activeGame?.takeIf { it.gameId == gameId }
-            ?: error("Remote game $gameId was not found")
-
-    private fun publishSteps(
-        updateListener: UpdateListener?,
-        playerIds: List<Int>,
-        steps: List<GameStep>,
-    ) {
-        if (updateListener == null || steps.isEmpty()) {
-            return
-        }
-        GameMgr.toPlayerUpdates(
-            steps = steps,
+        remoteGameMirror.toPlayerUpdates(
             playerIds = playerIds,
+            steps = steps,
         ).forEach { update ->
             updateListener.receive(GameUpdateMessage(update))
-        }
-    }
-
-    private fun generateAiPlayerIds(
-        localPlayerId: Int,
-        aiCount: Int,
-    ): List<Int> = buildList {
-        var nextPlayerId = 0
-        repeat(aiCount) {
-            while (nextPlayerId == localPlayerId || nextPlayerId in this) {
-                nextPlayerId++
-            }
-            add(nextPlayerId)
-            nextPlayerId++
         }
     }
 }

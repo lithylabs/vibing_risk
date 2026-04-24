@@ -1,0 +1,132 @@
+package com.lithylabs.allies.shared.service
+
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+
+class SetupMgr(
+    private val gameSetupStore: GameSetupStore,
+    private val loginMgr: LoginMgr,
+    private val gameService: GameService,
+    private val currentTimeMillis: () -> Long,
+    private val nextSetupId: () -> String,
+    private val nextGameId: () -> String,
+) {
+    companion object {
+        const val REMOTE_PLAYER_TARGET = 6
+        const val REMOTE_SETUP_START_DELAY_MS = 60_000L
+    }
+
+    fun playRemote(
+        playerId: Int,
+        mapConfig: com.lithylabs.allies.shared.feature.game.domain.state.map.MapConfig,
+    ): GameSetup {
+        val player = loginMgr.player(playerId)
+            ?: error("Player $playerId must log in before remote play.")
+        val existingSetup = gameSetupStore.listSetups()
+            .firstOrNull { setup ->
+                setup.status == GameSetupStatus.Waiting &&
+                    setup.players.any { it.id == playerId }
+            }
+            ?: gameSetupStore.listSetups()
+                .firstOrNull { setup ->
+                    setup.status == GameSetupStatus.Waiting &&
+                        setup.players.size < REMOTE_PLAYER_TARGET
+                }
+        if (existingSetup == null) {
+            return GameSetup(
+                id = nextSetupId(),
+                mapConfig = mapConfig,
+                status = GameSetupStatus.Waiting,
+                players = listOf(player),
+                createdAtEpochMillis = currentTimeMillis(),
+            ).also(gameSetupStore::storeSetup)
+        }
+
+        val updatedSetup = if (existingSetup.players.any { it.id == playerId }) {
+            existingSetup
+        } else {
+            existingSetup.copy(players = existingSetup.players + player)
+        }
+        gameSetupStore.storeSetup(updatedSetup)
+        return updatedSetup
+    }
+
+    fun checkRemotePlayStatus(
+        setupId: String,
+        playerId: Int,
+    ): GameSetup {
+        val setup = gameSetupStore.getSetup(setupId)
+        require(setup.players.any { it.id == playerId }) {
+            "Player $playerId is not part of setup $setupId."
+        }
+        if (setup.status == GameSetupStatus.Started) {
+            return setup
+        }
+
+        val shouldStart = setup.players.size >= REMOTE_PLAYER_TARGET ||
+            currentTimeMillis() - setup.createdAtEpochMillis >= REMOTE_SETUP_START_DELAY_MS
+        if (!shouldStart) {
+            return setup
+        }
+        return startSetup(setup)
+    }
+
+    fun playCancel(
+        setupId: String,
+        playerId: Int,
+    ): PlayCancelResult {
+        val setup = gameSetupStore.getSetup(setupId)
+        if (setup.status == GameSetupStatus.Started) {
+            return PlayCancelResult(setupDeleted = false)
+        }
+        val remainingPlayers = setup.players.filterNot { it.id == playerId }
+        return if (remainingPlayers.isEmpty()) {
+            gameSetupStore.deleteSetup(setupId)
+            PlayCancelResult(setupDeleted = true)
+        } else {
+            gameSetupStore.storeSetup(setup.copy(players = remainingPlayers))
+            PlayCancelResult(setupDeleted = false)
+        }
+    }
+
+    private fun startSetup(setup: GameSetup): GameSetup {
+        val humanPlayerIds = setup.players.map(GameSetupPlayer::id)
+        val aiCount = when {
+            humanPlayerIds.size >= REMOTE_PLAYER_TARGET -> 0
+            humanPlayerIds.size >= 4 -> 0
+            else -> REMOTE_PLAYER_TARGET - humanPlayerIds.size
+        }
+        val aiPlayerIds = generateAiPlayerIds(
+            occupiedPlayerIds = humanPlayerIds.toSet(),
+            aiCount = aiCount,
+        )
+        val playerIds = humanPlayerIds + aiPlayerIds
+        val playerControllers = playerIds.associateWith { playerId ->
+            if (playerId in humanPlayerIds) PlayerController.Human else PlayerController.RandomAi
+        }
+        val gameId = nextGameId()
+        gameService.createGame(
+            gameId = gameId,
+            playerIds = playerIds,
+            playerControllers = playerControllers,
+            mapConfig = setup.mapConfig,
+        )
+        return setup.copy(
+            status = GameSetupStatus.Started,
+            startedGameId = gameId,
+        ).also(gameSetupStore::storeSetup)
+    }
+
+    private fun generateAiPlayerIds(
+        occupiedPlayerIds: Set<Int>,
+        aiCount: Int,
+    ): List<Int> = buildList {
+        var nextPlayerId = 0
+        repeat(aiCount) {
+            while (nextPlayerId in occupiedPlayerIds || nextPlayerId in this) {
+                nextPlayerId++
+            }
+            add(nextPlayerId)
+            nextPlayerId++
+        }
+    }
+}

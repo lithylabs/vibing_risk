@@ -6,10 +6,12 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
 
+// Transport layer only: map requests to services/managers and map results back to responses.
 class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResponse>(
     requestSerializer = GameServiceRequest.serializer(),
     responseSerializer = GameServiceResponse.serializer(),
 ) {
+    private val gameSetupStore: GameSetupStore = InMemoryGameSetupStore()
     private val loginMgr = LoginMgr()
     private val gameStore: GameStore = InMemoryGameStore()
     private val serverEventBus = PollingServerEventBus()
@@ -18,6 +20,15 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
         serverEventBus = serverEventBus,
     )
     private var nextGameId = 1
+    private var nextSetupId = 1
+    private val setupMgr = SetupMgr(
+        gameSetupStore = gameSetupStore,
+        loginMgr = loginMgr,
+        gameService = gameService,
+        currentTimeMillis = { System.currentTimeMillis() },
+        nextSetupId = { "setup-${nextSetupId++}" },
+        nextGameId = { "remote-${nextGameId++}" },
+    )
 
     override fun handleRequest(
         input: APIGatewayProxyRequestEvent,
@@ -29,6 +40,24 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
         return when (request) {
             is GameServiceRequest.Login -> GameServiceResponse.Login(
                 playerId = loginMgr.login(request.username),
+            )
+            is GameServiceRequest.PlayRemote -> GameServiceResponse.PlayRemote(
+                setup = setupMgr.playRemote(
+                    playerId = request.playerId,
+                    mapConfig = request.mapConfig,
+                ),
+            )
+            is GameServiceRequest.CheckRemotePlayStatus -> GameServiceResponse.CheckRemotePlayStatus(
+                setup = setupMgr.checkRemotePlayStatus(
+                    setupId = request.setupId,
+                    playerId = request.playerId,
+                ),
+            )
+            is GameServiceRequest.PlayCancel -> GameServiceResponse.PlayCancel(
+                result = setupMgr.playCancel(
+                    setupId = request.setupId,
+                    playerId = request.playerId,
+                ),
             )
             is GameServiceRequest.CreateGame -> GameServiceResponse.CreateGame(
                 gameId = createGame(request),
@@ -55,7 +84,7 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
 
     private fun createGame(request: GameServiceRequest.CreateGame): String {
         val playerIds = listOf(request.playerId) + generateAiPlayerIds(
-            localPlayerId = request.playerId,
+            occupiedPlayerIds = setOf(request.playerId),
             aiCount = request.aiCount,
         )
         val playerControllers = playerIds.associateWith { playerId ->
@@ -95,12 +124,12 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
         )
 
     private fun generateAiPlayerIds(
-        localPlayerId: Int,
+        occupiedPlayerIds: Set<Int>,
         aiCount: Int,
     ): List<Int> = buildList {
         var nextPlayerId = 0
         repeat(aiCount) {
-            while (nextPlayerId == localPlayerId || nextPlayerId in this) {
+            while (nextPlayerId in occupiedPlayerIds || nextPlayerId in this) {
                 nextPlayerId++
             }
             add(nextPlayerId)

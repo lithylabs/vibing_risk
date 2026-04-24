@@ -16,10 +16,15 @@ internal fun RemoteSetupRoute(
             remoteClientGameService = appContext.remoteClientGameService,
         )
     }
+    val uiState by remoteSetupViewModel.uiState.collectAsState()
+
+    LaunchedEffect(remoteSetupViewModel) {
+        remoteSetupViewModel.ensureRemotePlayStarted()
+    }
 
     RemoteSetupScreen(
         loginUiState = loginUiState,
-        onBack = appContext.navController::navHome,
-        onStart = remoteSetupViewModel::startRemote,
+        uiState = uiState,
+        onBack = remoteSetupViewModel::cancelAndExit,
     )
 }

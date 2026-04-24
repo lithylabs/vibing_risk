@@ -3,10 +3,14 @@ package com.lithylabs.allies.remote
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
+import kotlin.time.*
 
 class SimulatedGameServiceLambda(
     private val serverEventBus: ServerEventBus,
+    private val currentTimeMillis: () -> Long = { 0L },
 ) {
+    private val createdAtOrigin = TimeSource.Monotonic.markNow()
+    private val gameSetupStore = InMemoryGameSetupStore()
     private val loginMgr = LoginMgr()
     private val gameStore = InMemoryGameStore()
     private val commandService = GameService(
@@ -14,11 +18,41 @@ class SimulatedGameServiceLambda(
         serverEventBus = serverEventBus,
     )
     private var nextGameId = 1
+    private var nextSetupId = 1
+    private val setupMgr = SetupMgr(
+        gameSetupStore = gameSetupStore,
+        loginMgr = loginMgr,
+        gameService = commandService,
+        currentTimeMillis = ::resolvedCurrentTimeMillis,
+        nextSetupId = { "setup-${nextSetupId++}" },
+        nextGameId = { "remote-${nextGameId++}" },
+    )
 
     fun handleRequest(request: GameServiceRequest): GameServiceResponse =
         when (request) {
             is GameServiceRequest.Login -> GameServiceResponse.Login(
                 playerId = loginMgr.login(request.username),
+            )
+
+            is GameServiceRequest.PlayRemote -> GameServiceResponse.PlayRemote(
+                setup = setupMgr.playRemote(
+                    playerId = request.playerId,
+                    mapConfig = request.mapConfig,
+                ),
+            )
+
+            is GameServiceRequest.CheckRemotePlayStatus -> GameServiceResponse.CheckRemotePlayStatus(
+                setup = setupMgr.checkRemotePlayStatus(
+                    setupId = request.setupId,
+                    playerId = request.playerId,
+                ),
+            )
+
+            is GameServiceRequest.PlayCancel -> GameServiceResponse.PlayCancel(
+                result = setupMgr.playCancel(
+                    setupId = request.setupId,
+                    playerId = request.playerId,
+                ),
             )
 
             is GameServiceRequest.CreateGame -> GameServiceResponse.CreateGame(
@@ -41,6 +75,7 @@ class SimulatedGameServiceLambda(
                     ),
                 )
             }
+
             is GameServiceRequest.GetEvents -> GameServiceResponse.GetEvents(
                 events = getEvents(request),
             )
@@ -48,7 +83,7 @@ class SimulatedGameServiceLambda(
 
     private fun createGame(request: GameServiceRequest.CreateGame): String {
         val playerIds = listOf(request.playerId) + generateAiPlayerIds(
-            localPlayerId = request.playerId,
+            occupiedPlayerIds = setOf(request.playerId),
             aiCount = request.aiCount,
         )
         val playerControllers = playerIds.associateWith { playerId ->
@@ -93,16 +128,25 @@ class SimulatedGameServiceLambda(
             .orEmpty()
 
     private fun generateAiPlayerIds(
-        localPlayerId: Int,
+        occupiedPlayerIds: Set<Int>,
         aiCount: Int,
     ): List<Int> = buildList {
         var nextPlayerId = 0
         repeat(aiCount) {
-            while (nextPlayerId == localPlayerId || nextPlayerId in this) {
+            while (nextPlayerId in occupiedPlayerIds || nextPlayerId in this) {
                 nextPlayerId++
             }
             add(nextPlayerId)
             nextPlayerId++
+        }
+    }
+
+    private fun resolvedCurrentTimeMillis(): Long {
+        val overriddenTimeMillis = currentTimeMillis()
+        return if (overriddenTimeMillis != 0L) {
+            overriddenTimeMillis
+        } else {
+            createdAtOrigin.elapsedNow().inWholeMilliseconds
         }
     }
 }

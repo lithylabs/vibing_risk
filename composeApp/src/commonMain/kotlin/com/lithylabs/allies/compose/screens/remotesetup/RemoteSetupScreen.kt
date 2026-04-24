@@ -8,12 +8,13 @@ import androidx.compose.ui.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import com.lithylabs.allies.compose.screens.app.*
+import com.lithylabs.allies.shared.service.*
 
 @Composable
 fun RemoteSetupScreen(
     loginUiState: LoginUiState,
+    uiState: RemoteSetupUiState,
     onBack: () -> Unit,
-    onStart: () -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -26,7 +27,7 @@ fun RemoteSetupScreen(
                 .align(Alignment.TopStart)
                 .padding(16.dp),
         ) {
-            Text("Back")
+            Text("Cancel")
         }
 
         Column(
@@ -52,17 +53,48 @@ fun RemoteSetupScreen(
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = "We will search the known world for other human commanders for up to one minute. If the taverns are empty and the trumpets go unanswered, we will quietly promote a pack of AI interns to full generals and insist this was always the plan.",
+                text = "We are now sweeping the continent for up to six human commanders. If the waiting room ages past one minute, high command stops being picky. Four or five humans get a mostly civilized summit. Three humans get three AI interns wearing fake moustaches and trying very hard to look experienced.",
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
-            Text(
-                text = "Current beta shortcut: the big button below still launches remote play immediately while the matchmaker practices looking busy.",
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-            )
-            Button(onClick = onStart) {
-                Text("Start Remote Game")
+            when {
+                uiState.isLoading -> {
+                    CircularProgressIndicator()
+                }
+
+                uiState.errorMessage != null -> {
+                    Text(
+                        text = uiState.errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                else -> {
+                    val setup = uiState.gameSetup
+                    val statusText = when (setup?.status) {
+                        GameSetupStatus.Started -> "Match found. Rolling the tanks onto the map."
+                        GameSetupStatus.Waiting, null -> "Searching for allies with questionable judgment..."
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    setup?.let {
+                        Text(
+                            text = "${it.players.size} of 6 humans currently assembled",
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = it.players.joinToString { player -> player.name },
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
             }
         }
     }

@@ -6,6 +6,18 @@ import com.lithylabs.allies.shared.service.*
 
 interface GameApi {
     suspend fun login(username: String): Int
+    suspend fun playRemote(
+        playerId: Int,
+        mapConfig: MapConfig,
+    ): GameSetup
+    suspend fun checkRemotePlayStatus(
+        setupId: String,
+        playerId: Int,
+    ): GameSetup
+    suspend fun playCancel(
+        setupId: String,
+        playerId: Int,
+    ): PlayCancelResult
     suspend fun createGame(
         playerId: Int,
         aiCount: Int,

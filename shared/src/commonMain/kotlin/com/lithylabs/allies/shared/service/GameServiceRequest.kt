@@ -13,6 +13,27 @@ sealed class GameServiceRequest {
     ) : GameServiceRequest()
 
     @Serializable
+    @SerialName("playRemote")
+    data class PlayRemote(
+        val playerId: Int,
+        val mapConfig: MapConfig,
+    ) : GameServiceRequest()
+
+    @Serializable
+    @SerialName("checkRemotePlayStatus")
+    data class CheckRemotePlayStatus(
+        val setupId: String,
+        val playerId: Int,
+    ) : GameServiceRequest()
+
+    @Serializable
+    @SerialName("playCancel")
+    data class PlayCancel(
+        val setupId: String,
+        val playerId: Int,
+    ) : GameServiceRequest()
+
+    @Serializable
     @SerialName("createGame")
     data class CreateGame(
         val playerId: Int,

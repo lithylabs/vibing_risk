@@ -13,6 +13,45 @@ class SimulatedGameApi(
             ?.playerId
             ?: error("Missing Login response.")
 
+    override suspend fun playRemote(
+        playerId: Int,
+        mapConfig: MapConfig,
+    ): GameSetup =
+        (lambda.handleRequest(
+            GameServiceRequest.PlayRemote(
+                playerId = playerId,
+                mapConfig = mapConfig,
+            )
+        ) as? GameServiceResponse.PlayRemote)
+            ?.setup
+            ?: error("Missing PlayRemote response.")
+
+    override suspend fun checkRemotePlayStatus(
+        setupId: String,
+        playerId: Int,
+    ): GameSetup =
+        (lambda.handleRequest(
+            GameServiceRequest.CheckRemotePlayStatus(
+                setupId = setupId,
+                playerId = playerId,
+            )
+        ) as? GameServiceResponse.CheckRemotePlayStatus)
+            ?.setup
+            ?: error("Missing CheckRemotePlayStatus response.")
+
+    override suspend fun playCancel(
+        setupId: String,
+        playerId: Int,
+    ): PlayCancelResult =
+        (lambda.handleRequest(
+            GameServiceRequest.PlayCancel(
+                setupId = setupId,
+                playerId = playerId,
+            )
+        ) as? GameServiceResponse.PlayCancel)
+            ?.result
+            ?: error("Missing PlayCancel response.")
+
     override suspend fun createGame(
         playerId: Int,
         aiCount: Int,

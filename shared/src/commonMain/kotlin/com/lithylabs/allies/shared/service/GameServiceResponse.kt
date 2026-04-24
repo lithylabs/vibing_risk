@@ -12,6 +12,24 @@ sealed class GameServiceResponse {
     ) : GameServiceResponse()
 
     @Serializable
+    @SerialName("playRemote")
+    data class PlayRemote(
+        val setup: GameSetup,
+    ) : GameServiceResponse()
+
+    @Serializable
+    @SerialName("checkRemotePlayStatus")
+    data class CheckRemotePlayStatus(
+        val setup: GameSetup,
+    ) : GameServiceResponse()
+
+    @Serializable
+    @SerialName("playCancel")
+    data class PlayCancel(
+        val result: PlayCancelResult,
+    ) : GameServiceResponse()
+
+    @Serializable
     @SerialName("createGame")
     data class CreateGame(
         val gameId: String,
