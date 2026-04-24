@@ -15,9 +15,11 @@ class RemoteClientGameServiceTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun `submit action publishes optimistic update before remote response`() = runTest {
         val eventBus = LocalEventBus()
+        var now = 0L
         val delegate = SimulatedGameApi(
             lambda = SimulatedGameServiceLambda(
                 serverEventBus = eventBus,
+                currentTimeMillis = { now },
             )
         )
         val submitGate = CompletableDeferred<Unit>()
@@ -39,27 +41,33 @@ class RemoteClientGameServiceTest {
             clientEventBus = eventBus,
             gameApi = delayedGameApi,
         )
-        val gameId = service.createGame(
-            playerId = 0,
-            numberAis = 1,
+        val playerId = delegate.login("optimist")
+        val setup = delegate.playRemote(
+            playerId = playerId,
             mapConfig = testMapConfig(),
         )
+        now = 61_000L
+        val startedSetup = delegate.checkRemotePlayStatus(
+            setupId = setup.id,
+            playerId = playerId,
+        )
+        val gameId = startedSetup.startedGameId ?: error("Expected remote game to start")
         val receivedUpdates = mutableListOf<PlayerGameUpdate>()
         val joined = service.joinGame(
             gameId = gameId,
-            playerIds = listOf(0),
+            playerIds = listOf(playerId),
             updateListener = UpdateListener { message ->
                 val gameUpdate = message as? GameUpdateMessage ?: return@UpdateListener
                 receivedUpdates += gameUpdate.update
             },
         )
-        val latestView = joined.playerSteps.getValue(0).last().view
-        val ownCountry = latestView.map.entries.first { it.value.ownerId == 0 }.key
+        val latestView = joined.playerSteps.getValue(playerId).last().view
+        val ownCountry = latestView.map.entries.first { it.value.ownerId == playerId }.key
         val action = GameAction.AdjustDraftTroops(
-            actionIndex = GameLogic.nextActionIndex(joined.playerSteps.getValue(0).map(GameViewStep::action)),
+            actionIndex = GameLogic.nextActionIndex(joined.playerSteps.getValue(playerId).map(GameViewStep::action)),
             country = ownCountry,
             numberTroops = 1,
-            playerId = 0,
+            playerId = playerId,
         )
 
         val submitJob = async {

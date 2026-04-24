@@ -9,11 +9,11 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class GameServiceLambdaTest {
-    private val handler = GameServiceLambda()
     private val json = Json { classDiscriminator = "type" }
 
     @Test
     fun `login returns same player id for same username`() {
+        val handler = GameServiceLambda()
         val firstResult = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
                 json.encodeToString(
@@ -42,30 +42,60 @@ class GameServiceLambdaTest {
     }
 
     @Test
-    fun `create join and submit action requests return real responses`() {
-        val createResult = handler.handleRequest(
+    fun `play remote join and submit action requests return real responses`() {
+        var now = 0L
+        val handler = GameServiceLambda(currentTimeMillis = { now })
+        val loginResult = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
                 json.encodeToString(
                     GameServiceRequest.serializer(),
-                    GameServiceRequest.CreateGame(
-                        playerId = -1,
-                        aiCount = 1,
+                    GameServiceRequest.Login(username = "remote-player"),
+                )
+            ),
+            context = GameServiceTestContext(),
+        )
+        val loginResponse = json.decodeFromString(GameServiceResponse.serializer(), loginResult.body ?: "")
+        assertTrue(loginResponse is GameServiceResponse.Login)
+
+        val playRemoteResult = handler.handleRequest(
+            input = APIGatewayProxyRequestEvent().withBody(
+                json.encodeToString(
+                    GameServiceRequest.serializer(),
+                    GameServiceRequest.PlayRemote(
+                        playerId = loginResponse.playerId,
                         mapConfig = testMapConfig(),
                     ),
                 )
             ),
             context = GameServiceTestContext(),
         )
-        val createResponse = json.decodeFromString(GameServiceResponse.serializer(), createResult.body ?: "")
-        assertTrue(createResponse is GameServiceResponse.CreateGame)
+        val playRemoteResponse = json.decodeFromString(GameServiceResponse.serializer(), playRemoteResult.body ?: "")
+        assertTrue(playRemoteResponse is GameServiceResponse.PlayRemote)
+
+        now = 61_000L
+        val checkResult = handler.handleRequest(
+            input = APIGatewayProxyRequestEvent().withBody(
+                json.encodeToString(
+                    GameServiceRequest.serializer(),
+                    GameServiceRequest.CheckRemotePlayStatus(
+                        setupId = playRemoteResponse.setup.id,
+                        playerId = loginResponse.playerId,
+                    ),
+                )
+            ),
+            context = GameServiceTestContext(),
+        )
+        val checkResponse = json.decodeFromString(GameServiceResponse.serializer(), checkResult.body ?: "")
+        assertTrue(checkResponse is GameServiceResponse.CheckRemotePlayStatus)
+        val gameId = checkResponse.setup.startedGameId ?: error("Expected remote setup to start")
 
         val joinResult = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
                 json.encodeToString(
                     GameServiceRequest.serializer(),
                     GameServiceRequest.JoinGame(
-                        gameId = createResponse.gameId,
-                        playerIds = listOf(-1, 0),
+                        gameId = gameId,
+                        playerIds = listOf(loginResponse.playerId),
                     ),
                 )
             ),
@@ -74,8 +104,8 @@ class GameServiceLambdaTest {
         val joinResponse = json.decodeFromString(GameServiceResponse.serializer(), joinResult.body ?: "")
         assertTrue(joinResponse is GameServiceResponse.JoinGame)
         val joinedState = joinResponse.state
-        val ownedCountry = joinedState.playerSteps.getValue(-1).last().view.map.entries.first { (_, country) ->
-            country.ownerId == -1
+        val ownedCountry = joinedState.playerSteps.getValue(loginResponse.playerId).last().view.map.entries.first { (_, country) ->
+            country.ownerId == loginResponse.playerId
         }.key
 
         val submitResult = handler.handleRequest(
@@ -83,13 +113,13 @@ class GameServiceLambdaTest {
                 json.encodeToString(
                     GameServiceRequest.serializer(),
                     GameServiceRequest.SubmitAction(
-                        gameId = createResponse.gameId,
-                        viewerPlayerId = -1,
+                        gameId = gameId,
+                        viewerPlayerId = loginResponse.playerId,
                         action = GameAction.AdjustDraftTroops(
-                            actionIndex = joinedState.playerSteps.getValue(-1).last().action.actionIndex + 1,
+                            actionIndex = joinedState.playerSteps.getValue(loginResponse.playerId).last().action.actionIndex + 1,
                             country = ownedCountry,
                             numberTroops = 1,
-                            playerId = -1,
+                            playerId = loginResponse.playerId,
                         ),
                     ),
                 )
@@ -98,7 +128,9 @@ class GameServiceLambdaTest {
         )
         val submitResponse = json.decodeFromString(GameServiceResponse.serializer(), submitResult.body ?: "")
 
-        assertEquals(200, createResult.statusCode)
+        assertEquals(200, loginResult.statusCode)
+        assertEquals(200, playRemoteResult.statusCode)
+        assertEquals(200, checkResult.statusCode)
         assertEquals(200, joinResult.statusCode)
         assertEquals(200, submitResult.statusCode)
         assertTrue(submitResponse is GameServiceResponse.SubmitAction)
@@ -107,6 +139,7 @@ class GameServiceLambdaTest {
 
     @Test
     fun `returns structured 400 when request type is missing`() {
+        val handler = GameServiceLambda()
         val result = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody("""{"username":"jeffrey"}"""),
             context = GameServiceTestContext(),

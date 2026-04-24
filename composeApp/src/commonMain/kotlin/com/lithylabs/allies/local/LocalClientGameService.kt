@@ -12,12 +12,11 @@ class LocalClientGameService(
 ) : ClientGameService {
     private var activeGame: LocalGameHandle? = null
     private var joinedGame: JoinedGameConnection? = null
-    private var nextGameId = 1
 
-    override suspend fun createGame(
+    fun createGame(
         playerId: Int,
         numberAis: Int,
-        mapConfig: MapConfig,
+        mapConfig: MapConfig = DefaultMapConfig.value,
     ): String {
         val playerIds = listOf(playerId) + generateAiPlayerIds(
             localPlayerId = playerId,
@@ -26,7 +25,7 @@ class LocalClientGameService(
         val playerControllers = playerIds.associateWith { resolvedPlayerId ->
             if (resolvedPlayerId == playerId) PlayerController.Human else PlayerController.RandomAi
         }
-        val gameId = "local-${nextGameId++}"
+        val gameId = generateGameId()
         val initialGameState = GameLogic.initializeBoard(
             mapConfig = mapConfig,
             playerIds = playerIds,
@@ -130,6 +129,14 @@ class LocalClientGameService(
         ).forEach { update ->
             updateListener.receive(GameUpdateMessage(update))
         }
+    }
+
+    private fun generateGameId(): String {
+        var gameId: String
+        do {
+            gameId = Random.nextInt(1_000, 10_000).toString()
+        } while (activeGame?.gameId == gameId)
+        return gameId
     }
 
     private fun generateAiPlayerIds(

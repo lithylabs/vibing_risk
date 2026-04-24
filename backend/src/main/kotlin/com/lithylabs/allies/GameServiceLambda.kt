@@ -7,7 +7,9 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
 
 // Transport layer only: map requests to services/managers and map results back to responses.
-class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResponse>(
+class GameServiceLambda(
+    private val currentTimeMillis: () -> Long = { System.currentTimeMillis() },
+) : SerializableLambda<GameServiceRequest, GameServiceResponse>(
     requestSerializer = GameServiceRequest.serializer(),
     responseSerializer = GameServiceResponse.serializer(),
 ) {
@@ -25,7 +27,7 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
         gameSetupStore = gameSetupStore,
         loginMgr = loginMgr,
         gameService = gameService,
-        currentTimeMillis = { System.currentTimeMillis() },
+        currentTimeMillis = currentTimeMillis,
         nextSetupId = { "setup-${nextSetupId++}" },
         nextGameId = { "remote-${nextGameId++}" },
     )
@@ -59,9 +61,6 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
                     playerId = request.playerId,
                 ),
             )
-            is GameServiceRequest.CreateGame -> GameServiceResponse.CreateGame(
-                gameId = createGame(request),
-            )
             is GameServiceRequest.JoinGame -> GameServiceResponse.JoinGame(
                 state = joinGame(request),
             )
@@ -80,24 +79,6 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
                 events = serverEventBus.getEvents(request.gameId, request.playerId),
             )
         }
-    }
-
-    private fun createGame(request: GameServiceRequest.CreateGame): String {
-        val playerIds = listOf(request.playerId) + generateAiPlayerIds(
-            occupiedPlayerIds = setOf(request.playerId),
-            aiCount = request.aiCount,
-        )
-        val playerControllers = playerIds.associateWith { playerId ->
-            if (playerId == request.playerId) PlayerController.Human else PlayerController.RandomAi
-        }
-        val gameId = "remote-${nextGameId++}"
-        gameService.createGame(
-            gameId = gameId,
-            playerIds = playerIds,
-            playerControllers = playerControllers,
-            mapConfig = request.mapConfig,
-        )
-        return gameId
     }
 
     private fun joinGame(request: GameServiceRequest.JoinGame): JoinedGameState {
@@ -123,17 +104,4 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
             publishAiSteps = true,
         )
 
-    private fun generateAiPlayerIds(
-        occupiedPlayerIds: Set<Int>,
-        aiCount: Int,
-    ): List<Int> = buildList {
-        var nextPlayerId = 0
-        repeat(aiCount) {
-            while (nextPlayerId in occupiedPlayerIds || nextPlayerId in this) {
-                nextPlayerId++
-            }
-            add(nextPlayerId)
-            nextPlayerId++
-        }
-    }
 }

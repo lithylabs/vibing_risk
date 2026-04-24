@@ -34,14 +34,6 @@ sealed class GameServiceRequest {
     ) : GameServiceRequest()
 
     @Serializable
-    @SerialName("createGame")
-    data class CreateGame(
-        val playerId: Int,
-        val aiCount: Int,
-        val mapConfig: MapConfig,
-    ) : GameServiceRequest()
-
-    @Serializable
     @SerialName("joinGame")
     data class JoinGame(
         val gameId: String,

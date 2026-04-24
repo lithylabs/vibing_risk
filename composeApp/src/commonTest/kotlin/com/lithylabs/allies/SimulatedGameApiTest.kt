@@ -44,45 +44,53 @@ class SimulatedGameApiTest {
     @Test
     fun `simulated api creates game joins and applies actions`() = runTest {
         val eventBus = LocalEventBus()
+        var now = 0L
         val gameApi = SimulatedGameApi(
             lambda = SimulatedGameServiceLambda(
                 serverEventBus = eventBus,
+                currentTimeMillis = { now },
             )
         )
-        val gameId = gameApi.createGame(
-            playerId = -1,
-            aiCount = 1,
+        val playerId = gameApi.login("remote-player")
+        val setup = gameApi.playRemote(
+            playerId = playerId,
             mapConfig = testMapConfig(),
         )
+        now = 61_000L
+        val startedSetup = gameApi.checkRemotePlayStatus(
+            setupId = setup.id,
+            playerId = playerId,
+        )
+        val gameId = startedSetup.startedGameId ?: error("Expected setup to start")
 
         val joinedState = gameApi.joinGame(
             gameId = gameId,
-            playerIds = listOf(-1, 0),
+            playerIds = listOf(playerId),
         )
-        val ownedCountry = joinedState.playerSteps.getValue(-1).last().view.map.entries.first { (_, country) ->
-            country.ownerId == -1
+        val ownedCountry = joinedState.playerSteps.getValue(playerId).last().view.map.entries.first { (_, country) ->
+            country.ownerId == playerId
         }.key
 
         val submittedStep = gameApi.submitAction(
             gameId = gameId,
-            viewerPlayerId = -1,
+            viewerPlayerId = playerId,
             action = GameAction.AdjustDraftTroops(
-                actionIndex = GameLogic.nextActionIndex(joinedState.playerSteps.getValue(-1).map(GameViewStep::action)),
+                actionIndex = GameLogic.nextActionIndex(joinedState.playerSteps.getValue(playerId).map(GameViewStep::action)),
                 country = ownedCountry,
                 numberTroops = 1,
-                playerId = -1,
+                playerId = playerId,
             ),
         )
 
         val updatedState = gameApi.joinGame(
             gameId = gameId,
-            playerIds = listOf(-1, 0),
+            playerIds = listOf(playerId),
         )
 
         assertEquals(GameAction.AdjustDraftTroops::class, submittedStep.action::class)
         assertEquals(
-            joinedState.playerSteps.getValue(-1).size + 1,
-            updatedState.playerSteps.getValue(-1).size,
+            joinedState.playerSteps.getValue(playerId).size + 1,
+            updatedState.playerSteps.getValue(playerId).size,
         )
     }
 }

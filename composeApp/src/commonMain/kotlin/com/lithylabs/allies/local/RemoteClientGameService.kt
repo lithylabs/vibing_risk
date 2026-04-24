@@ -35,19 +35,6 @@ class RemoteClientGameService(
         playerId: Int,
     ): PlayCancelResult = gameApi.playCancel(setupId = setupId, playerId = playerId)
 
-    override suspend fun createGame(
-        playerId: Int,
-        numberAis: Int,
-        mapConfig: MapConfig,
-    ): String =
-        gameApi.createGame(
-            playerId = playerId,
-            aiCount = numberAis,
-            mapConfig = mapConfig,
-        ).also {
-            clearJoinedGame()
-        }
-
     override suspend fun joinGame(
         gameId: String,
         playerIds: List<Int>,

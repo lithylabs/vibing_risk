@@ -20,7 +20,7 @@ class LocalClientGameServiceTest {
             updateListener = { },
         )
 
-        assertEquals("local-1", gameId)
+        assertTrue(gameId.matches(Regex("\\d{4}")))
         assertEquals(gameId, joined.gameId)
         assertEquals(setOf(7, 0, 1), joined.playerSteps.keys)
         assertEquals(7, joined.activePlayerId)
@@ -66,6 +66,7 @@ class LocalClientGameServiceTest {
         val firstGameId = service.createGame(playerId = 7, numberAis = 1, mapConfig = testMapConfig())
         val secondGameId = service.createGame(playerId = 7, numberAis = 1, mapConfig = testMapConfig())
 
+        assertNotEquals(firstGameId, secondGameId)
         assertFailsWith<IllegalStateException> {
             service.joinGame(
                 gameId = firstGameId,

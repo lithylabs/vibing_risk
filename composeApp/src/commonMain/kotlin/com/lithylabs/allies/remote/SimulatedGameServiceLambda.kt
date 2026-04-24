@@ -54,11 +54,6 @@ class SimulatedGameServiceLambda(
                     playerId = request.playerId,
                 ),
             )
-
-            is GameServiceRequest.CreateGame -> GameServiceResponse.CreateGame(
-                gameId = createGame(request),
-            )
-
             is GameServiceRequest.JoinGame -> GameServiceResponse.JoinGame(
                 state = joinGame(request),
             )
@@ -80,24 +75,6 @@ class SimulatedGameServiceLambda(
                 events = getEvents(request),
             )
         }
-
-    private fun createGame(request: GameServiceRequest.CreateGame): String {
-        val playerIds = listOf(request.playerId) + generateAiPlayerIds(
-            occupiedPlayerIds = setOf(request.playerId),
-            aiCount = request.aiCount,
-        )
-        val playerControllers = playerIds.associateWith { playerId ->
-            if (playerId == request.playerId) PlayerController.Human else PlayerController.RandomAi
-        }
-        val gameId = "remote-${nextGameId++}"
-        commandService.createGame(
-            gameId = gameId,
-            playerIds = playerIds,
-            playerControllers = playerControllers,
-            mapConfig = request.mapConfig,
-        )
-        return gameId
-    }
 
     private fun joinGame(request: GameServiceRequest.JoinGame): JoinedGameState {
         val game = gameStore.getGame(request.gameId)
@@ -126,20 +103,6 @@ class SimulatedGameServiceLambda(
         (serverEventBus as? PollingServerEventBus)
             ?.getEvents(request.gameId, request.playerId)
             .orEmpty()
-
-    private fun generateAiPlayerIds(
-        occupiedPlayerIds: Set<Int>,
-        aiCount: Int,
-    ): List<Int> = buildList {
-        var nextPlayerId = 0
-        repeat(aiCount) {
-            while (nextPlayerId in occupiedPlayerIds || nextPlayerId in this) {
-                nextPlayerId++
-            }
-            add(nextPlayerId)
-            nextPlayerId++
-        }
-    }
 
     private fun resolvedCurrentTimeMillis(): Long {
         val overriddenTimeMillis = currentTimeMillis()

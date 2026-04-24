@@ -65,13 +65,6 @@ class HttpGameApi(
             )
         ).result
 
-    override suspend fun createGame(
-        playerId: Int,
-        aiCount: Int,
-        mapConfig: MapConfig,
-    ): String =
-        throw UnsupportedOperationException("HttpGameApi.createGame is not implemented")
-
     override suspend fun joinGame(
         gameId: String,
         playerIds: List<Int>,

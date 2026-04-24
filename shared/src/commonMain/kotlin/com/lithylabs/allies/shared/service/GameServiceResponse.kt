@@ -30,12 +30,6 @@ sealed class GameServiceResponse {
     ) : GameServiceResponse()
 
     @Serializable
-    @SerialName("createGame")
-    data class CreateGame(
-        val gameId: String,
-    ) : GameServiceResponse()
-
-    @Serializable
     @SerialName("joinGame")
     data class JoinGame(
         val state: JoinedGameState,

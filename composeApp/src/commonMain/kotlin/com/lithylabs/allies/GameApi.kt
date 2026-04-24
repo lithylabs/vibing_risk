@@ -18,11 +18,6 @@ interface GameApi {
         setupId: String,
         playerId: Int,
     ): PlayCancelResult
-    suspend fun createGame(
-        playerId: Int,
-        aiCount: Int,
-        mapConfig: MapConfig,
-    ): String
     suspend fun joinGame(
         gameId: String,
         playerIds: List<Int>,

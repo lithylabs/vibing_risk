@@ -278,8 +278,6 @@ private class FakeClientGameService(
     override val playerId: Int = joinedState.activePlayerId
     private var updateListener: UpdateListener? = null
 
-    override suspend fun createGame(playerId: Int, numberAis: Int, mapConfig: MapConfig): String = joinedState.gameId
-
     override suspend fun joinGame(
         gameId: String,
         playerIds: List<Int>,

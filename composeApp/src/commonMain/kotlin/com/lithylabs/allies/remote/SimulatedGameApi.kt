@@ -52,21 +52,6 @@ class SimulatedGameApi(
             ?.result
             ?: error("Missing PlayCancel response.")
 
-    override suspend fun createGame(
-        playerId: Int,
-        aiCount: Int,
-        mapConfig: MapConfig,
-    ): String =
-        (lambda.handleRequest(
-            GameServiceRequest.CreateGame(
-                playerId = playerId,
-                aiCount = aiCount,
-                mapConfig = mapConfig,
-            )
-        ) as? GameServiceResponse.CreateGame)
-            ?.gameId
-            ?: error("Missing CreateGame response.")
-
     override suspend fun joinGame(
         gameId: String,
         playerIds: List<Int>,
