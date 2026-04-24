@@ -1,5 +1,6 @@
 package com.lithylabs.allies.shared.service
 
+import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
@@ -28,7 +29,6 @@ class GameService(
         val initialSteps = GameMgr.createGame(initialGameState)
         val game = GameEntity(
             id = gameId,
-            mapConfig = mapConfig,
             initialGameState = initialGameState,
             currentGameState = initialSteps.lastOrNull()?.gameState ?: initialGameState,
             nextActionIndex = initialSteps.maxOfOrNull { it.action.actionIndex + 1 } ?: 0,
@@ -51,7 +51,7 @@ class GameService(
         val existingSteps = gameStore.getSteps(gameId).map(GameStepEntity::step)
         val submitResult = GameMgr.submitAction(
             existingSteps = existingSteps,
-            mapConfig = game.mapConfig,
+            mapConfig = DefaultMapConfig.value,
             gameId = gameId,
             action = action,
             continueAiTurns = continueAiTurns,

@@ -3,7 +3,6 @@ package com.lithylabs.allies
 import com.amazonaws.services.lambda.runtime.*
 import com.amazonaws.services.lambda.runtime.events.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
-import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 import kotlinx.serialization.json.*
 import kotlin.test.*
@@ -17,6 +16,7 @@ class GameServiceLambdaTest {
             playerStore = InMemoryPlayerStore(),
             newPlayerId = { "player-jeff" },
             gameStore = InMemoryGameStore(),
+            gameSetupStore = InMemoryGameSetupStore(),
         )
         val firstResult = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
@@ -53,6 +53,7 @@ class GameServiceLambdaTest {
             playerStore = InMemoryPlayerStore(),
             newPlayerId = { "player-remote" },
             gameStore = InMemoryGameStore(),
+            gameSetupStore = InMemoryGameSetupStore(),
         )
         val loginResult = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
@@ -72,7 +73,6 @@ class GameServiceLambdaTest {
                     GameServiceRequest.serializer(),
                     GameServiceRequest.PlayRemote(
                         playerId = loginResponse.playerId,
-                        mapConfig = testMapConfig(),
                     ),
                 )
             ),
@@ -153,6 +153,7 @@ class GameServiceLambdaTest {
             playerStore = InMemoryPlayerStore(),
             newPlayerId = { "player-any" },
             gameStore = InMemoryGameStore(),
+            gameSetupStore = InMemoryGameSetupStore(),
         )
         val result = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody("""{"username":"jeffrey"}"""),
@@ -166,49 +167,6 @@ class GameServiceLambdaTest {
         )
     }
 }
-
-private fun testMapConfig() = MapConfig(
-    width = 100.0,
-    height = 100.0,
-    countries = listOf(
-        MapCountryConfig(
-            id = "a",
-            name = "A",
-            path = "",
-            connectedCountries = listOf("b", "f"),
-        ),
-        MapCountryConfig(
-            id = "b",
-            name = "B",
-            path = "",
-            connectedCountries = listOf("a", "c"),
-        ),
-        MapCountryConfig(
-            id = "c",
-            name = "C",
-            path = "",
-            connectedCountries = listOf("b", "d"),
-        ),
-        MapCountryConfig(
-            id = "d",
-            name = "D",
-            path = "",
-            connectedCountries = listOf("c", "e"),
-        ),
-        MapCountryConfig(
-            id = "e",
-            name = "E",
-            path = "",
-            connectedCountries = listOf("d", "f"),
-        ),
-        MapCountryConfig(
-            id = "f",
-            name = "F",
-            path = "",
-            connectedCountries = listOf("e", "a"),
-        ),
-    ),
-)
 
 private class GameServiceTestContext : Context {
     override fun getAwsRequestId(): String = "test-request-id"

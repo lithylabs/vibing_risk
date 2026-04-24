@@ -1,12 +1,10 @@
 package com.lithylabs.allies.shared.service
 
-import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlinx.serialization.*
 
 @Serializable
 data class GameSetup(
     val id: String,
-    val mapConfig: MapConfig,
     val status: GameSetupStatus,
     val players: List<GameSetupPlayer>,
     val createdAtEpochMillis: Long,

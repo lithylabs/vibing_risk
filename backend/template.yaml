@@ -63,6 +63,30 @@ Resources:
         - AttributeName: actionIndex
           KeyType: RANGE
 
+  AlliesGameSetupTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: setupId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: createdAtEpochMillis
+          AttributeType: N
+      KeySchema:
+        - AttributeName: setupId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: statusCreatedAtIndex
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: createdAtEpochMillis
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
   HelloWorldFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -97,6 +121,7 @@ Resources:
           PLAYER_TABLE_NAME: !Ref AlliesPlayerTable
           GAME_TABLE_NAME: !Ref AlliesGameTable
           GAME_STEP_TABLE_NAME: !Ref AlliesGameStepTable
+          GAME_SETUP_TABLE_NAME: !Ref AlliesGameSetupTable
           AWS_REGION: !Ref AWS::Region
           DYNAMODB_ENDPOINT: ""
       Policies:
@@ -106,6 +131,8 @@ Resources:
             TableName: !Ref AlliesGameTable
         - DynamoDBCrudPolicy:
             TableName: !Ref AlliesGameStepTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AlliesGameSetupTable
       Events:
         GameApi:
           Type: Api
@@ -127,3 +154,7 @@ Outputs:
   AlliesGameStepTableName:
     Description: DynamoDB table name for ordered game steps
     Value: !Ref AlliesGameStepTable
+
+  AlliesGameSetupTableName:
+    Description: DynamoDB table name for matchmaking setups
+    Value: !Ref AlliesGameSetupTable

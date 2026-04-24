@@ -8,10 +8,7 @@ class SetupMgrTest {
     fun `check remote play status starts timed out setup`() {
         val fixture = setupMgrFixture()
         val playerId = fixture.loginMgr.login("annie")
-        val setup = fixture.setupMgr.playRemote(
-            playerId = playerId,
-            mapConfig = testMapConfig(),
-        )
+        val setup = fixture.setupMgr.playRemote(playerId = playerId)
 
         fixture.clock.now = 61_000L
         val startedSetup = fixture.setupMgr.checkRemotePlayStatus(
@@ -29,10 +26,7 @@ class SetupMgrTest {
     fun `play cancel removes player and deletes empty setup`() {
         val fixture = setupMgrFixture()
         val playerId = fixture.loginMgr.login("annie")
-        val setup = fixture.setupMgr.playRemote(
-            playerId = playerId,
-            mapConfig = testMapConfig(),
-        )
+        val setup = fixture.setupMgr.playRemote(playerId = playerId)
 
         val cancelResult = fixture.setupMgr.playCancel(
             setupId = setup.id,
@@ -78,6 +72,7 @@ private fun setupMgrFixture(): SetupMgrFixture {
                 gameStore = gameStore,
                 serverEventBus = serverEventBus,
             ),
+            defaultMapConfig = testMapConfig(),
             currentTimeMillis = { clock.now },
             nextSetupId = { "setup-1" },
             nextGameId = { "remote-1" },

@@ -2,7 +2,6 @@ package com.lithylabs.allies.remote
 
 import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
-import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 import io.ktor.client.*
 import io.ktor.client.call.*
@@ -32,14 +31,10 @@ class HttpGameApi(
             GameServiceRequest.Login(username = username)
         ).playerId
 
-    override suspend fun playRemote(
-        playerId: String,
-        mapConfig: MapConfig,
-    ): GameSetup =
+    override suspend fun playRemote(playerId: String): GameSetup =
         postGameRequest<GameServiceResponse.PlayRemote>(
             GameServiceRequest.PlayRemote(
                 playerId = playerId,
-                mapConfig = mapConfig,
             )
         ).setup
 

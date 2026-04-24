@@ -13,11 +13,11 @@ class GameServiceLambda(
     private val playerStore: PlayerStore = DynamoPlayerStore(),
     private val newPlayerId: () -> String = { UUID.randomUUID().toString() },
     private val gameStore: GameStore = DynamoGameStore(),
+    private val gameSetupStore: GameSetupStore = DynamoGameSetupStore(),
 ) : SerializableLambda<GameServiceRequest, GameServiceResponse>(
     requestSerializer = GameServiceRequest.serializer(),
     responseSerializer = GameServiceResponse.serializer(),
 ) {
-    private val gameSetupStore: GameSetupStore = InMemoryGameSetupStore()
     private val loginMgr = LoginMgr(
         playerStore = playerStore,
         newPlayerId = newPlayerId,
@@ -33,6 +33,7 @@ class GameServiceLambda(
         gameSetupStore = gameSetupStore,
         loginMgr = loginMgr,
         gameService = gameService,
+        defaultMapConfig = DefaultMapConfig.value,
         currentTimeMillis = currentTimeMillis,
         nextSetupId = { "setup-${nextSetupId++}" },
         nextGameId = { "remote-${nextGameId++}" },
@@ -52,7 +53,6 @@ class GameServiceLambda(
             is GameServiceRequest.PlayRemote -> GameServiceResponse.PlayRemote(
                 setup = setupMgr.playRemote(
                     playerId = request.playerId,
-                    mapConfig = request.mapConfig,
                 ),
             )
             is GameServiceRequest.CheckRemotePlayStatus -> GameServiceResponse.CheckRemotePlayStatus(
@@ -92,7 +92,7 @@ class GameServiceLambda(
         val gameSteps = gameStore.getSteps(request.gameId).map(GameStepEntity::step)
         return JoinedGameState(
             gameId = request.gameId,
-            mapConfig = game.mapConfig,
+            mapConfig = DefaultMapConfig.value,
             playerSteps = request.playerIds.associateWith { playerId ->
                 gameSteps.toViewSteps(playerId)
             },

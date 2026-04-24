@@ -1,15 +1,11 @@
 package com.lithylabs.allies
 
 import com.lithylabs.allies.shared.feature.game.domain.state.*
-import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 
 interface GameApi {
     suspend fun login(username: String): String
-    suspend fun playRemote(
-        playerId: String,
-        mapConfig: MapConfig,
-    ): GameSetup
+    suspend fun playRemote(playerId: String): GameSetup
     suspend fun checkRemotePlayStatus(
         setupId: String,
         playerId: String,

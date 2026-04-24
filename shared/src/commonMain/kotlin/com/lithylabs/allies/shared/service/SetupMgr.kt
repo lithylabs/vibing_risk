@@ -1,11 +1,13 @@
 package com.lithylabs.allies.shared.service
 
 import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 class SetupMgr(
     private val gameSetupStore: GameSetupStore,
     private val loginMgr: LoginMgr,
     private val gameService: GameService,
+    private val defaultMapConfig: MapConfig,
     private val currentTimeMillis: () -> Long,
     private val nextSetupId: () -> String,
     private val nextGameId: () -> String,
@@ -15,10 +17,7 @@ class SetupMgr(
         const val REMOTE_SETUP_START_DELAY_MS = 6_000L
     }
 
-    fun playRemote(
-        playerId: String,
-        mapConfig: com.lithylabs.allies.shared.feature.game.domain.state.map.MapConfig,
-    ): GameSetup {
+    fun playRemote(playerId: String): GameSetup {
         val player = loginMgr.player(playerId)
             ?: error("Player $playerId must log in before remote play.")
         val existingSetup = gameSetupStore.listSetups()
@@ -34,7 +33,6 @@ class SetupMgr(
         if (existingSetup == null) {
             return GameSetup(
                 id = nextSetupId(),
-                mapConfig = mapConfig,
                 status = GameSetupStatus.Waiting,
                 players = listOf(player),
                 createdAtEpochMillis = currentTimeMillis(),
@@ -111,7 +109,7 @@ class SetupMgr(
             gameId = gameId,
             playerIds = playerIds,
             playerControllers = playerControllers,
-            mapConfig = setup.mapConfig,
+            mapConfig = defaultMapConfig,
         )
         return setup.copy(
             status = GameSetupStatus.Started,

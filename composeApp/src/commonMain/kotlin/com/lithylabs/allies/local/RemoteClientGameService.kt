@@ -3,7 +3,6 @@ package com.lithylabs.allies.local
 import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
-import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 
 class RemoteClientGameService(
@@ -20,10 +19,8 @@ class RemoteClientGameService(
     suspend fun login(username: String): String =
         gameApi.login(username)
 
-    suspend fun playRemote(
-        playerId: String,
-        mapConfig: MapConfig = DefaultMapConfig.value,
-    ): GameSetup = gameApi.playRemote(playerId = playerId, mapConfig = mapConfig)
+    suspend fun playRemote(playerId: String): GameSetup =
+        gameApi.playRemote(playerId = playerId)
 
     suspend fun checkRemotePlayStatus(
         setupId: String,

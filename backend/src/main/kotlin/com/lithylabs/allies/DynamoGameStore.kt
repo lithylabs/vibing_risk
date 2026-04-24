@@ -1,7 +1,6 @@
 package com.lithylabs.allies
 
 import com.lithylabs.allies.shared.feature.game.domain.state.*
-import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 import kotlinx.serialization.json.*
 import software.amazon.awssdk.auth.credentials.*
@@ -87,7 +86,6 @@ class DynamoGameStore(
                 .item(
                     mapOf(
                         "gameId" to attributeValue(game.id),
-                        "mapConfig" to attributeValue(json.encodeToString(MapConfig.serializer(), game.mapConfig)),
                         "initialGameState" to attributeValue(
                             json.encodeToString(GameState.serializer(), game.initialGameState),
                         ),
@@ -104,7 +102,6 @@ class DynamoGameStore(
     private fun Map<String, AttributeValue>.toGameEntity(): GameEntity =
         GameEntity(
             id = getValue("gameId").s(),
-            mapConfig = json.decodeFromString(MapConfig.serializer(), getValue("mapConfig").s()),
             initialGameState = json.decodeFromString(
                 GameState.serializer(),
                 getValue("initialGameState").s(),

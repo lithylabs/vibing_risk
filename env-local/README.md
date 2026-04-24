@@ -27,6 +27,7 @@ This currently creates:
 - `AlliesPlayerTable`
 - `AlliesGameTable`
 - `AlliesGameStepTable`
+- `AlliesGameSetupTable`
 
 ## Start SAM
 
@@ -42,6 +43,7 @@ This script sets local defaults for:
 - `PLAYER_TABLE_NAME=AlliesPlayerTable`
 - `GAME_TABLE_NAME=AlliesGameTable`
 - `GAME_STEP_TABLE_NAME=AlliesGameStepTable`
+- `GAME_SETUP_TABLE_NAME=AlliesGameSetupTable`
 - `AWS_REGION=us-west-2`
 
 To start SAM with a debugger attached, set:
