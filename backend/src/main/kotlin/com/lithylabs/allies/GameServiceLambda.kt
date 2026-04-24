@@ -5,16 +5,22 @@ import com.amazonaws.services.lambda.runtime.events.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
+import java.util.*
 
 // Transport layer only: map requests to services/managers and map results back to responses.
 class GameServiceLambda(
     private val currentTimeMillis: () -> Long = { System.currentTimeMillis() },
+    private val playerStore: PlayerStore = DynamoPlayerStore(),
+    private val newPlayerId: () -> String = { UUID.randomUUID().toString() },
 ) : SerializableLambda<GameServiceRequest, GameServiceResponse>(
     requestSerializer = GameServiceRequest.serializer(),
     responseSerializer = GameServiceResponse.serializer(),
 ) {
     private val gameSetupStore: GameSetupStore = InMemoryGameSetupStore()
-    private val loginMgr = LoginMgr()
+    private val loginMgr = LoginMgr(
+        playerStore = playerStore,
+        newPlayerId = newPlayerId,
+    )
     private val gameStore: GameStore = InMemoryGameStore()
     private val serverEventBus = PollingServerEventBus()
     private val gameService = GameService(

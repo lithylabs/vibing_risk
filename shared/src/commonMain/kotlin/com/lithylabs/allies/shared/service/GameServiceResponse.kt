@@ -8,7 +8,7 @@ sealed class GameServiceResponse {
     @Serializable
     @SerialName("login")
     data class Login(
-        val playerId: Int,
+        val playerId: String,
     ) : GameServiceResponse()
 
     @Serializable

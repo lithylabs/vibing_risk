@@ -10,6 +10,8 @@ version = "1.0.0"
 dependencies {
     implementation(libs.aws.lambda.java.core)
     implementation(libs.aws.lambda.java.events)
+    implementation(libs.aws.sdk.dynamodb)
+    implementation(libs.aws.sdk.url.connection.client)
     implementation(libs.kotlinx.serialization.json)
     implementation(projects.shared)
     testImplementation(libs.kotlin.testJunit)

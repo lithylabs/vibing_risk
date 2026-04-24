@@ -17,22 +17,22 @@ class RemoteClientGameService(
     private val pendingAuthoritativeUpdates = mutableMapOf<String, MutableList<PlayerGameUpdate>>()
     private val pendingSubmissionGameIds = mutableSetOf<String>()
 
-    suspend fun login(username: String): Int =
+    suspend fun login(username: String): String =
         gameApi.login(username)
 
     suspend fun playRemote(
-        playerId: Int,
+        playerId: String,
         mapConfig: MapConfig = DefaultMapConfig.value,
     ): GameSetup = gameApi.playRemote(playerId = playerId, mapConfig = mapConfig)
 
     suspend fun checkRemotePlayStatus(
         setupId: String,
-        playerId: Int,
+        playerId: String,
     ): GameSetup = gameApi.checkRemotePlayStatus(setupId = setupId, playerId = playerId)
 
     suspend fun playCancel(
         setupId: String,
-        playerId: Int,
+        playerId: String,
     ): PlayCancelResult = gameApi.playCancel(setupId = setupId, playerId = playerId)
 
     override suspend fun joinGame(

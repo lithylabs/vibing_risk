@@ -59,7 +59,10 @@ private class TestClock(
 )
 
 private fun setupMgrFixture(): SetupMgrFixture {
-    val loginMgr = LoginMgr()
+    val loginMgr = LoginMgr(
+        playerStore = InMemoryPlayerStore(),
+        newPlayerId = { "player-1" },
+    )
     val gameSetupStore = InMemoryGameSetupStore()
     val gameStore = InMemoryGameStore()
     val serverEventBus = PollingServerEventBus()

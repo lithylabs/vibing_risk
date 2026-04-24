@@ -1,37 +1,26 @@
 package com.lithylabs.allies.shared.service
 
-import kotlin.random.*
-
 class LoginMgr(
-    private val random: Random = Random.Default,
+    private val playerStore: PlayerStore,
+    private val newPlayerId: () -> String,
 ) {
-    private val playerIdByUsername = mutableMapOf<String, Int>()
-    private val usernameByPlayerId = mutableMapOf<Int, String>()
-    private val usedPlayerIds = mutableSetOf<Int>()
-
-    fun login(username: String): Int {
-        require(username.isNotBlank()) { "Username must not be blank." }
-        return playerIdByUsername.getOrPut(username) {
-            generatePlayerId().also { playerId ->
-                usernameByPlayerId[playerId] = username
-            }
+    fun login(username: String): String {
+        val trimmedUsername = username.trim()
+        require(trimmedUsername.isNotBlank()) { "Username must not be blank." }
+        playerStore.getPlayerByName(trimmedUsername)?.let { existingPlayer ->
+            return existingPlayer.id
         }
+        return PlayerEntity(
+            id = newPlayerId(),
+            name = trimmedUsername,
+        ).also(playerStore::storePlayer).id
     }
 
-    fun player(playerId: Int): GameSetupPlayer? =
-        usernameByPlayerId[playerId]?.let { username ->
+    fun player(playerId: String): GameSetupPlayer? =
+        playerStore.getPlayer(playerId)?.let { player ->
             GameSetupPlayer(
-                id = playerId,
-                name = username,
+                id = player.id,
+                name = player.name,
             )
         }
-
-    private fun generatePlayerId(): Int {
-        while (true) {
-            val candidate = random.nextInt(1000, 10_000)
-            if (usedPlayerIds.add(candidate)) {
-                return candidate
-            }
-        }
-    }
 }

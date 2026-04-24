@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.focus.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import com.lithylabs.allies.compose.screens.app.*
@@ -18,6 +19,7 @@ fun HomeScreen(
 ) {
     var showLoginDialog by remember { mutableStateOf(false) }
     var loginName by remember(loginUiState.username) { mutableStateOf(loginUiState.username.orEmpty()) }
+    val usernameFocusRequester = remember { FocusRequester() }
 
     Box(
         modifier = Modifier
@@ -33,10 +35,19 @@ fun HomeScreen(
                 .align(Alignment.TopEnd)
                 .padding(16.dp),
         ) {
-            Text(
-                text = loginUiState.label,
-                textAlign = TextAlign.End,
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = loginUiState.label,
+                    textAlign = TextAlign.End,
+                )
+                if (loginUiState.status == LoginStatus.LoggedIn && loginUiState.playerId != null) {
+                    Text(
+                        text = loginUiState.playerId.takeLast(6),
+                        textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
 
         Column(
@@ -90,6 +101,7 @@ fun HomeScreen(
                                 loginName = it
                             },
                             singleLine = true,
+                            modifier = Modifier.focusRequester(usernameFocusRequester),
                             label = {
                                 Text("Username")
                             },
@@ -130,6 +142,12 @@ fun HomeScreen(
     LaunchedEffect(loginUiState.status) {
         if (loginUiState.status == LoginStatus.LoggedIn) {
             showLoginDialog = false
+        }
+    }
+
+    LaunchedEffect(showLoginDialog) {
+        if (showLoginDialog) {
+            usernameFocusRequester.requestFocus()
         }
     }
 }

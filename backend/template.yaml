@@ -9,6 +9,34 @@ Globals:
       AllowMethods: "'OPTIONS,POST'"
 
 Resources:
+  AlliesGameTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: gsi1sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: gsi1
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: gsi1sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
   HelloWorldFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -38,6 +66,14 @@ Resources:
       Handler: com.lithylabs.allies.GameServiceLambda
       MemorySize: 1024
       Timeout: 15
+      Environment:
+        Variables:
+          PLAYER_TABLE_NAME: !Ref AlliesGameTable
+          AWS_REGION: !Ref AWS::Region
+          DYNAMODB_ENDPOINT: ""
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AlliesGameTable
       Events:
         GameApi:
           Type: Api
@@ -46,3 +82,8 @@ Resources:
             Method: post
     Metadata:
       SkipBuild: true
+
+Outputs:
+  AlliesGameTableName:
+    Description: DynamoDB table name for game state and setup data
+    Value: !Ref AlliesGameTable

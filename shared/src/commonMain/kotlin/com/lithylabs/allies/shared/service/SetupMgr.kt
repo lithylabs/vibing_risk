@@ -16,7 +16,7 @@ class SetupMgr(
     }
 
     fun playRemote(
-        playerId: Int,
+        playerId: String,
         mapConfig: com.lithylabs.allies.shared.feature.game.domain.state.map.MapConfig,
     ): GameSetup {
         val player = loginMgr.player(playerId)
@@ -52,7 +52,7 @@ class SetupMgr(
 
     fun checkRemotePlayStatus(
         setupId: String,
-        playerId: Int,
+        playerId: String,
     ): GameSetup {
         val setup = gameSetupStore.getSetup(setupId)
         require(setup.players.any { it.id == playerId }) {
@@ -72,7 +72,7 @@ class SetupMgr(
 
     fun playCancel(
         setupId: String,
-        playerId: Int,
+        playerId: String,
     ): PlayCancelResult {
         val setup = gameSetupStore.getSetup(setupId)
         if (setup.status == GameSetupStatus.Started) {
@@ -89,19 +89,22 @@ class SetupMgr(
     }
 
     private fun startSetup(setup: GameSetup): GameSetup {
-        val humanPlayerIds = setup.players.map(GameSetupPlayer::id)
+        val gamePlayerAssignments = setup.players.mapIndexed { index, player ->
+            player.id to index
+        }.toMap()
+        val humanGamePlayerIds = gamePlayerAssignments.values.toList()
         val aiCount = when {
-            humanPlayerIds.size >= REMOTE_PLAYER_TARGET -> 0
-            humanPlayerIds.size >= 4 -> 0
-            else -> REMOTE_PLAYER_TARGET - humanPlayerIds.size
+            humanGamePlayerIds.size >= REMOTE_PLAYER_TARGET -> 0
+            humanGamePlayerIds.size >= 4 -> 0
+            else -> REMOTE_PLAYER_TARGET - humanGamePlayerIds.size
         }
         val aiPlayerIds = generateAiPlayerIds(
-            occupiedPlayerIds = humanPlayerIds.toSet(),
+            occupiedPlayerIds = humanGamePlayerIds.toSet(),
             aiCount = aiCount,
         )
-        val playerIds = humanPlayerIds + aiPlayerIds
+        val playerIds = humanGamePlayerIds + aiPlayerIds
         val playerControllers = playerIds.associateWith { playerId ->
-            if (playerId in humanPlayerIds) PlayerController.Human else PlayerController.RandomAi
+            if (playerId in humanGamePlayerIds) PlayerController.Human else PlayerController.RandomAi
         }
         val gameId = nextGameId()
         gameService.createGame(
@@ -113,6 +116,7 @@ class SetupMgr(
         return setup.copy(
             status = GameSetupStatus.Started,
             startedGameId = gameId,
+            gamePlayerAssignments = gamePlayerAssignments,
         ).also(gameSetupStore::storeSetup)
     }
 

@@ -27,13 +27,13 @@ class HttpGameApi(
             setBody(json.encodeToString(GameServiceRequest.serializer(), request))
         }.body<Response>()
 
-    override suspend fun login(username: String): Int =
+    override suspend fun login(username: String): String =
         postGameRequest<GameServiceResponse.Login>(
             GameServiceRequest.Login(username = username)
         ).playerId
 
     override suspend fun playRemote(
-        playerId: Int,
+        playerId: String,
         mapConfig: MapConfig,
     ): GameSetup =
         postGameRequest<GameServiceResponse.PlayRemote>(
@@ -45,7 +45,7 @@ class HttpGameApi(
 
     override suspend fun checkRemotePlayStatus(
         setupId: String,
-        playerId: Int,
+        playerId: String,
     ): GameSetup =
         postGameRequest<GameServiceResponse.CheckRemotePlayStatus>(
             GameServiceRequest.CheckRemotePlayStatus(
@@ -56,7 +56,7 @@ class HttpGameApi(
 
     override suspend fun playCancel(
         setupId: String,
-        playerId: Int,
+        playerId: String,
     ): PlayCancelResult =
         postGameRequest<GameServiceResponse.PlayCancel>(
             GameServiceRequest.PlayCancel(

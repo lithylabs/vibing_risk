@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.*
 import kotlin.time.Duration.Companion.seconds
 
 class RemoteSetupViewModel(
-    private val playerId: Int?,
+    private val playerId: String?,
     private val navController: AppNavController,
     private val remoteClientGameService: RemoteClientGameService,
 ) : ViewModel() {
@@ -60,7 +60,7 @@ class RemoteSetupViewModel(
 
     private suspend fun pollUntilStarted(
         setupId: String,
-        resolvedPlayerId: Int,
+        resolvedPlayerId: String,
     ) {
         while (currentCoroutineContext().isActive) {
             val setup = remoteClientGameService.checkRemotePlayStatus(
@@ -73,10 +73,12 @@ class RemoteSetupViewModel(
             )
             val startedGameId = setup.startedGameId
             if (setup.status == GameSetupStatus.Started && startedGameId != null) {
+                val resolvedGamePlayerId = setup.gamePlayerAssignments[resolvedPlayerId]
+                    ?: error("Missing game player assignment for player $resolvedPlayerId")
                 navController.navGame(
                     clientGameService = remoteClientGameService,
                     gameId = startedGameId,
-                    playerIds = listOf(resolvedPlayerId),
+                    playerIds = listOf(resolvedGamePlayerId),
                 )
                 return
             }

@@ -1,0 +1,42 @@
+# Local Development
+
+## DynamoDB Local
+
+For local backend testing, DynamoDB Local is available through Docker Compose:
+
+```bash
+docker compose up dynamodb
+```
+
+This starts DynamoDB Local on:
+
+- `http://localhost:8000`
+
+The container uses a named Docker volume so local data persists across restarts.
+
+## Setup Tables
+
+After DynamoDB Local is running, create the required tables with:
+
+```bash
+./setup-tables.sh
+```
+
+This currently creates:
+
+- `AlliesGameTable`
+
+## Start SAM
+
+Build the backend jar and start the local SAM API with:
+
+```bash
+./start-sam.sh
+```
+
+This script sets local defaults for:
+
+- `DYNAMODB_ENDPOINT=http://host.docker.internal:8000`
+- `PLAYER_TABLE_NAME=AlliesGameTable`
+- `AWS_REGION=us-west-2`
+- `DEBUG_PORT=5005`

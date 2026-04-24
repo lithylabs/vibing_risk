@@ -5,18 +5,18 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 
 interface GameApi {
-    suspend fun login(username: String): Int
+    suspend fun login(username: String): String
     suspend fun playRemote(
-        playerId: Int,
+        playerId: String,
         mapConfig: MapConfig,
     ): GameSetup
     suspend fun checkRemotePlayStatus(
         setupId: String,
-        playerId: Int,
+        playerId: String,
     ): GameSetup
     suspend fun playCancel(
         setupId: String,
-        playerId: Int,
+        playerId: String,
     ): PlayCancelResult
     suspend fun joinGame(
         gameId: String,
