@@ -12,7 +12,7 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
 ) {
     private val loginMgr = LoginMgr()
     private val gameStore: GameStore = InMemoryGameStore()
-    private val serverEventBus: ServerEventBus = NoOpServerEventBus()
+    private val serverEventBus = PollingServerEventBus()
     private val gameService = GameService(
         gameStore = gameStore,
         serverEventBus = serverEventBus,
@@ -47,6 +47,9 @@ class GameServiceLambda : SerializableLambda<GameServiceRequest, GameServiceResp
                     ),
                 )
             }
+            is GameServiceRequest.GetEvents -> GameServiceResponse.GetEvents(
+                events = serverEventBus.getEvents(request.gameId, request.playerId),
+            )
         }
     }
 

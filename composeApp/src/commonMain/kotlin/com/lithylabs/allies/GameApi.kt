@@ -24,4 +24,8 @@ interface GameApi {
         viewerPlayerId: Int,
         action: GameAction,
     ): GameViewStep
+    suspend fun getEvents(
+        gameId: String,
+        playerId: Int,
+    ): List<GameViewStep>
 }

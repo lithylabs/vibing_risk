@@ -34,4 +34,10 @@ sealed class GameServiceResponse {
     data class SubmitAction(
         val playerStep: GameViewStep,
     ) : GameServiceResponse()
+
+    @Serializable
+    @SerialName("getEvents")
+    data class GetEvents(
+        val events: List<GameViewStep>,
+    ) : GameServiceResponse()
 }

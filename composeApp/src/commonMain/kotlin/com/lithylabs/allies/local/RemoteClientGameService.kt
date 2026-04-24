@@ -60,8 +60,15 @@ class RemoteClientGameService(
         updateListener: UpdateListener,
     ): JoinedGameState {
         clearJoinedGame()
+        val joinedState = gameApi.joinGame(
+            gameId = gameId,
+            playerIds = playerIds,
+        )
         val subscriptions = playerIds.map { resolvedPlayerId ->
-            clientEventBus.subscribeToGame(gameId, resolvedPlayerId) { update ->
+            clientEventBus.subscribeToGame(
+                gameId = gameId,
+                playerId = resolvedPlayerId,
+            ) { update ->
                 val gameUpdate = GameUpdateMessage(update)
                 if (pendingSubmissionGameId == gameId) {
                     pendingAuthoritativeUpdates += gameUpdate
@@ -76,10 +83,6 @@ class RemoteClientGameService(
             playerIds = playerIds,
             subscriptions = subscriptions,
             updateListener = updateListener,
-        )
-        val joinedState = gameApi.joinGame(
-            gameId = gameId,
-            playerIds = playerIds,
         )
         activeGame = requireGame(gameId).copy(mapConfig = joinedState.mapConfig)
         return joinedState

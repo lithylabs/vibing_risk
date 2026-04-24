@@ -41,4 +41,11 @@ sealed class GameServiceRequest {
         val viewerPlayerId: Int,
         val action: GameAction,
     ) : GameServiceRequest()
+
+    @Serializable
+    @SerialName("getEvents")
+    data class GetEvents(
+        val gameId: String,
+        val playerId: Int,
+    ) : GameServiceRequest()
 }

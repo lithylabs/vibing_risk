@@ -21,16 +21,16 @@ class HttpGameApi(
         classDiscriminator = "type"
     }
 
-    override suspend fun login(username: String): Int =
+    private suspend inline fun <reified Response> postGameRequest(request: GameServiceRequest): Response =
         client.post("$baseUrl/game") {
             contentType(ContentType.Application.Json)
-            setBody(
-                json.encodeToString(
-                    GameServiceRequest.serializer(),
-                    GameServiceRequest.Login(username = username),
-                )
-            )
-        }.body<GameServiceResponse.Login>().playerId
+            setBody(json.encodeToString(GameServiceRequest.serializer(), request))
+        }.body<Response>()
+
+    override suspend fun login(username: String): Int =
+        postGameRequest<GameServiceResponse.Login>(
+            GameServiceRequest.Login(username = username)
+        ).playerId
 
     override suspend fun createGame(
         playerId: Int,
@@ -58,6 +58,17 @@ class HttpGameApi(
         action: GameAction,
     ): GameViewStep =
         throw UnsupportedOperationException("HttpGameApi.submitAction is not implemented")
+
+    override suspend fun getEvents(
+        gameId: String,
+        playerId: Int,
+    ): List<GameViewStep> =
+        postGameRequest<GameServiceResponse.GetEvents>(
+            GameServiceRequest.GetEvents(
+                gameId = gameId,
+                playerId = playerId,
+            )
+        ).events
 
     companion object {
         private fun defaultClient(): HttpClient =

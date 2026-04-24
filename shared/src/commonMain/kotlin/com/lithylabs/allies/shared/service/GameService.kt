@@ -57,12 +57,15 @@ class GameService(
             steps = game.steps + newSteps,
         )
         gameStore.storeGame(updatedGame)
+        val nonAiPlayerIds = game.gameState.playerOrder.filter { playerId ->
+            game.gameState.players.getValue(playerId).playerType == PlayerType.Human
+        }
         if (publishSubmittedSteps) {
             serverEventBus.publishToGame(
                 gameId = gameId,
                 updates = GameMgr.toPlayerUpdates(
                     steps = listOf(actionStep),
-                    playerIds = game.gameState.playerOrder,
+                    playerIds = nonAiPlayerIds,
                 ),
             )
         }
@@ -71,7 +74,7 @@ class GameService(
                 gameId = gameId,
                 updates = GameMgr.toPlayerUpdates(
                     steps = aiSteps,
-                    playerIds = game.gameState.playerOrder,
+                    playerIds = nonAiPlayerIds,
                 ),
             )
         }

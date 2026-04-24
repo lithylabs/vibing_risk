@@ -68,4 +68,17 @@ class SimulatedGameApi(
         ) as? GameServiceResponse.SubmitAction)
             ?.playerStep
             ?: error("Missing SubmitAction response.")
+
+    override suspend fun getEvents(
+        gameId: String,
+        playerId: Int,
+    ): List<GameViewStep> =
+        (lambda.handleRequest(
+            GameServiceRequest.GetEvents(
+                gameId = gameId,
+                playerId = playerId,
+            )
+        ) as? GameServiceResponse.GetEvents)
+            ?.events
+            ?: error("Missing GetEvents response.")
 }

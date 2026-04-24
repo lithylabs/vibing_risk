@@ -41,6 +41,9 @@ class SimulatedGameServiceLambda(
                     ),
                 )
             }
+            is GameServiceRequest.GetEvents -> GameServiceResponse.GetEvents(
+                events = getEvents(request),
+            )
         }
 
     private fun createGame(request: GameServiceRequest.CreateGame): String {
@@ -83,6 +86,11 @@ class SimulatedGameServiceLambda(
             publishSubmittedSteps = false,
             publishAiSteps = true,
         )
+
+    private fun getEvents(request: GameServiceRequest.GetEvents): List<GameViewStep> =
+        (serverEventBus as? PollingServerEventBus)
+            ?.getEvents(request.gameId, request.playerId)
+            .orEmpty()
 
     private fun generateAiPlayerIds(
         localPlayerId: Int,
