@@ -1,6 +1,5 @@
 package com.lithylabs.allies
 
-import com.lithylabs.allies.local.*
 import com.lithylabs.allies.remote.*
 import com.lithylabs.allies.shared.service.*
 
@@ -12,19 +11,14 @@ class AppServices(
 fun createAppServices(
     clientEventBus: ClientEventBus? = null,
     gameApi: GameApi? = null,
+    composeConfig: ComposeConfig = defaultComposeConfig(),
 ): AppServices {
-    val localEventBus = LocalEventBus()
-    val resolvedClientEventBus = clientEventBus ?: localEventBus
+    val resolvedGameApi = gameApi ?: HttpGameApi(baseUrl = composeConfig.gameApiBaseUrl)
+    val resolvedClientEventBus = clientEventBus ?: PollingClientEventBus(
+        gameApi = resolvedGameApi,
+    )
     return AppServices(
         clientEventBus = resolvedClientEventBus,
-        gameApi = gameApi ?: createSimulatedGameApi(localEventBus),
+        gameApi = resolvedGameApi,
     )
 }
-
-private fun createSimulatedGameApi(
-    serverEventBus: ServerEventBus,
-): GameApi = SimulatedGameApi(
-    lambda = SimulatedGameServiceLambda(
-        serverEventBus = serverEventBus,
-    )
-)

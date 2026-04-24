@@ -69,13 +69,23 @@ class HttpGameApi(
         gameId: String,
         playerIds: List<Int>,
     ): JoinedGameState =
-        throw UnsupportedOperationException("HttpGameApi.joinGame is not implemented")
+        postGameRequest<GameServiceResponse.JoinGame>(
+            GameServiceRequest.JoinGame(
+                gameId = gameId,
+                playerIds = playerIds,
+            )
+        ).state
 
     override suspend fun leaveGame(
         gameId: String,
         playerIds: List<Int>,
     ) {
-        throw UnsupportedOperationException("HttpGameApi.leaveGame is not implemented")
+        postGameRequest<GameServiceResponse.LeaveGame>(
+            GameServiceRequest.LeaveGame(
+                gameId = gameId,
+                playerIds = playerIds,
+            )
+        )
     }
 
     override suspend fun submitAction(
@@ -83,7 +93,13 @@ class HttpGameApi(
         viewerPlayerId: Int,
         action: GameAction,
     ): GameViewStep =
-        throw UnsupportedOperationException("HttpGameApi.submitAction is not implemented")
+        postGameRequest<GameServiceResponse.SubmitAction>(
+            GameServiceRequest.SubmitAction(
+                gameId = gameId,
+                viewerPlayerId = viewerPlayerId,
+                action = action,
+            )
+        ).playerStep
 
     override suspend fun getEvents(
         gameId: String,
