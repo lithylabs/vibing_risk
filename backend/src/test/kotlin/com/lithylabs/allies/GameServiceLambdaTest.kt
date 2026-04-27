@@ -105,7 +105,7 @@ class GameServiceLambdaTest {
                     GameServiceRequest.serializer(),
                     GameServiceRequest.JoinGame(
                         gameId = gameId,
-                        playerIds = listOf(gamePlayerId),
+                        playerId = gamePlayerId,
                     ),
                 )
             ),
@@ -114,7 +114,7 @@ class GameServiceLambdaTest {
         val joinResponse = json.decodeFromString(GameServiceResponse.serializer(), joinResult.body ?: "")
         assertTrue(joinResponse is GameServiceResponse.JoinGame)
         val joinedState = joinResponse.state
-        val ownedCountry = joinedState.playerSteps.getValue(gamePlayerId).last().view.map.entries.first { (_, country) ->
+        val ownedCountry = joinedState.initialSteps.last().view.map.entries.first { (_, country) ->
             country.ownerId == gamePlayerId
         }.key
 
@@ -126,7 +126,7 @@ class GameServiceLambdaTest {
                         gameId = gameId,
                         viewerPlayerId = gamePlayerId,
                         action = GameAction.AdjustDraftTroops(
-                            actionIndex = joinedState.playerSteps.getValue(gamePlayerId).last().action.actionIndex + 1,
+                            actionIndex = joinedState.initialSteps.last().action.actionIndex + 1,
                             country = ownedCountry,
                             numberTroops = 1,
                             playerId = gamePlayerId,
@@ -137,7 +137,7 @@ class GameServiceLambdaTest {
             context = GameServiceTestContext(),
         )
         val submitResponse = json.decodeFromString(GameServiceResponse.serializer(), submitResult.body ?: "")
-        val joinedLatestActionIndex = joinedState.playerSteps.getValue(gamePlayerId).last().action.actionIndex
+        val joinedLatestActionIndex = joinedState.initialSteps.last().action.actionIndex
         val eventsResult = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
                 json.encodeToString(

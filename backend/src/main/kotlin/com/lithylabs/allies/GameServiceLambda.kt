@@ -91,15 +91,11 @@ class GameServiceLambda(
     }
 
     private fun joinGame(request: GameServiceRequest.JoinGame): JoinedGameState {
-        val game = gameStore.getGame(request.gameId)
         val gameSteps = gameStore.getSteps(request.gameId).map(GameStepEntity::step)
         return JoinedGameState(
             gameId = request.gameId,
             mapConfig = DefaultMapConfig.value,
-            playerSteps = request.playerIds.associateWith { playerId ->
-                gameSteps.toViewSteps(playerId)
-            },
-            activePlayerId = game.gameState.currentPlayerId,
+            initialSteps = gameSteps.toViewSteps(request.playerId),
         )
     }
 

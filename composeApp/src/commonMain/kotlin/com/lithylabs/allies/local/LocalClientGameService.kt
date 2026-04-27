@@ -12,6 +12,12 @@ class LocalClientGameService(
 ) : ClientGameService {
     private var activeGame: LocalGameHandle? = null
     private var joinedGame: JoinedGameConnection? = null
+    private val playerTurnListeners = linkedSetOf<PlayerTurnListener>()
+
+    override fun addPlayerTurnListener(listener: PlayerTurnListener): EventSubscription {
+        playerTurnListeners += listener
+        return EventSubscription { playerTurnListeners -= listener }
+    }
 
     fun createGame(
         playerId: Int,
@@ -43,22 +49,24 @@ class LocalClientGameService(
 
     override suspend fun joinGame(
         gameId: String,
-        playerIds: List<Int>,
-        updateListener: UpdateListener,
+        playerId: Int,
+        updateListener: PlayerUpdateListener,
     ): JoinedGameState {
         val game = requireGame(gameId)
-        joinedGame = JoinedGameConnection(
-            gameId = gameId,
-            playerIds = playerIds,
-            updateListener = updateListener,
-        )
+        joinedGame = joinedGame
+            ?.takeIf { it.gameId == gameId && it.updateListener === updateListener }
+            ?.let { existingConnection ->
+                existingConnection.copy(playerIds = (existingConnection.playerIds + playerId).distinct())
+            }
+            ?: JoinedGameConnection(
+                gameId = gameId,
+                playerIds = listOf(playerId),
+                updateListener = updateListener,
+            )
         return JoinedGameState(
             gameId = gameId,
             mapConfig = game.mapConfig,
-            playerSteps = playerIds.associateWith { resolvedPlayerId ->
-                GameMgr.toViewSteps(game.steps, resolvedPlayerId)
-            },
-            activePlayerId = game.steps.last().gameState.currentPlayerId,
+            initialSteps = GameMgr.toViewSteps(game.steps, playerId),
         )
     }
 
@@ -95,6 +103,7 @@ class LocalClientGameService(
                     steps = aiSteps,
                 )
             }
+            notifyTurnChanges(newSteps.map(GameStep::action))
         }
         return null
     }
@@ -108,7 +117,7 @@ class LocalClientGameService(
     private data class JoinedGameConnection(
         val gameId: String,
         val playerIds: List<Int>,
-        val updateListener: UpdateListener,
+        val updateListener: PlayerUpdateListener,
     )
 
     private fun requireGame(gameId: String): LocalGameHandle =
@@ -116,7 +125,7 @@ class LocalClientGameService(
             ?: error("Local game $gameId was not found")
 
     private fun publishSteps(
-        updateListener: UpdateListener,
+        updateListener: PlayerUpdateListener,
         playerIds: List<Int>,
         steps: List<GameStep>,
     ) {
@@ -127,8 +136,18 @@ class LocalClientGameService(
             steps = steps,
             playerIds = playerIds,
         ).forEach { update ->
-            updateListener.receive(GameUpdateMessage(update))
+            updateListener.update(update.playerId, update.steps)
         }
+    }
+
+    private fun notifyTurnChanges(actions: List<GameAction>) {
+        actions
+            .filterIsInstance<GameAction.EndTurn>()
+            .forEach { action ->
+                playerTurnListeners.forEach { listener ->
+                    listener.onTurnChanged(action.nextPlayerId)
+                }
+            }
     }
 
     private fun generateGameId(): String {

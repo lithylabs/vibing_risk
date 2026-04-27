@@ -92,8 +92,7 @@ class RemoteGameMirror(
     }
 
     private fun rebuildSteps(joinedState: JoinedGameState): List<GameStep> {
-        val referenceSteps = joinedState.playerSteps.values.firstOrNull()
-            ?: error("Joined game ${joinedState.gameId} has no player history.")
+        val referenceSteps = joinedState.initialSteps
         require(referenceSteps.isNotEmpty()) {
             "Joined game ${joinedState.gameId} has no steps."
         }

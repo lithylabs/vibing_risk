@@ -16,7 +16,7 @@ interface GameApi {
     ): PlayCancelResult
     suspend fun joinGame(
         gameId: String,
-        playerIds: List<Int>,
+        playerId: Int,
     ): JoinedGameState
     suspend fun leaveGame(
         gameId: String,

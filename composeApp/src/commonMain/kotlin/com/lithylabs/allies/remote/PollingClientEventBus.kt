@@ -27,7 +27,7 @@ class PollingClientEventBus(
                 )
                 if (newSteps.isNotEmpty()) {
                     lastSeenActionIndex = newSteps.maxOf { step -> step.action.actionIndex }
-                    listener.receive(
+                    listener.update(
                         PlayerGameUpdate(
                             playerId = playerId,
                             steps = newSteps,

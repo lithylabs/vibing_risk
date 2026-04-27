@@ -15,6 +15,12 @@ class RemoteClientGameService(
     private val remoteGameMirror = RemoteGameMirror()
     private val pendingAuthoritativeUpdates = mutableMapOf<String, MutableList<PlayerGameUpdate>>()
     private val pendingSubmissionGameIds = mutableSetOf<String>()
+    private val playerTurnListeners = linkedSetOf<PlayerTurnListener>()
+
+    override fun addPlayerTurnListener(listener: PlayerTurnListener): EventSubscription {
+        playerTurnListeners += listener
+        return EventSubscription { playerTurnListeners -= listener }
+    }
 
     suspend fun login(username: String): String =
         gameApi.login(username)
@@ -34,40 +40,50 @@ class RemoteClientGameService(
 
     override suspend fun joinGame(
         gameId: String,
-        playerIds: List<Int>,
-        updateListener: UpdateListener,
+        playerId: Int,
+        updateListener: PlayerUpdateListener,
     ): JoinedGameState {
-        clearJoinedGame()
+        if (joinedGame?.gameId != gameId) {
+            clearJoinedGame()
+        }
         val joinedState = gameApi.joinGame(
             gameId = gameId,
-            playerIds = playerIds,
+            playerId = playerId,
         )
-        remoteGameMirror.initialize(joinedState)
-        val subscriptions = playerIds.map { resolvedPlayerId ->
-            clientEventBus.subscribeToGame(
+        if (joinedGame == null) {
+            remoteGameMirror.initialize(joinedState)
+        }
+        val subscription = clientEventBus.subscribeToGame(
+            gameId = gameId,
+            playerId = playerId,
+            afterActionIndex = latestActionIndex(joinedState),
+        ) { update ->
+            if (gameId in pendingSubmissionGameIds) {
+                pendingAuthoritativeUpdates
+                    .getOrPut(gameId) { mutableListOf() }
+                    .add(update)
+                return@subscribeToGame
+            }
+            applyAuthoritativeUpdate(
                 gameId = gameId,
-                playerId = resolvedPlayerId,
-                afterActionIndex = latestActionIndex(joinedState, resolvedPlayerId),
-            ) { update ->
-                if (gameId in pendingSubmissionGameIds) {
-                    pendingAuthoritativeUpdates
-                        .getOrPut(gameId) { mutableListOf() }
-                        .add(update)
-                    return@subscribeToGame
-                }
-                applyAuthoritativeUpdate(
-                    gameId = gameId,
-                    update = update,
-                    updateListener = updateListener,
+                update = update,
+                updateListener = updateListener,
+            )
+        }
+        joinedGame = joinedGame
+            ?.takeIf { it.updateListener === updateListener }
+            ?.let { existingConnection ->
+                existingConnection.copy(
+                    playerIds = (existingConnection.playerIds + playerId).distinct(),
+                    subscriptions = existingConnection.subscriptions + subscription,
                 )
             }
-        }
-        joinedGame = JoinedGameConnection(
-            gameId = gameId,
-            playerIds = playerIds,
-            subscriptions = subscriptions,
-            updateListener = updateListener,
-        )
+            ?: JoinedGameConnection(
+                gameId = gameId,
+                playerIds = listOf(playerId),
+                subscriptions = listOf(subscription),
+                updateListener = updateListener,
+            )
         return joinedState
     }
 
@@ -106,6 +122,8 @@ class RemoteClientGameService(
             viewerPlayerId = action.playerId,
             action = action,
         )
+        println("authoritativeStep: $authoritativeStep")
+        notifyTurnChanges(listOf(authoritativeStep.action))
         pendingSubmissionGameIds -= gameId
         val correctedSteps = remoteGameMirror.reconcileSubmittedAction(
             gameId = gameId,
@@ -133,7 +151,7 @@ class RemoteClientGameService(
         val gameId: String,
         val playerIds: List<Int>,
         val subscriptions: List<EventSubscription>,
-        val updateListener: UpdateListener,
+        val updateListener: PlayerUpdateListener,
     )
 
     private fun clearJoinedGame() {
@@ -145,16 +163,13 @@ class RemoteClientGameService(
         joinedGame = null
     }
 
-    private fun latestActionIndex(
-        joinedState: JoinedGameState,
-        playerId: Int,
-    ): Int =
-        joinedState.playerSteps.getValue(playerId).maxOf { step -> step.action.actionIndex }
+    private fun latestActionIndex(joinedState: JoinedGameState): Int =
+        joinedState.initialSteps.maxOf { step -> step.action.actionIndex }
 
     private fun applyAuthoritativeUpdate(
         gameId: String,
         update: PlayerGameUpdate,
-        updateListener: UpdateListener,
+        updateListener: PlayerUpdateListener,
     ) {
         val newSteps = update.steps.filter { step ->
             step.action.actionIndex > remoteGameMirror.latestActionIndex(gameId)
@@ -167,11 +182,12 @@ class RemoteClientGameService(
             gameId = gameId,
             steps = newSteps,
         )
-        updateListener.receive(GameUpdateMessage(filteredUpdate))
+        notifyTurnChanges(newSteps.map(GameViewStep::action))
+        updateListener.update(filteredUpdate.playerId, filteredUpdate.steps)
     }
 
     private fun publishSteps(
-        updateListener: UpdateListener,
+        updateListener: PlayerUpdateListener,
         playerIds: List<Int>,
         steps: List<GameStep>,
     ) {
@@ -182,7 +198,17 @@ class RemoteClientGameService(
             playerIds = playerIds,
             steps = steps,
         ).forEach { update ->
-            updateListener.receive(GameUpdateMessage(update))
+            updateListener.update(update.playerId, update.steps)
         }
+    }
+
+    private fun notifyTurnChanges(actions: List<GameAction>) {
+        actions
+            .filterIsInstance<GameAction.EndTurn>()
+            .forEach { action ->
+                playerTurnListeners.forEach { listener ->
+                    listener.onTurnChanged(action.nextPlayerId)
+                }
+            }
     }
 }

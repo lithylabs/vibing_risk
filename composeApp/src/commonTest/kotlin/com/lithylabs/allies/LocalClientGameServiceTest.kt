@@ -16,14 +16,13 @@ class LocalClientGameServiceTest {
         val gameId = service.createGame(playerId = 7, numberAis = 2, mapConfig = testMapConfig())
         val joined = service.joinGame(
             gameId = gameId,
-            playerIds = listOf(7, 0, 1),
-            updateListener = { },
+            playerId = 7,
+            updateListener = { _, _ -> },
         )
 
         assertTrue(gameId.matches(Regex("\\d{4}")))
         assertEquals(gameId, joined.gameId)
-        assertEquals(setOf(7, 0, 1), joined.playerSteps.keys)
-        assertEquals(7, joined.activePlayerId)
+        assertEquals(7, joined.initialSteps.last().view.currentPlayerId)
     }
 
     @Test
@@ -31,17 +30,22 @@ class LocalClientGameServiceTest {
         val service = LocalClientGameService(playerId = 0)
         val gameId = service.createGame(playerId = 0, numberAis = 1, mapConfig = testMapConfig())
         val receivedUpdates = mutableListOf<PlayerGameUpdate>()
+        val updateListener = PlayerUpdateListener { playerId, steps ->
+            receivedUpdates += PlayerGameUpdate(playerId, steps)
+        }
         val joined = service.joinGame(
             gameId = gameId,
-            playerIds = listOf(0, 1),
-            updateListener = UpdateListener { message ->
-                val gameUpdate = message as? GameUpdateMessage ?: return@UpdateListener
-                receivedUpdates += gameUpdate.update
-            },
+            playerId = 0,
+            updateListener = updateListener,
         )
-        val currentView = joined.playerSteps.getValue(0).last().view
+        service.joinGame(
+            gameId = gameId,
+            playerId = 1,
+            updateListener = updateListener,
+        )
+        val currentView = joined.initialSteps.last().view
         val ownedCountry = currentView.map.entries.first { it.value.ownerId == 0 }.key
-        val nextActionIndex = joined.playerSteps.getValue(0).last().action.actionIndex + 1
+        val nextActionIndex = joined.initialSteps.last().action.actionIndex + 1
 
         val resolvedAction = service.submitAction(
             gameId = gameId,
@@ -70,14 +74,14 @@ class LocalClientGameServiceTest {
         assertFailsWith<IllegalStateException> {
             service.joinGame(
                 gameId = firstGameId,
-                playerIds = listOf(7, 0),
-                updateListener = { },
+                playerId = 7,
+                updateListener = { _, _ -> },
             )
         }
         val joined = service.joinGame(
             gameId = secondGameId,
-            playerIds = listOf(7, 0),
-            updateListener = { },
+            playerId = 7,
+            updateListener = { _, _ -> },
         )
 
         assertEquals(secondGameId, joined.gameId)
@@ -91,8 +95,8 @@ class LocalClientGameServiceTest {
         val error = assertFailsWith<IllegalStateException> {
             service.joinGame(
                 gameId = "local-missing",
-                playerIds = listOf(7, 0),
-                updateListener = { },
+                playerId = 7,
+                updateListener = { _, _ -> },
             )
         }
 
@@ -106,15 +110,14 @@ class LocalClientGameServiceTest {
         val receivedUpdates = mutableListOf<PlayerGameUpdate>()
         val joined = service.joinGame(
             gameId = gameId,
-            playerIds = listOf(0),
-            updateListener = UpdateListener { message ->
-                val gameUpdate = message as? GameUpdateMessage ?: return@UpdateListener
-                receivedUpdates += gameUpdate.update
+            playerId = 0,
+            updateListener = { playerId, steps ->
+                receivedUpdates += PlayerGameUpdate(playerId, steps)
             },
         )
-        val latestView = joined.playerSteps.getValue(0).last().view
+        val latestView = joined.initialSteps.last().view
         val ownCountry = latestView.map.entries.first { it.value.ownerId == 0 }.key
-        val actionStart = joined.playerSteps.getValue(0).last().action.actionIndex + 1
+        val actionStart = joined.initialSteps.last().action.actionIndex + 1
 
         service.submitAction(
             gameId = gameId,

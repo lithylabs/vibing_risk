@@ -5,7 +5,6 @@ import com.lithylabs.allies.*
 import com.lithylabs.allies.compose.screens.app.*
 import com.lithylabs.allies.compose.screens.game.hud.*
 import com.lithylabs.allies.compose.screens.game.map.*
-import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
@@ -26,32 +25,24 @@ class GameController(
     val joinErrorState: StateFlow<String?> = _joinError.asStateFlow()
     private var isDisposed = false
     private var joinJob: Job? = null
+    private var turnSubscription: EventSubscription? = null
 
     override val playbackSpeed: PlaybackSpeed
         get() = playbackSpeedState.value
 
-    private val updateListener = object : UpdateListener {
-        override fun receive(message: UpdateMessage) {
-            val update = (message as? GameUpdateMessage)?.update ?: return
-            val sessionController = sessionsByPlayerId[update.playerId] ?: return
-            update.steps
-                .sortedBy { it.action.actionIndex }
-                .forEach { step ->
-                    val stepUpdate = PlayerGameUpdate(
-                        playerId = update.playerId,
-                        steps = listOf(step),
-                    )
-                    sessionController.receive(GameUpdateMessage(stepUpdate))
-                    handleUpdate(stepUpdate)
-                }
-        }
+    private val updateListener = PlayerUpdateListener { playerId, steps ->
+        val sessionController = sessionsByPlayerId[playerId] ?: return@PlayerUpdateListener
+        steps
+            .sortedBy { it.action.actionIndex }
+            .forEach { step ->
+                sessionController.update(playerId, listOf(step))
+            }
     }
     private var worldMapValue: MapConfig? = null
     val worldMap: MapConfig
         get() = worldMapValue ?: error("GameController is not ready")
     private val sessionsByPlayerId = mutableMapOf<Int, PlayerSessionController>()
     private var attachedSessionController: PlayerSessionController? = null
-    private var lastProcessedActionIndex: Int = -1
     private var mapControllerValue: MapController? = null
     val mapController: MapController
         get() = mapControllerValue ?: error("GameController is not ready")
@@ -63,34 +54,40 @@ class GameController(
         get() = sessionsByPlayerId.size > 1
 
     init {
+        turnSubscription = clientGameService.addPlayerTurnListener { playerId ->
+            handleStartTurn(playerId)
+        }
         joinJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching {
-                clientGameService.joinGame(gameId, playerIds, updateListener)
+                playerIds.associateWith { playerId ->
+                    clientGameService.joinGame(gameId, playerId, updateListener)
+                }
             }.onSuccess(::initializeGame).onFailure { error ->
                 _joinError.value = error.message ?: "Failed to join game"
             }
         }
     }
 
-    private fun initializeGame(joinedGameState: JoinedGameState) {
-        worldMapValue = joinedGameState.mapConfig
+    private fun initializeGame(joinedStatesByPlayerId: Map<Int, JoinedGameState>) {
+        val firstJoinedState = joinedStatesByPlayerId.values.firstOrNull()
+            ?: error("No players joined game $gameId")
+        worldMapValue = firstJoinedState.mapConfig
         sessionsByPlayerId.clear()
-        sessionsByPlayerId.putAll(joinedGameState.playerSteps.mapValues { (playerId, steps) ->
+        sessionsByPlayerId.putAll(joinedStatesByPlayerId.mapValues { (playerId, joinedState) ->
+            val steps = joinedState.initialSteps
             PlayerSessionController(
                 playerId = playerId,
-                initialView = steps.lastOrNull()?.view ?: error("Missing initial view for player $playerId"),
                 initialSteps = steps,
                 scope = viewModelScope,
-                mapConfig = joinedGameState.mapConfig,
+                mapConfig = joinedState.mapConfig,
             )
         })
-        val attachedSessionController = sessionsByPlayerId[joinedGameState.activePlayerId]
+        val activePlayerId = joinedStatesByPlayerId.values
+            .firstNotNullOfOrNull { joinedState -> joinedState.initialSteps.lastOrNull()?.view?.currentPlayerId }
+            ?: playerIds.first()
+        val attachedSessionController = sessionsByPlayerId[activePlayerId]
             ?: sessionsByPlayerId.getValue(playerIds.first())
         this.attachedSessionController = attachedSessionController
-        lastProcessedActionIndex = joinedGameState.playerSteps.values
-            .flatten()
-            .maxOfOrNull { it.action.actionIndex }
-            ?: -1
         mapControllerValue = MapController(attachedSessionController)
         hudControllerValue = HudController(attachedSessionController, onReady = ::handleReady)
         sessionsByPlayerId.values.forEach(::bindSession)
@@ -109,6 +106,8 @@ class GameController(
                 clientGameService.leaveGame(gameId, playerIds)
             }
         }
+        turnSubscription?.unsubscribe()
+        turnSubscription = null
         sessionsByPlayerId.values.forEach(PlayerSessionController::dispose)
         mapControllerValue?.dispose()
         hudControllerValue?.dispose()
@@ -141,32 +140,11 @@ class GameController(
         sessionController.bindCoordinator(this)
     }
 
-    private fun handleUpdate(update: PlayerGameUpdate) {
-        val attachedSessionController = attachedSessionController ?: return
-        update.steps
-            .sortedBy { it.action.actionIndex }
-            .forEach { step ->
-                if (step.action.actionIndex <= lastProcessedActionIndex) {
-                    return@forEach
-                }
-                lastProcessedActionIndex = step.action.actionIndex
-                when (val action = step.action) {
-                    is GameAction.EndTurn -> {
-                        if (attachedSessionController.playerId == action.playerId &&
-                            attachedSessionController.playerId != action.nextPlayerId
-                        ) {
-                            attachedSessionController.deactivate()
-                        }
-                        handleStartTurn(action.nextPlayerId)
-                    }
-
-                    else -> Unit
-                }
-            }
-    }
-
     private fun handleStartTurn(playerId: Int) {
         val attachedSessionController = attachedSessionController ?: return
+        if (attachedSessionController.playerId != playerId) {
+            attachedSessionController.deactivate()
+        }
         val nextSession = sessionsByPlayerId[playerId]
         if (nextSession == null) {
             if (requiresReadyHandoff) {

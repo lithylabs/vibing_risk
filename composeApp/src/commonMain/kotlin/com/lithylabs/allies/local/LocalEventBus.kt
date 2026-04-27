@@ -34,7 +34,7 @@ class LocalEventBus : ClientEventBus, ServerEventBus {
         val subscriptions = subscriptionsByGameId[gameId].orEmpty()
         updates.forEach { update ->
             subscriptions[update.playerId].orEmpty().forEach { listener ->
-                listener.receive(update)
+                listener.update(update)
             }
         }
     }

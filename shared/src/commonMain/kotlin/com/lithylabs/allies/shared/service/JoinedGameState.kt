@@ -8,6 +8,5 @@ import kotlinx.serialization.*
 data class JoinedGameState(
     val gameId: String,
     val mapConfig: MapConfig,
-    val playerSteps: Map<Int, List<GameViewStep>>,
-    val activePlayerId: Int,
+    val initialSteps: List<GameViewStep>,
 )

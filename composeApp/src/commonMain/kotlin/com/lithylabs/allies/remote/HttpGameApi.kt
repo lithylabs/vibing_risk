@@ -62,12 +62,12 @@ class HttpGameApi(
 
     override suspend fun joinGame(
         gameId: String,
-        playerIds: List<Int>,
+        playerId: Int,
     ): JoinedGameState =
         postGameRequest<GameServiceResponse.JoinGame>(
             GameServiceRequest.JoinGame(
                 gameId = gameId,
-                playerIds = playerIds,
+                playerId = playerId,
             )
         ).state
 

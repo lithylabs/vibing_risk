@@ -35,7 +35,7 @@ sealed class GameServiceRequest {
     @SerialName("joinGame")
     data class JoinGame(
         val gameId: String,
-        val playerIds: List<Int>,
+        val playerId: Int,
     ) : GameServiceRequest()
 
     @Serializable

@@ -5,10 +5,11 @@ import com.lithylabs.allies.shared.service.*
 
 interface ClientGameService {
     val playerId: Int
+    fun addPlayerTurnListener(listener: PlayerTurnListener): EventSubscription
     suspend fun joinGame(
         gameId: String,
-        playerIds: List<Int>,
-        updateListener: UpdateListener,
+        playerId: Int,
+        updateListener: PlayerUpdateListener,
     ): JoinedGameState
     suspend fun leaveGame(gameId: String, playerIds: List<Int>)
     suspend fun submitAction(gameId: String, action: GameAction): GameAction?

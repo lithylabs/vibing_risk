@@ -15,11 +15,10 @@ import kotlin.time.*
 
 class PlayerSessionController(
     val playerId: Int,
-    initialView: GameView,
     initialSteps: List<GameViewStep>,
     private val scope: CoroutineScope,
     private val mapConfig: MapConfig,
-) : ViewModel(), UpdateListener {
+) : ViewModel(), PlayerUpdateListener {
 
     interface Coordinator {
         val requiresReadyHandoff: Boolean
@@ -38,7 +37,8 @@ class PlayerSessionController(
     var lastViewedStep: Int = initialSteps.lastOrNull()?.action?.actionIndex ?: -1
         private set
 
-    private var currentView: GameView = initialSteps.lastOrNull()?.view ?: initialView
+    private var currentView: GameView =
+        initialSteps.lastOrNull()?.view ?: error("Missing initial view for player $playerId")
 
     private val _state = MutableStateFlow(buildState())
     val state: StateFlow<PlayerSessionUiState> = _state.asStateFlow()
@@ -317,13 +317,15 @@ class PlayerSessionController(
     fun hasUnseenActions(): Boolean =
         visibleActionIndex < latestActionIndex
 
-    override fun receive(message: UpdateMessage) {
-        val update = (message as? GameUpdateMessage)?.update ?: return
-        if (update.playerId != playerId || update.steps.isEmpty()) {
+    override fun update(
+        playerId: Int,
+        steps: List<GameViewStep>,
+    ) {
+        if (playerId != this.playerId || steps.isEmpty()) {
             return
         }
-        latestSteps = mergeUpdatedSteps(latestSteps, update.steps)
-        visibleSteps = replaceVisibleSteps(visibleSteps, update.steps)
+        latestSteps = mergeUpdatedSteps(latestSteps, steps)
+        visibleSteps = replaceVisibleSteps(visibleSteps, steps)
         when {
             !isActive -> Unit
             replayState is ReplayState.Replaying -> {
@@ -336,6 +338,16 @@ class PlayerSessionController(
                     fromActionIndex = visibleActionIndex + 1,
                     toActionIndex = latestActionIndex,
                 )
+            }
+            hasUnseenActions() && shouldReplayUpdate(steps) -> {
+                replayState = ReplayState.Ready(
+                    playerId = playerId,
+                    fromActionIndex = visibleActionIndex + 1,
+                    toActionIndex = latestActionIndex,
+                )
+                publishState()
+                maybeAutoStartReplay()
+                return
             }
             else -> {
                 showLatest(markViewed = true)
@@ -550,6 +562,9 @@ class PlayerSessionController(
             startReplay()
         }
     }
+
+    private fun shouldReplayUpdate(steps: List<GameViewStep>): Boolean =
+        steps.any { step -> step.action.playerId != playerId }
 
     private fun nextReplayStep(): Pair<Int, Duration>? {
         if (!hasUnseenActions()) {
