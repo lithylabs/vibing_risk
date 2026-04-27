@@ -48,13 +48,9 @@ internal fun recentActionDescriptions(
     mapConfig: MapConfig,
     limit: Int = 6,
 ): List<String> {
-    var currentPlayerId = actions.firstOrNull()?.playerId ?: 0
     return actions.map { action ->
-        if (action is GameAction.StartGame) {
-            currentPlayerId = action.playerId
-        }
         describeAction(
-            playerLabel = "Player ${currentPlayerId + 1}",
+            playerLabel = "Player ${action.playerId + 1}",
             action = action,
             mapConfig = mapConfig,
         )

@@ -2,10 +2,12 @@ package com.lithylabs.allies.compose.screens.home
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import com.lithylabs.allies.compose.screens.app.*
@@ -20,6 +22,11 @@ fun HomeScreen(
     var showLoginDialog by remember { mutableStateOf(false) }
     var loginName by remember(loginUiState.username) { mutableStateOf(loginUiState.username.orEmpty()) }
     val usernameFocusRequester = remember { FocusRequester() }
+    val submitLogin = {
+        if (loginUiState.status != LoginStatus.LoggingIn) {
+            onLogin(loginName)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -102,6 +109,12 @@ fun HomeScreen(
                             },
                             singleLine = true,
                             modifier = Modifier.focusRequester(usernameFocusRequester),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    submitLogin()
+                                },
+                            ),
                             label = {
                                 Text("Username")
                             },
@@ -117,9 +130,7 @@ fun HomeScreen(
                 },
                 confirmButton = {
                     TextButton(
-                        onClick = {
-                            onLogin(loginName)
-                        },
+                        onClick = submitLogin,
                         enabled = loginUiState.status != LoginStatus.LoggingIn,
                     ) {
                         Text(if (loginUiState.status == LoginStatus.LoggingIn) "Logging in..." else "Login")

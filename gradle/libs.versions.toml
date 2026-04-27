@@ -24,6 +24,7 @@ awsLambdaJavaCore = "1.4.0"
 awsLambdaJavaEvents = "3.16.1"
 awsSdk = "2.38.3"
 shadow = "9.4.1"
+slf4j = "2.0.17"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -50,6 +51,7 @@ compose-uiToolingPreview = { module = "org.jetbrains.compose.ui:ui-tooling-previ
 kubriko-engine = { module = "io.github.pandulapeter.kubriko:engine", version.ref = "kubriko" }
 kubriko-plugin-pointer-input = { module = "io.github.pandulapeter.kubriko:plugin-pointer-input", version.ref = "kubriko" }
 logback = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
+slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 ktor-serverCore = { module = "io.ktor:ktor-server-core-jvm", version.ref = "ktor" }
 ktor-serverNetty = { module = "io.ktor:ktor-server-netty-jvm", version.ref = "ktor" }
 ktor-serverTestHost = { module = "io.ktor:ktor-server-test-host-jvm", version.ref = "ktor" }

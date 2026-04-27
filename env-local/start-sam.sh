@@ -16,7 +16,7 @@ export AWS_REGION="${AWS_REGION:-us-west-2}"
 
 "$REPO_ROOT/gradlew" \
   --project-dir "$REPO_ROOT" \
-  :backend:shadowJar
+  :backend:lambdaBundle
 
 cat >"$ENV_VARS_FILE" <<EOF
 {

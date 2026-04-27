@@ -93,7 +93,7 @@ Resources:
       Runtime: java21
       Architectures:
         - arm64
-      CodeUri: build/libs/backend-all.jar
+      CodeUri: build/lambda
       Handler: com.lithylabs.allies.HelloWorldLambda
       MemorySize: 1024
       Timeout: 15
@@ -112,7 +112,7 @@ Resources:
       Runtime: java21
       Architectures:
         - arm64
-      CodeUri: build/libs/backend-all.jar
+      CodeUri: build/lambda
       Handler: com.lithylabs.allies.GameServiceLambda
       MemorySize: 1024
       Timeout: 15

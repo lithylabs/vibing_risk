@@ -33,8 +33,10 @@ class GameServiceLambda(
         gameService = gameService,
         defaultMapConfig = DefaultMapConfig.value,
         currentTimeMillis = currentTimeMillis,
-        nextSetupId = { "setup-${nextSetupId++}" },
-        nextGameId = { "remote-${nextGameId++}" },
+        // nextSetupId = { "setup-${nextSetupId++}" },
+        // nextGameId = { "remote-${nextGameId++}" },
+        nextSetupId = { "setup-${UUID.randomUUID()}" },
+        nextGameId = { "remote-${UUID.randomUUID()}" },
     )
 
     override fun handleRequest(
