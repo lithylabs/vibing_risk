@@ -12,6 +12,7 @@ dependencies {
     implementation(libs.aws.lambda.java.events)
     implementation(libs.aws.sdk.dynamodb)
     implementation(libs.aws.sdk.url.connection.client)
+    implementation(libs.joda.time)
     implementation(libs.kotlinx.serialization.json)
     implementation(projects.shared)
     testImplementation(libs.kotlin.testJunit)

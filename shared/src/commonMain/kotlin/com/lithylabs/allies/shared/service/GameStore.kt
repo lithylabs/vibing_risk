@@ -5,6 +5,11 @@ interface GameStore {
 
     fun getSteps(gameId: String): List<GameStepEntity>
 
+    fun getStepsAfter(
+        gameId: String,
+        afterActionIndex: Int,
+    ): List<GameStepEntity>
+
     fun createGame(
         game: GameEntity,
         steps: List<GameStepEntity>,

@@ -10,6 +10,12 @@ class InMemoryGameStore : GameStore {
     override fun getSteps(gameId: String): List<GameStepEntity> =
         gameSteps[gameId].orEmpty().sortedBy(GameStepEntity::actionIndex)
 
+    override fun getStepsAfter(
+        gameId: String,
+        afterActionIndex: Int,
+    ): List<GameStepEntity> =
+        getSteps(gameId).filter { step -> step.actionIndex > afterActionIndex }
+
     override fun createGame(
         game: GameEntity,
         steps: List<GameStepEntity>,

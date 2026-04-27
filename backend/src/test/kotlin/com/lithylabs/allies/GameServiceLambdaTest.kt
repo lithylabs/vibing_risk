@@ -137,14 +137,32 @@ class GameServiceLambdaTest {
             context = GameServiceTestContext(),
         )
         val submitResponse = json.decodeFromString(GameServiceResponse.serializer(), submitResult.body ?: "")
+        val joinedLatestActionIndex = joinedState.playerSteps.getValue(gamePlayerId).last().action.actionIndex
+        val eventsResult = handler.handleRequest(
+            input = APIGatewayProxyRequestEvent().withBody(
+                json.encodeToString(
+                    GameServiceRequest.serializer(),
+                    GameServiceRequest.GetEvents(
+                        gameId = gameId,
+                        playerId = gamePlayerId,
+                        afterActionIndex = joinedLatestActionIndex,
+                    ),
+                )
+            ),
+            context = GameServiceTestContext(),
+        )
+        val eventsResponse = json.decodeFromString(GameServiceResponse.serializer(), eventsResult.body ?: "")
+        assertTrue(eventsResponse is GameServiceResponse.GetEvents)
 
         assertEquals(200, loginResult.statusCode)
         assertEquals(200, playRemoteResult.statusCode)
         assertEquals(200, checkResult.statusCode)
         assertEquals(200, joinResult.statusCode)
         assertEquals(200, submitResult.statusCode)
+        assertEquals(200, eventsResult.statusCode)
         assertTrue(submitResponse is GameServiceResponse.SubmitAction)
         assertNotNull(submitResponse.playerStep)
+        assertEquals(listOf(submitResponse.playerStep), eventsResponse.events)
     }
 
     @Test

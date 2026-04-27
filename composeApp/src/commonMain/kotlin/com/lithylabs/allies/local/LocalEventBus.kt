@@ -9,6 +9,7 @@ class LocalEventBus : ClientEventBus, ServerEventBus {
     override fun subscribeToGame(
         gameId: String,
         playerId: Int,
+        afterActionIndex: Int,
         listener: PlayerGameUpdateListener,
     ): EventSubscription {
         subscriptionsByGameId

@@ -63,6 +63,9 @@ class RemoteGameMirror(
         )
     }
 
+    fun latestActionIndex(gameId: String): Int =
+        requireGame(gameId).steps.maxOf { step -> step.action.actionIndex }
+
     fun toPlayerUpdates(
         playerIds: List<Int>,
         steps: List<GameStep>,

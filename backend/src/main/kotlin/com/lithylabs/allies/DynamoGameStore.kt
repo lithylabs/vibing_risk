@@ -39,6 +39,24 @@ class DynamoGameStore(
                 .build()
         ).items().map { item -> item.toGameStepEntity() }
 
+    override fun getStepsAfter(
+        gameId: String,
+        afterActionIndex: Int,
+    ): List<GameStepEntity> =
+        dynamoDbClient.query(
+            QueryRequest.builder()
+                .tableName(gameStepTableName)
+                .keyConditionExpression("gameId = :gameId AND actionIndex > :afterActionIndex")
+                .expressionAttributeValues(
+                    mapOf(
+                        ":gameId" to attributeValue(gameId),
+                        ":afterActionIndex" to numberAttributeValue(afterActionIndex),
+                    )
+                )
+                .scanIndexForward(true)
+                .build()
+        ).items().map { item -> item.toGameStepEntity() }
+
     override fun createGame(
         game: GameEntity,
         steps: List<GameStepEntity>,

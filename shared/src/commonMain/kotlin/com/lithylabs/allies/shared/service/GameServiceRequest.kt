@@ -58,5 +58,6 @@ sealed class GameServiceRequest {
     data class GetEvents(
         val gameId: String,
         val playerId: Int,
+        val afterActionIndex: Int,
     ) : GameServiceRequest()
 }

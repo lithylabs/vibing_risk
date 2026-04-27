@@ -8,7 +8,6 @@ import kotlin.random.*
 
 class GameService(
     private val gameStore: GameStore,
-    private val serverEventBus: ServerEventBus,
 ) {
     fun createGame(
         gameId: String,
@@ -44,8 +43,6 @@ class GameService(
         gameId: String,
         action: GameAction,
         continueAiTurns: Boolean = true,
-        publishSubmittedSteps: Boolean = true,
-        publishAiSteps: Boolean = true,
     ): SubmitActionResult {
         val game = gameStore.getGame(gameId)
         val existingSteps = gameStore.getSteps(gameId).map(GameStepEntity::step)
@@ -68,27 +65,6 @@ class GameService(
             nextActionIndex = newSteps.maxOfOrNull { it.action.actionIndex + 1 } ?: game.nextActionIndex,
         )
         gameStore.updateGame(updatedGame)
-        val nonAiPlayerIds = game.gameState.playerOrder.filter { playerId ->
-            game.gameState.players.getValue(playerId).playerType == PlayerType.Human
-        }
-        if (publishSubmittedSteps) {
-            serverEventBus.publishToGame(
-                gameId = gameId,
-                updates = GameMgr.toPlayerUpdates(
-                    steps = listOf(actionStep),
-                    playerIds = nonAiPlayerIds,
-                ),
-            )
-        }
-        if (publishAiSteps && aiSteps.isNotEmpty()) {
-            serverEventBus.publishToGame(
-                gameId = gameId,
-                updates = GameMgr.toPlayerUpdates(
-                    steps = aiSteps,
-                    playerIds = nonAiPlayerIds,
-                ),
-            )
-        }
 
         return SubmitActionResult(
             actionStep = actionStep,

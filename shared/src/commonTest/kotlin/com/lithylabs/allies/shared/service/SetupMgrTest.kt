@@ -59,7 +59,6 @@ private fun setupMgrFixture(): SetupMgrFixture {
     )
     val gameSetupStore = InMemoryGameSetupStore()
     val gameStore = InMemoryGameStore()
-    val serverEventBus = PollingServerEventBus()
     val clock = TestClock(now = 0L)
     return SetupMgrFixture(
         loginMgr = loginMgr,
@@ -70,7 +69,6 @@ private fun setupMgrFixture(): SetupMgrFixture {
             loginMgr = loginMgr,
             gameService = GameService(
                 gameStore = gameStore,
-                serverEventBus = serverEventBus,
             ),
             defaultMapConfig = testMapConfig(),
             currentTimeMillis = { clock.now },

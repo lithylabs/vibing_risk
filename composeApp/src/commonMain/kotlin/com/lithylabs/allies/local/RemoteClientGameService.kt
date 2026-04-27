@@ -47,6 +47,7 @@ class RemoteClientGameService(
             clientEventBus.subscribeToGame(
                 gameId = gameId,
                 playerId = resolvedPlayerId,
+                afterActionIndex = latestActionIndex(joinedState, resolvedPlayerId),
             ) { update ->
                 if (gameId in pendingSubmissionGameIds) {
                     pendingAuthoritativeUpdates
@@ -54,11 +55,11 @@ class RemoteClientGameService(
                         .add(update)
                     return@subscribeToGame
                 }
-                remoteGameMirror.applyAuthoritativeUpdate(
+                applyAuthoritativeUpdate(
                     gameId = gameId,
-                    steps = update.steps,
+                    update = update,
+                    updateListener = updateListener,
                 )
-                updateListener.receive(GameUpdateMessage(update))
             }
         }
         joinedGame = JoinedGameConnection(
@@ -119,11 +120,11 @@ class RemoteClientGameService(
             )
         }
         pendingAuthoritativeUpdates.remove(gameId).orEmpty().forEach { update ->
-            remoteGameMirror.applyAuthoritativeUpdate(
+            applyAuthoritativeUpdate(
                 gameId = gameId,
-                steps = update.steps,
+                update = update,
+                updateListener = joinedGame.updateListener,
             )
-            joinedGame.updateListener.receive(GameUpdateMessage(update))
         }
         return authoritativeStep.action
     }
@@ -142,6 +143,31 @@ class RemoteClientGameService(
         pendingAuthoritativeUpdates.remove(existingJoinedGame.gameId)
         remoteGameMirror.remove(existingJoinedGame.gameId)
         joinedGame = null
+    }
+
+    private fun latestActionIndex(
+        joinedState: JoinedGameState,
+        playerId: Int,
+    ): Int =
+        joinedState.playerSteps.getValue(playerId).maxOf { step -> step.action.actionIndex }
+
+    private fun applyAuthoritativeUpdate(
+        gameId: String,
+        update: PlayerGameUpdate,
+        updateListener: UpdateListener,
+    ) {
+        val newSteps = update.steps.filter { step ->
+            step.action.actionIndex > remoteGameMirror.latestActionIndex(gameId)
+        }
+        if (newSteps.isEmpty()) {
+            return
+        }
+        val filteredUpdate = update.copy(steps = newSteps)
+        remoteGameMirror.applyAuthoritativeUpdate(
+            gameId = gameId,
+            steps = newSteps,
+        )
+        updateListener.receive(GameUpdateMessage(filteredUpdate))
     }
 
     private fun publishSteps(

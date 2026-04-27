@@ -14,12 +14,19 @@ class PollingClientEventBus(
     override fun subscribeToGame(
         gameId: String,
         playerId: Int,
+        afterActionIndex: Int,
         listener: PlayerGameUpdateListener,
     ): EventSubscription {
         val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var lastSeenActionIndex = afterActionIndex
             while (isActive) {
-                val newSteps = gameApi.getEvents(gameId, playerId)
+                val newSteps = gameApi.getEvents(
+                    gameId = gameId,
+                    playerId = playerId,
+                    afterActionIndex = lastSeenActionIndex,
+                )
                 if (newSteps.isNotEmpty()) {
+                    lastSeenActionIndex = newSteps.maxOf { step -> step.action.actionIndex }
                     listener.receive(
                         PlayerGameUpdate(
                             playerId = playerId,

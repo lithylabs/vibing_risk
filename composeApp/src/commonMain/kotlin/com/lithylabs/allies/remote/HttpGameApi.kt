@@ -99,11 +99,13 @@ class HttpGameApi(
     override suspend fun getEvents(
         gameId: String,
         playerId: Int,
+        afterActionIndex: Int,
     ): List<GameViewStep> =
         postGameRequest<GameServiceResponse.GetEvents>(
             GameServiceRequest.GetEvents(
                 gameId = gameId,
                 playerId = playerId,
+                afterActionIndex = afterActionIndex,
             )
         ).events
 

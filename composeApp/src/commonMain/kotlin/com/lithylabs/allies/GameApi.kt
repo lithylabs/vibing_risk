@@ -30,5 +30,6 @@ interface GameApi {
     suspend fun getEvents(
         gameId: String,
         playerId: Int,
+        afterActionIndex: Int,
     ): List<GameViewStep>
 }

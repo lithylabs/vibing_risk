@@ -22,10 +22,8 @@ class GameServiceLambda(
         playerStore = playerStore,
         newPlayerId = newPlayerId,
     )
-    private val serverEventBus = PollingServerEventBus()
     private val gameService = GameService(
         gameStore = gameStore,
-        serverEventBus = serverEventBus,
     )
     private var nextGameId = 1
     private var nextSetupId = 1
@@ -82,7 +80,10 @@ class GameServiceLambda(
                 )
             }
             is GameServiceRequest.GetEvents -> GameServiceResponse.GetEvents(
-                events = serverEventBus.getEvents(request.gameId, request.playerId),
+                events = gameStore.getStepsAfter(
+                    gameId = request.gameId,
+                    afterActionIndex = request.afterActionIndex,
+                ).map(GameStepEntity::step).toViewSteps(request.playerId),
             )
         }
     }
@@ -107,8 +108,6 @@ class GameServiceLambda(
             gameId = request.gameId,
             action = request.action,
             continueAiTurns = true,
-            publishSubmittedSteps = false,
-            publishAiSteps = true,
         )
 
 }

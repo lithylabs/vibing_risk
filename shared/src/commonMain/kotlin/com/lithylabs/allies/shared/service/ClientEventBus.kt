@@ -4,6 +4,7 @@ interface ClientEventBus {
     fun subscribeToGame(
         gameId: String,
         playerId: Int,
+        afterActionIndex: Int,
         listener: PlayerGameUpdateListener,
     ): EventSubscription
 }
