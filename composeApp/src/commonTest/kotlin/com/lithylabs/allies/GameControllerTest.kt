@@ -310,6 +310,9 @@ private class FakeClientGameService(
         return EventSubscription { playerTurnListeners -= listener }
     }
 
+    override fun addGameNotificationListener(listener: GameNotificationListener): EventSubscription =
+        EventSubscription { }
+
     override suspend fun joinGame(
         gameId: String,
         playerId: Int,

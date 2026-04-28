@@ -4,6 +4,8 @@ import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.*
 
 class RemoteClientGameService(
     private val clientEventBus: ClientEventBus,
@@ -13,13 +15,20 @@ class RemoteClientGameService(
 
     private var joinedGame: JoinedGameConnection? = null
     private val remoteGameMirror = RemoteGameMirror()
-    private val pendingAuthoritativeUpdates = mutableMapOf<String, MutableList<PlayerGameUpdate>>()
-    private val pendingSubmissionGameIds = mutableSetOf<String>()
+    private val submitQueueMutex = Mutex()
+    private val submitQueuesByGameId = mutableMapOf<String, RemoteSubmitQueue>()
+    private val submitScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val playerTurnListeners = linkedSetOf<PlayerTurnListener>()
+    private val gameNotificationListeners = linkedSetOf<GameNotificationListener>()
 
     override fun addPlayerTurnListener(listener: PlayerTurnListener): EventSubscription {
         playerTurnListeners += listener
         return EventSubscription { playerTurnListeners -= listener }
+    }
+
+    override fun addGameNotificationListener(listener: GameNotificationListener): EventSubscription {
+        gameNotificationListeners += listener
+        return EventSubscription { gameNotificationListeners -= listener }
     }
 
     suspend fun login(username: String): String =
@@ -58,10 +67,9 @@ class RemoteClientGameService(
             playerId = playerId,
             afterActionIndex = latestActionIndex(joinedState),
         ) { update ->
-            if (gameId in pendingSubmissionGameIds) {
-                pendingAuthoritativeUpdates
-                    .getOrPut(gameId) { mutableListOf() }
-                    .add(update)
+            val queue = submitQueuesByGameId[gameId]
+            if (queue?.isDraining == true) {
+                queue.bufferedUpdates += update
                 return@subscribeToGame
             }
             applyAuthoritativeUpdate(
@@ -118,34 +126,32 @@ class RemoteClientGameService(
             .firstOrNull { update -> update.playerId == action.playerId }
             ?.steps
             ?.singleOrNull()
-        pendingSubmissionGameIds += gameId
-        val authoritativeStep = gameApi.submitAction(
-            gameId = gameId,
-            viewerPlayerId = action.playerId,
+        val queuedSubmit = QueuedSubmit(
             action = action,
+            optimisticViewerStep = optimisticViewerStep,
+            result = CompletableDeferred(),
         )
-        println("authoritativeStep: $authoritativeStep")
-        notifyTurnChanges(listOf(authoritativeStep.action))
-        pendingSubmissionGameIds -= gameId
-        val correctedUpdates = remoteGameMirror.reconcileSubmittedAction(
-            gameId = gameId,
-            playerId = action.playerId,
-            authoritativeStep = authoritativeStep,
-        )
-        if (optimisticViewerStep != authoritativeStep) {
-            publishUpdates(
-                updateListener = joinedGame.updateListener,
-                updates = correctedUpdates,
-            )
+
+        val shouldDrain = submitQueueMutex.withLock {
+            val queue = submitQueuesByGameId.getOrPut(gameId) { RemoteSubmitQueue() }
+            queue.actions.addLast(queuedSubmit)
+            if (queue.isDraining) {
+                false
+            } else {
+                queue.isDraining = true
+                true
+            }
         }
-        pendingAuthoritativeUpdates.remove(gameId).orEmpty().forEach { update ->
-            applyAuthoritativeUpdate(
-                gameId = gameId,
-                update = update,
-                updateListener = joinedGame.updateListener,
-            )
+
+        if (shouldDrain) {
+            submitScope.launch {
+                drainSubmitQueue(
+                    gameId = gameId,
+                    joinedGame = joinedGame,
+                )
+            }
         }
-        return authoritativeStep.action
+        return queuedSubmit.result.await().action
     }
 
     private data class JoinedGameConnection(
@@ -158,8 +164,13 @@ class RemoteClientGameService(
     private fun clearJoinedGame() {
         val existingJoinedGame = joinedGame ?: return
         existingJoinedGame.subscriptions.forEach(EventSubscription::unsubscribe)
-        pendingSubmissionGameIds -= existingJoinedGame.gameId
-        pendingAuthoritativeUpdates.remove(existingJoinedGame.gameId)
+        submitQueuesByGameId.remove(existingJoinedGame.gameId)?.let { queue ->
+            val error = CancellationException("Remote game ${existingJoinedGame.gameId} was left")
+            while (queue.actions.isNotEmpty()) {
+                queue.actions.removeFirst().result.completeExceptionally(error)
+            }
+            queue.bufferedUpdates.clear()
+        }
         remoteGameMirror.remove(existingJoinedGame.gameId)
         joinedGame = null
     }
@@ -196,6 +207,118 @@ class RemoteClientGameService(
         }
     }
 
+    private suspend fun drainSubmitQueue(
+        gameId: String,
+        joinedGame: JoinedGameConnection,
+    ) {
+        while (true) {
+            val queuedSubmit = submitQueueMutex.withLock {
+                val queue = submitQueuesByGameId[gameId]
+                val nextSubmit = queue?.actions?.removeFirstOrNull()
+                if (nextSubmit == null) {
+                    queue?.isDraining = false
+                    return
+                }
+                nextSubmit
+            }
+
+            val shouldContinue = runCatching {
+                submitQueuedAction(
+                    gameId = gameId,
+                    joinedGame = joinedGame,
+                    queuedSubmit = queuedSubmit,
+                )
+            }.getOrElse { error ->
+                queuedSubmit.result.completeExceptionally(error)
+                failQueuedSubmissions(gameId, error)
+                return
+            }
+            if (!shouldContinue) {
+                return
+            }
+        }
+    }
+
+    private suspend fun submitQueuedAction(
+        gameId: String,
+        joinedGame: JoinedGameConnection,
+        queuedSubmit: QueuedSubmit,
+    ): Boolean {
+        val authoritativeStep = gameApi.submitAction(
+            gameId = gameId,
+            viewerPlayerId = queuedSubmit.action.playerId,
+            action = queuedSubmit.action,
+        )
+        notifyTurnChanges(listOf(authoritativeStep.action))
+        val correctedUpdates = remoteGameMirror.reconcileSubmittedAction(
+            gameId = gameId,
+            playerId = queuedSubmit.action.playerId,
+            authoritativeStep = authoritativeStep,
+        )
+        if (isServerMismatch(queuedSubmit.optimisticViewerStep, authoritativeStep)) {
+            publishUpdates(
+                updateListener = joinedGame.updateListener,
+                updates = correctedUpdates,
+            )
+            discardQueuedSubmissionsAfterReset(gameId)
+            notifyGame(STATE_RESET_NOTIFICATION)
+            queuedSubmit.result.complete(authoritativeStep)
+            return false
+        }
+        queuedSubmit.result.complete(authoritativeStep)
+        flushBufferedUpdates(
+            gameId = gameId,
+            updateListener = joinedGame.updateListener,
+        )
+        return true
+    }
+
+    private suspend fun flushBufferedUpdates(
+        gameId: String,
+        updateListener: PlayerUpdateListener,
+    ) {
+        val bufferedUpdates = submitQueueMutex.withLock {
+            submitQueuesByGameId[gameId]?.bufferedUpdates
+                ?.takeIf { updates -> updates.isNotEmpty() }
+                ?.toList()
+                ?.also { submitQueuesByGameId[gameId]?.bufferedUpdates?.clear() }
+                .orEmpty()
+        }
+        bufferedUpdates.forEach { update ->
+            applyAuthoritativeUpdate(
+                gameId = gameId,
+                update = update,
+                updateListener = updateListener,
+            )
+        }
+    }
+
+    private suspend fun failQueuedSubmissions(
+        gameId: String,
+        error: Throwable,
+    ) {
+        submitQueueMutex.withLock {
+            val queue = submitQueuesByGameId[gameId] ?: return
+            queue.isDraining = false
+            queue.bufferedUpdates.clear()
+            while (queue.actions.isNotEmpty()) {
+                queue.actions.removeFirst().result.completeExceptionally(error)
+            }
+        }
+    }
+
+    private suspend fun discardQueuedSubmissionsAfterReset(gameId: String) {
+        val error = CancellationException("Queued actions were discarded after server reset")
+        submitQueueMutex.withLock {
+            val queue = submitQueuesByGameId[gameId] ?: return
+            queue.isDraining = false
+            queue.bufferedUpdates.clear()
+            while (queue.actions.isNotEmpty()) {
+                queue.actions.removeFirst().result.completeExceptionally(error)
+            }
+        }
+    }
+
     private fun notifyTurnChanges(actions: List<GameAction>) {
         actions
             .filterIsInstance<GameAction.EndTurn>()
@@ -204,5 +327,70 @@ class RemoteClientGameService(
                     listener.onTurnChanged(action.nextPlayerId)
                 }
             }
+    }
+
+    private fun notifyGame(message: String) {
+        gameNotificationListeners.forEach { listener ->
+            listener.onGameNotification(message)
+        }
+    }
+
+    private fun isServerMismatch(
+        optimisticStep: GameViewStep?,
+        authoritativeStep: GameViewStep,
+    ): Boolean {
+        if (optimisticStep == null) {
+            return false
+        }
+        return optimisticStep.action != authoritativeStep.action ||
+            optimisticStep.view.comparableState() != authoritativeStep.view.comparableState()
+    }
+
+    private data class ComparableGameView(
+        val map: Map<String, com.lithylabs.allies.shared.feature.game.domain.state.map.CountryView>,
+        val turnIndex: Int,
+        val roundNumber: Int,
+        val currentPlayerId: Int,
+        val phase: TurnPhase,
+        val resources: Int,
+        val resourceGain: Int,
+        val nextCardTradeBonus: Int,
+        val visibleCards: List<com.lithylabs.allies.shared.feature.game.domain.state.cards.RiskCard>,
+        val nextActionIndex: Int,
+        val hasFortifiedThisTurn: Boolean,
+        val conqueredCountryThisTurn: Boolean,
+    )
+
+    private fun GameView.comparableState(): ComparableGameView =
+        ComparableGameView(
+            map = map,
+            turnIndex = turnIndex,
+            roundNumber = roundNumber,
+            currentPlayerId = currentPlayerId,
+            phase = phase,
+            resources = resources,
+            resourceGain = resourceGain,
+            nextCardTradeBonus = nextCardTradeBonus,
+            visibleCards = visibleCards,
+            nextActionIndex = nextActionIndex,
+            hasFortifiedThisTurn = hasFortifiedThisTurn,
+            conqueredCountryThisTurn = conqueredCountryThisTurn,
+        )
+
+    private data class RemoteSubmitQueue(
+        val actions: ArrayDeque<QueuedSubmit> = ArrayDeque(),
+        val bufferedUpdates: MutableList<PlayerGameUpdate> = mutableListOf(),
+        var isDraining: Boolean = false,
+    )
+
+    private data class QueuedSubmit(
+        val action: GameAction,
+        val optimisticViewerStep: GameViewStep?,
+        val result: CompletableDeferred<GameViewStep>,
+    )
+
+    private companion object {
+        const val STATE_RESET_NOTIFICATION =
+            "State was reset because the server returned a different result. Pending local actions were discarded."
     }
 }

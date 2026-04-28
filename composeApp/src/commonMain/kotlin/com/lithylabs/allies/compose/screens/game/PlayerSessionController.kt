@@ -392,7 +392,7 @@ class PlayerSessionController(
         onSuccess: (GameAction?) -> Unit = {},
     ) {
         val coordinator = coordinator ?: error("PlayerSessionController coordinator is not bound")
-        coordinator.submitAction(action) { resolvedAction ->
+        coordinator.submitAction(action.withPlayerId(playerId)) { resolvedAction ->
             publishState()
             onSuccess(resolvedAction)
         }

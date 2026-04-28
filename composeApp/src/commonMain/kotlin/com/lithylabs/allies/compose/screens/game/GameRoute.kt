@@ -25,6 +25,7 @@ internal fun GameRoute(
     }
     val isReady by gameController.isReadyState.collectAsState()
     val joinError by gameController.joinErrorState.collectAsState()
+    val notificationMessage by gameController.notificationMessageState.collectAsState()
     if (joinError != null) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -51,6 +52,8 @@ internal fun GameRoute(
         requiresReadyHandoff = gameController.requiresReadyHandoff,
         playbackSpeed = playbackSpeed,
         onPlaybackSpeedChange = gameController::setPlaybackSpeed,
+        notificationMessage = notificationMessage,
+        onDismissNotificationMessage = gameController::dismissNotificationMessage,
         onExit = gameController::exit,
     )
 }

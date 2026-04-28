@@ -31,6 +31,8 @@ fun GameScreen(
     requiresReadyHandoff: Boolean,
     playbackSpeed: PlaybackSpeed,
     onPlaybackSpeedChange: (PlaybackSpeed) -> Unit,
+    notificationMessage: String?,
+    onDismissNotificationMessage: () -> Unit,
     modifier: Modifier = Modifier,
     onExit: () -> Unit = {},
 ) {
@@ -244,6 +246,18 @@ fun GameScreen(
                 )
             }
         }
+    }
+    notificationMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = onDismissNotificationMessage,
+            title = { Text("Game notification") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = onDismissNotificationMessage) {
+                    Text("OK")
+                }
+            },
+        )
     }
 }
 

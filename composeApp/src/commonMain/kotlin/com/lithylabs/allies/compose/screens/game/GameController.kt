@@ -23,9 +23,12 @@ class GameController(
     val isReadyState: StateFlow<Boolean> = _isReady.asStateFlow()
     private val _joinError = MutableStateFlow<String?>(null)
     val joinErrorState: StateFlow<String?> = _joinError.asStateFlow()
+    private val _notificationMessage = MutableStateFlow<String?>(null)
+    val notificationMessageState: StateFlow<String?> = _notificationMessage.asStateFlow()
     private var isDisposed = false
     private var joinJob: Job? = null
     private var turnSubscription: EventSubscription? = null
+    private var notificationSubscription: EventSubscription? = null
 
     override val playbackSpeed: PlaybackSpeed
         get() = playbackSpeedState.value
@@ -56,6 +59,9 @@ class GameController(
     init {
         turnSubscription = clientGameService.addPlayerTurnListener { playerId ->
             handleStartTurn(playerId)
+        }
+        notificationSubscription = clientGameService.addGameNotificationListener { message ->
+            _notificationMessage.value = message
         }
         joinJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching {
@@ -108,6 +114,8 @@ class GameController(
         }
         turnSubscription?.unsubscribe()
         turnSubscription = null
+        notificationSubscription?.unsubscribe()
+        notificationSubscription = null
         sessionsByPlayerId.values.forEach(PlayerSessionController::dispose)
         mapControllerValue?.dispose()
         hudControllerValue?.dispose()
@@ -124,6 +132,10 @@ class GameController(
 
     fun setPlaybackSpeed(playbackSpeed: PlaybackSpeed) {
         _playbackSpeed.value = playbackSpeed
+    }
+
+    fun dismissNotificationMessage() {
+        _notificationMessage.value = null
     }
 
     override fun submitAction(

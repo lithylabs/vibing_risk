@@ -1,6 +1,7 @@
 package com.lithylabs.allies.shared.feature.game.domain.logic
 
 import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 fun GameView.toOptimisticGameState(
@@ -32,10 +33,22 @@ fun GameView.toOptimisticGameState(
         resources = resources,
         resourceGain = resourceGain,
         cardHands = players.associate { player ->
-            player.id to if (player.id == viewerPlayerId) visibleCards else emptyList()
+            player.id to if (player.id == viewerPlayerId) {
+                visibleCards
+            } else {
+                unknownCards(player)
+            }
         },
         nextCardTradeBonus = nextCardTradeBonus,
         nextActionIndex = nextActionIndex,
         hasFortifiedThisTurn = hasFortifiedThisTurn,
         conqueredCountryThisTurn = conqueredCountryThisTurn,
     )
+
+private fun unknownCards(player: PlayerView): List<RiskCard> =
+    List(player.cardCount) { index ->
+        RiskCard(
+            id = "unknown:${player.id}:$index",
+            symbol = RiskCardSymbol.Wild,
+        )
+    }
