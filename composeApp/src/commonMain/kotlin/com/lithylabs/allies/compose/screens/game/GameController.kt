@@ -54,6 +54,9 @@ class GameController(
                 playerId = playerId,
                 steps = steps.sortedBy { step -> step.action.actionIndex },
             )
+            if (attachedSessionController === sessionController) {
+                mapControllerValue?.reset()
+            }
             _notificationMessage.value = STATE_RESET_NOTIFICATION
         }
     }
@@ -61,7 +64,11 @@ class GameController(
     val worldMap: MapConfig
         get() = worldMapValue ?: error("GameController is not ready")
     private val sessionsByPlayerId = mutableMapOf<Int, PlayerSessionController>()
+    private val _sessionController = MutableStateFlow<PlayerSessionController?>(null)
+    val sessionControllerState: StateFlow<PlayerSessionController?> = _sessionController.asStateFlow()
     private var attachedSessionController: PlayerSessionController? = null
+    val sessionController: PlayerSessionController
+        get() = attachedSessionController ?: error("GameController is not ready")
     private var mapControllerValue: MapController? = null
     val mapController: MapController
         get() = mapControllerValue ?: error("GameController is not ready")
@@ -94,11 +101,10 @@ class GameController(
         sessionsByPlayerId.clear()
         sessionsByPlayerId.putAll(joinedStatesByPlayerId.mapValues { (playerId, joinedState) ->
             val steps = joinedState.initialSteps
-            PlayerSessionController(
+            PlayerSessionControllerImpl(
                 playerId = playerId,
                 initialSteps = steps,
                 scope = viewModelScope,
-                mapConfig = joinedState.mapConfig,
             )
         })
         val activePlayerId = joinedStatesByPlayerId.values
@@ -107,8 +113,15 @@ class GameController(
         val attachedSessionController = sessionsByPlayerId[activePlayerId]
             ?: sessionsByPlayerId.getValue(playerIds.first())
         this.attachedSessionController = attachedSessionController
-        mapControllerValue = MapController(attachedSessionController)
-        hudControllerValue = HudController(attachedSessionController, onReady = ::handleReady)
+        _sessionController.value = attachedSessionController
+        val mapController = MapController(attachedSessionController, firstJoinedState.mapConfig)
+        mapControllerValue = mapController
+        hudControllerValue = HudController(
+            sessionController = attachedSessionController,
+            mapController = mapController,
+            mapConfig = firstJoinedState.mapConfig,
+            onReady = ::handleReady,
+        )
         sessionsByPlayerId.values.forEach(::bindSession)
         attachedSessionController.activate()
         _isReady.value = true
@@ -179,6 +192,7 @@ class GameController(
         if (attachedSessionController !== nextSession) {
             attachedSessionController.deactivate()
             this.attachedSessionController = nextSession
+            _sessionController.value = nextSession
             mapControllerValue?.attachSession(nextSession)
             hudControllerValue?.attachSession(nextSession)
         }

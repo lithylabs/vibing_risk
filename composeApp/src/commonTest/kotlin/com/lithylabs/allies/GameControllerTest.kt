@@ -25,11 +25,11 @@ class GameControllerTest {
         controller.hudController.endPhase()
         controller.hudController.endPhase()
 
-        val nextHudState = controller.hudController.state.value
-        assertEquals(1, nextHudState.localPlayerId)
-        assertEquals(0, nextHudState.currentState.playerId)
-        assertTrue(nextHudState.replayState is ReplayState.Ready)
-        assertEquals(SwitchOverlayState.Ready(playerId = 1), nextHudState.switchOverlayState)
+        val nextSessionState = controller.sessionController.state.value
+        assertEquals(1, nextSessionState.playerId)
+        assertEquals(0, nextSessionState.currentState.playerId)
+        assertTrue(nextSessionState.replayState is ReplayState.Ready)
+        assertEquals(SwitchOverlayState.Ready(playerId = 1), controller.hudController.state.value.switchOverlayState)
     }
 
     @Test
@@ -78,8 +78,8 @@ class GameControllerTest {
         ) { resolvedAction = it }
 
         assertNull(resolvedAction)
-        assertEquals(4, controller.hudController.state.value.gameView.map.getValue("a").troopCount)
-        assertEquals(2, controller.hudController.state.value.currentState.resources)
+        assertEquals(4, controller.sessionController.state.value.gameView.map.getValue("a").troopCount)
+        assertEquals(2, controller.sessionController.state.value.currentState.resources)
     }
 
     @Test
@@ -127,9 +127,9 @@ class GameControllerTest {
         controller.mapController.clickCountry("a", isDoubleClick = false)
         controller.mapController.clickCountry("b", isDoubleClick = true)
 
-        val uiState = controller.mapController.state.value.uiState
-        assertEquals("b", uiState.selectedCountry)
-        assertNull(uiState.targetCountry)
+        val mapState = controller.mapController.state.value
+        assertEquals("b", mapState.selectedCountry)
+        assertNull(mapState.targetCountry)
     }
 
     @Test
@@ -155,14 +155,14 @@ class GameControllerTest {
         )
 
         controller.mapController.clickCountry("a", isDoubleClick = false)
-        assertEquals("a", controller.mapController.state.value.uiState.selectedCountry)
+        assertEquals("a", controller.mapController.state.value.selectedCountry)
 
         controller.submitAction(
             GameAction.EndAttack(actionIndex = 1)
         ) { }
 
-        assertNull(controller.mapController.state.value.uiState.selectedCountry)
-        assertEquals(5, controller.hudController.state.value.gameView.map.getValue("a").troopCount)
+        assertNull(controller.mapController.state.value.selectedCountry)
+        assertEquals(5, controller.sessionController.state.value.gameView.map.getValue("a").troopCount)
         assertNotNull(controller.notificationMessageState.value)
     }
 
@@ -211,7 +211,11 @@ class GameControllerTest {
         controller.mapController.clickCountry("b", isDoubleClick = false)
         controller.hudController.changeTroopSlider(2)
 
-        val displayState = controller.mapController.state.value.displayState
+        val sessionState = controller.sessionController.state.value
+        val displayState = sessionState.currentState.withPendingConqueredTroopMovePreview(
+            actions = sessionState.actions,
+            mapState = controller.mapController.state.value,
+        )
         assertEquals(1, displayState.map.getValue("a").troopCount)
         assertEquals(2, displayState.map.getValue("b").troopCount)
     }
@@ -232,11 +236,10 @@ class GameControllerTest {
             currentPlayerId = 0,
             phase = TurnPhase.Draft,
         )
-        val sessionController = PlayerSessionController(
+        val sessionController = PlayerSessionControllerImpl(
             playerId = 0,
             initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
             scope = this,
-            mapConfig = testMapConfig(),
         )
         sessionController.bindCoordinator(object : PlayerSessionController.Coordinator {
             override val requiresReadyHandoff: Boolean = false

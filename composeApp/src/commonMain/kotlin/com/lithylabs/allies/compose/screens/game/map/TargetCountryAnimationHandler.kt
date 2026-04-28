@@ -1,7 +1,6 @@
 package com.lithylabs.allies.compose.screens.game.map
 
 import com.lithylabs.allies.shared.feature.game.domain.state.*
-import com.lithylabs.allies.shared.ui.*
 
 class TargetCountryAnimationHandler : GameActionAnimationHandler {
     private var currentActor: TargetCountryArrowActor? = null
@@ -21,11 +20,11 @@ class TargetCountryAnimationHandler : GameActionAnimationHandler {
     }
 
     override fun updateUiState(
-        uiState: UiState,
+        mapState: MapUiState,
         context: GameActionAnimationContext,
     ) {
         val target = currentTarget ?: return
-        if (uiState.selectedCountry != target.first || uiState.targetCountry != target.second) {
+        if (mapState.selectedCountry != target.first || mapState.targetCountry != target.second) {
             clearTarget(context)
         }
     }

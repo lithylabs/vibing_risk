@@ -14,7 +14,6 @@ import com.lithylabs.allies.compose.screens.game.map.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.ui.*
 import com.pandulapeter.kubriko.*
 import com.pandulapeter.kubriko.manager.*
 import com.pandulapeter.kubriko.pointerInput.*
@@ -25,6 +24,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun GameScreen(
+    sessionController: PlayerSessionController,
     mapController: MapController,
     hudController: HudController,
     worldMap: MapConfig,
@@ -37,14 +37,16 @@ fun GameScreen(
     onExit: () -> Unit = {},
 ) {
     val score by remember { mutableIntStateOf(0) }
+    val sessionState by sessionController.state.collectAsState()
     val mapState by mapController.state.collectAsState()
     val hudState by hudController.state.collectAsState()
-    val gameView = hudState.gameView
-    val currentState = hudState.currentState
-    val localPlayerId = hudState.localPlayerId
-    val uiState = mapState.uiState
-    val displayState = mapState.displayState
-    val draftedTroopsByCountry = mapState.draftedTroopsByCountry
+    val gameView = sessionState.gameView
+    val currentState = sessionState.currentState
+    val localPlayerId = sessionState.playerId
+    val displayState = currentState
+        .withPendingConqueredTroopMovePreview(sessionState.actions, mapState)
+        .withPendingFortifyPreview(mapState)
+    val draftedTroopsByCountry = GameLogic.currentDraftTroopsByCountry(sessionState.actions, currentState)
     var previousActivePlayerIds by remember(worldMap, gameView.players) {
         mutableStateOf(activePlayerIds(currentState.map))
     }
@@ -60,15 +62,15 @@ fun GameScreen(
             textMeasurer = textMeasurer,
         )
     }
-    val gameInputActor = remember(worldMapScene, mapController) {
+    val gameInputActor = remember(worldMapScene, mapController, sessionController) {
         GameInputActor(
             worldMapScene = worldMapScene,
             mapController = mapController,
-            isInputEnabled = { hudController.state.value.inputEnabled },
+            isInputEnabled = { sessionController.state.value.inputEnabled },
         )
     }
     SideEffect {
-        worldMapScene.update(displayState, uiState, draftedTroopsByCountry)
+        worldMapScene.update(displayState, mapState, draftedTroopsByCountry)
     }
 
     val kubriko = remember(worldMap) {
@@ -95,7 +97,7 @@ fun GameScreen(
             playbackSpeed = playbackSpeed,
             worldMapScene = worldMapScene,
             actorManager = actorManager,
-            initialActionCount = hudState.actions.size,
+            initialActionCount = sessionState.actions.size,
         )
     }
 
@@ -122,12 +124,12 @@ fun GameScreen(
         onDispose { kubriko.dispose() }
     }
 
-    LaunchedEffect(hudState.actions, animationCoordinator) {
-        animationCoordinator.update(gameView, hudState.actions)
+    LaunchedEffect(sessionState.actions, animationCoordinator) {
+        animationCoordinator.update(gameView, sessionState.actions)
     }
 
-    LaunchedEffect(mapState.uiState, hudState.actions, animationCoordinator) {
-        animationCoordinator.updateUiState(mapState.uiState, hudState.actions)
+    LaunchedEffect(mapState, sessionState.actions, animationCoordinator) {
+        animationCoordinator.updateUiState(mapState, sessionState.actions)
     }
 
     LaunchedEffect(currentState.map, localPlayerId) {
@@ -162,7 +164,7 @@ fun GameScreen(
         }
     }
 
-    val inputEnabled = hudState.inputEnabled
+    val inputEnabled = sessionState.inputEnabled
 
     Box(
         modifier = modifier
@@ -203,7 +205,7 @@ fun GameScreen(
                 onPlaybackSpeedChange = onPlaybackSpeedChange,
             )
             ActionLogOverlay(
-                actions = recentActionDescriptions(hudState.actions, worldMap),
+                actions = recentActionDescriptions(sessionState.actions, worldMap),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -314,13 +316,13 @@ private fun PlaybackSpeedHeader(
 
 internal fun GameView.withPendingConqueredTroopMovePreview(
     actions: List<GameAction>,
-    uiState: UiState,
+    mapState: MapUiState,
 ): GameView {
     if (phase != TurnPhase.Attack) {
         return this
     }
 
-    val selectedCountry = uiState.selectedCountry ?: return this
+    val selectedCountry = mapState.selectedCountry ?: return this
     val latestAttack = actions
         .filterIsInstance<GameAction.AttackCountry>()
         .lastOrNull()
@@ -339,7 +341,7 @@ internal fun GameView.withPendingConqueredTroopMovePreview(
         return this
     }
 
-    val movedTroops = uiState.troopSliderValue.coerceIn(1, movableTroops - 1)
+    val movedTroops = mapState.troopSliderValue.coerceIn(1, movableTroops - 1)
     return copy(
         map = map +
             (latestAttack.attackerCountry to sourceState.copy(troopCount = movableTroops - movedTroops)) +
@@ -347,13 +349,13 @@ internal fun GameView.withPendingConqueredTroopMovePreview(
     )
 }
 
-internal fun GameView.withPendingFortifyPreview(uiState: UiState): GameView {
+internal fun GameView.withPendingFortifyPreview(mapState: MapUiState): GameView {
     if (phase != TurnPhase.Fortify) {
         return this
     }
 
-    val sourceCountry = uiState.selectedCountry ?: return this
-    val targetCountry = uiState.targetCountry ?: return this
+    val sourceCountry = mapState.selectedCountry ?: return this
+    val targetCountry = mapState.targetCountry ?: return this
     if (sourceCountry == targetCountry) {
         return this
     }
@@ -367,7 +369,7 @@ internal fun GameView.withPendingFortifyPreview(uiState: UiState): GameView {
         return this
     }
 
-    val movedTroops = uiState.troopSliderValue.coerceIn(1, sourceState.troopCount - 1)
+    val movedTroops = mapState.troopSliderValue.coerceIn(1, sourceState.troopCount - 1)
     return copy(
         map = map + (sourceCountry to sourceState.copy(troopCount = sourceState.troopCount - movedTroops)) +
             (targetCountry to targetState.copy(troopCount = targetState.troopCount + movedTroops)),

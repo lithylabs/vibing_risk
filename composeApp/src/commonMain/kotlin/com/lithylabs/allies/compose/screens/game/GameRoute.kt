@@ -45,7 +45,9 @@ internal fun GameRoute(
         return
     }
     val playbackSpeed by gameController.playbackSpeedState.collectAsState()
+    val sessionController by gameController.sessionControllerState.collectAsState()
     GameScreen(
+        sessionController = sessionController ?: gameController.sessionController,
         mapController = gameController.mapController,
         hudController = gameController.hudController,
         worldMap = gameController.worldMap,

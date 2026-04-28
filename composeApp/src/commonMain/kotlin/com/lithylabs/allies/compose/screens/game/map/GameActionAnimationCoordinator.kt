@@ -2,7 +2,6 @@ package com.lithylabs.allies.compose.screens.game.map
 
 import com.lithylabs.allies.compose.screens.game.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
-import com.lithylabs.allies.shared.ui.*
 import com.pandulapeter.kubriko.manager.*
 
 class GameActionAnimationCoordinator(
@@ -50,7 +49,7 @@ class GameActionAnimationCoordinator(
     }
 
     fun updateUiState(
-        uiState: UiState,
+        mapState: MapUiState,
         actions: List<GameAction>,
     ) {
         val context = GameActionAnimationContext(
@@ -62,6 +61,6 @@ class GameActionAnimationCoordinator(
             worldMapScene = worldMapScene,
             actorManager = actorManager,
         )
-        handlers.forEach { handler -> handler.updateUiState(uiState, context) }
+        handlers.forEach { handler -> handler.updateUiState(mapState, context) }
     }
 }

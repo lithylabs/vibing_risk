@@ -5,7 +5,6 @@ import androidx.compose.ui.text.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.ui.*
 import com.pandulapeter.kubriko.actor.traits.*
 import com.pandulapeter.kubriko.types.*
 
@@ -17,7 +16,7 @@ class WorldMapScene(
 ) {
     private val geometry = WorldMapGeometry(worldMap)
     private val playerById = players.associateBy(PlayerView::id)
-    private var latestUiState = UiState()
+    private var latestMapState = MapUiState()
     private var latestDraftedTroopsByCountry: Map<String, Int> = emptyMap()
     private var attackSelectionHold: AttackSelectionHold? = null
     private val countryActors = geometry.countries.associate { shape ->
@@ -141,11 +140,11 @@ class WorldMapScene(
 
     fun update(
         currentState: GameView,
-        uiState: UiState,
+        mapState: MapUiState,
         draftedTroopsByCountry: Map<String, Int>,
     ) {
         this.currentState = currentState
-        latestUiState = uiState
+        latestMapState = mapState
         latestDraftedTroopsByCountry = draftedTroopsByCountry
         updateActors()
     }
@@ -176,8 +175,8 @@ class WorldMapScene(
     }
 
     private fun updateActors() {
-        val selectedCountryId = latestUiState.selectedCountry ?: attackSelectionHold?.attackerCountryId
-        val targetCountryId = latestUiState.targetCountry ?: attackSelectionHold?.defenderCountryId
+        val selectedCountryId = latestMapState.selectedCountry ?: attackSelectionHold?.attackerCountryId
+        val targetCountryId = latestMapState.targetCountry ?: attackSelectionHold?.defenderCountryId
         val highlightedCountryIds = highlightedCountryIds(selectedCountryId)
         val selectedCountryDarkColor = selectedCountryId
             ?.let { currentState.map[it]?.ownerId }
