@@ -82,7 +82,7 @@ private fun describeAction(
             else ->
                 "$playerLabel attacked ${countryName(action.defenderCountry)} from ${countryName(action.attackerCountry)}"
         }
-        is GameAction.MoveConqueredTroops -> "$playerLabel moved ${action.movedTroops} troops"
+        is GameAction.AdjustAttackMove -> "$playerLabel moved ${action.movedTroops} troops"
         is GameAction.TargetFortifyCountry -> "$playerLabel targeted fortify to ${countryName(action.targetCountry)}"
         is GameAction.CancelFortify -> "$playerLabel canceled fortify"
         is GameAction.FortifyCountry -> "$playerLabel fortified ${countryName(action.targetCountry)}"

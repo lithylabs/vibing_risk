@@ -51,9 +51,10 @@ sealed interface GameAction {
     ) : GameAction
 
     @Serializable
-    data class MoveConqueredTroops(
+    data class AdjustAttackMove(
         override val actionIndex: Int,
-        val attackActionIndex: Int,
+        val attackerCountry: String,
+        val defenderCountry: String,
         val remainingTroops: Int,
         val movedTroops: Int,
         override val playerId: Int = 0,
@@ -118,7 +119,7 @@ fun GameAction.withPlayerId(
     is GameAction.AdjustDraftTroops -> copy(playerId = playerId)
     is GameAction.TargetCountry -> copy(playerId = playerId)
     is GameAction.AttackCountry -> copy(playerId = playerId)
-    is GameAction.MoveConqueredTroops -> copy(playerId = playerId)
+    is GameAction.AdjustAttackMove -> copy(playerId = playerId)
     is GameAction.TargetFortifyCountry -> copy(playerId = playerId)
     is GameAction.CancelFortify -> copy(playerId = playerId)
     is GameAction.FortifyCountry -> copy(playerId = playerId)

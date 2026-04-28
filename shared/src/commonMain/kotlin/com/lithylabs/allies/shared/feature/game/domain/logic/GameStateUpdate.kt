@@ -18,4 +18,7 @@ data class GameStateUpdate(
     val cardDiscards: List<RiskCard>? = null,
     val cardHands: Map<Int, List<RiskCard>> = emptyMap(),
     val nextCardTradeBonus: Int? = null,
+    val nextActionIndex: Int? = null,
+    val hasFortifiedThisTurn: Boolean? = null,
+    val conqueredCountryThisTurn: Boolean? = null,
 )

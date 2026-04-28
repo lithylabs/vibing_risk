@@ -77,7 +77,6 @@ object RandomAi {
             gameState = gameState,
             mapConfig = mapConfig,
             random = random,
-            actionHistory = actionHistory,
         )
     }
 

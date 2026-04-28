@@ -16,6 +16,9 @@ data class GameView(
     val resourceGain: Int,
     val nextCardTradeBonus: Int = 4,
     val visibleCards: List<RiskCard> = emptyList(),
+    val nextActionIndex: Int = 0,
+    val hasFortifiedThisTurn: Boolean = false,
+    val conqueredCountryThisTurn: Boolean = false,
 ) {
     val playerId: Int
         get() = currentPlayerId

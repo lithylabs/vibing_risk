@@ -25,6 +25,7 @@ object GameMgr {
                 CountryView(
                     ownerId = country.ownerId,
                     troopCount = country.troopCount,
+                    draftedTroops = country.draftedTroops,
                 )
             },
             turnIndex = gameState.turnIndex,
@@ -35,6 +36,9 @@ object GameMgr {
             resourceGain = gameState.resourceGain,
             nextCardTradeBonus = gameState.nextCardTradeBonus,
             visibleCards = gameState.cardHands[viewerPlayerId].orEmpty(),
+            nextActionIndex = gameState.nextActionIndex,
+            hasFortifiedThisTurn = gameState.hasFortifiedThisTurn,
+            conqueredCountryThisTurn = gameState.conqueredCountryThisTurn,
         )
 
     fun toViewSteps(
@@ -96,6 +100,21 @@ object GameMgr {
         )
     }
 
+    fun submitAction(
+        latestStep: GameStep,
+        mapConfig: MapConfig,
+        gameId: String,
+        action: GameAction,
+    ): GameStep {
+        val random = Random(seedFor(gameId, action.actionIndex))
+        return applyAction(
+            latestStep = latestStep,
+            mapConfig = mapConfig,
+            action = action,
+            random = random,
+        ).single()
+    }
+
     fun appendResolvedActions(
         existingSteps: List<GameStep>,
         resolvedActions: List<GameAction>,
@@ -155,7 +174,6 @@ object GameMgr {
                 gameState = currentGameState,
                 mapConfig = mapConfig,
                 random = random,
-                actionHistory = actionHistory,
             )
 
             else -> GameLogic.applyActionWithActions(
@@ -164,6 +182,37 @@ object GameMgr {
                 action = action,
                 random = random,
                 actionHistory = actionHistory,
+            )
+        }
+        val resolvedActions = applied.actions.map { resolvedAction ->
+            resolvedAction.withPlayerId(turnPlayerIdFor(resolvedAction, turnPlayerId))
+        }
+        return applied.steps.mapIndexed { index, step ->
+            step.copy(action = resolvedActions[index])
+        }
+    }
+
+    private fun applyAction(
+        latestStep: GameStep,
+        mapConfig: MapConfig,
+        action: GameAction,
+        random: Random,
+    ): List<GameStep> {
+        val currentGameState = latestStep.gameState
+        val turnPlayerId = currentGameState.currentPlayerId
+        val applied = when (action) {
+            is GameAction.EndTurn -> GameLogic.endTurnWithActions(
+                gameState = currentGameState,
+                mapConfig = mapConfig,
+                random = random,
+            )
+
+            else -> GameLogic.applyActionWithActions(
+                gameState = currentGameState,
+                mapConfig = mapConfig,
+                action = action,
+                random = random,
+                actionHistory = listOf(latestStep.action),
             )
         }
         val resolvedActions = applied.actions.map { resolvedAction ->

@@ -377,16 +377,17 @@ class GameLogicTest {
         val moved = GameLogic.applyActionWithActions(
             gameState = attackedState,
             mapConfig = testMapConfig(),
-            action = GameAction.MoveConqueredTroops(
+            action = GameAction.AdjustAttackMove(
                 actionIndex = 2,
-                attackActionIndex = 1,
+                attackerCountry = attackAction.attackerCountry,
+                defenderCountry = attackAction.defenderCountry,
                 remainingTroops = attackAction.attackerTroops - attackAction.attackerLosses - 1,
                 movedTroops = 1,
             ),
             actionHistory = listOf(GameAction.EndDraft(actionIndex = 0)) + attacked.actions,
         )
         val updatedState = moved.gameState
-        val moveAction = moved.actions.last() as GameAction.MoveConqueredTroops
+        val moveAction = moved.actions.last() as GameAction.AdjustAttackMove
         val currentState = GameLogic.projectCurrentState(updatedState)
 
         assertEquals(1, moveAction.movedTroops)
@@ -443,7 +444,6 @@ class GameLogicTest {
         val ended = GameLogic.endTurnWithActions(
             gameState = fortifyState,
             random = Random(1),
-            actionHistory = listOf(GameAction.EndDraft(actionIndex = 0)) + attacked.actions + fortify.actions,
         )
         val nextPlayerState = ended.gameState
 

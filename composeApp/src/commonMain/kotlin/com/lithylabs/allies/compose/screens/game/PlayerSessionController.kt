@@ -186,9 +186,10 @@ class PlayerSessionController(
             val movableTroops = latestAttack.attackerTroops - latestAttack.attackerLosses
             val movedTroops = value.coerceIn(1, movableTroops - 1)
             submitAction(
-                GameAction.MoveConqueredTroops(
+                GameAction.AdjustAttackMove(
                     actionIndex = GameLogic.nextActionIndex(sessionState.actions),
-                    attackActionIndex = latestAttack.actionIndex,
+                    attackerCountry = latestAttack.attackerCountry,
+                    defenderCountry = latestAttack.defenderCountry,
                     remainingTroops = movableTroops - movedTroops,
                     movedTroops = movedTroops,
                 )
@@ -541,10 +542,13 @@ class PlayerSessionController(
 
     private fun latestConqueredTroopMove(
         attack: GameAction.AttackCountry,
-    ): GameAction.MoveConqueredTroops? = visibleSteps
+    ): GameAction.AdjustAttackMove? = visibleSteps
         .map(GameViewStep::action)
-        .filterIsInstance<GameAction.MoveConqueredTroops>()
-        .lastOrNull { it.attackActionIndex == attack.actionIndex }
+        .filterIsInstance<GameAction.AdjustAttackMove>()
+        .lastOrNull { action ->
+            action.attackerCountry == attack.attackerCountry &&
+                action.defenderCountry == attack.defenderCountry
+        }
 
     private fun showThrough(actionIndex: Int) {
         val nextVisibleSteps = latestSteps.filter { step -> step.action.actionIndex <= actionIndex }

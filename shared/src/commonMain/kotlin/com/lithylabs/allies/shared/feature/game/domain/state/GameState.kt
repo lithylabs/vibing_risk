@@ -19,6 +19,9 @@ data class GameState(
     val cardDiscards: List<RiskCard> = emptyList(),
     val cardHands: Map<Int, List<RiskCard>> = players.keys.associateWith { emptyList() },
     val nextCardTradeBonus: Int = 4,
+    val nextActionIndex: Int = 0,
+    val hasFortifiedThisTurn: Boolean = false,
+    val conqueredCountryThisTurn: Boolean = false,
 ) {
     val playerId: Int
         get() = currentPlayerId

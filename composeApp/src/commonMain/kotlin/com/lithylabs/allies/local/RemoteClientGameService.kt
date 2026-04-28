@@ -103,19 +103,21 @@ class RemoteClientGameService(
     override suspend fun submitAction(gameId: String, action: GameAction): GameAction {
         val joinedGame = joinedGame?.takeIf { it.gameId == gameId }
             ?: error("Remote game $gameId was not joined")
-        val optimisticSteps = remoteGameMirror.submitOptimisticAction(
-            gameId = gameId,
-            action = action,
-        )
-        publishSteps(
+        val optimisticUpdates = runCatching {
+            remoteGameMirror.submitOptimisticAction(
+                gameId = gameId,
+                action = action,
+                playerIds = joinedGame.playerIds,
+            )
+        }.getOrDefault(emptyList())
+        publishUpdates(
             updateListener = joinedGame.updateListener,
-            playerIds = joinedGame.playerIds,
-            steps = optimisticSteps,
+            updates = optimisticUpdates,
         )
-        val optimisticViewerStep = GameMgr.toViewSteps(
-            steps = optimisticSteps,
-            viewerPlayerId = action.playerId,
-        ).single()
+        val optimisticViewerStep = optimisticUpdates
+            .firstOrNull { update -> update.playerId == action.playerId }
+            ?.steps
+            ?.singleOrNull()
         pendingSubmissionGameIds += gameId
         val authoritativeStep = gameApi.submitAction(
             gameId = gameId,
@@ -125,16 +127,15 @@ class RemoteClientGameService(
         println("authoritativeStep: $authoritativeStep")
         notifyTurnChanges(listOf(authoritativeStep.action))
         pendingSubmissionGameIds -= gameId
-        val correctedSteps = remoteGameMirror.reconcileSubmittedAction(
+        val correctedUpdates = remoteGameMirror.reconcileSubmittedAction(
             gameId = gameId,
-            actionIndex = action.actionIndex,
-            authoritativeAction = authoritativeStep.action,
+            playerId = action.playerId,
+            authoritativeStep = authoritativeStep,
         )
         if (optimisticViewerStep != authoritativeStep) {
-            publishSteps(
+            publishUpdates(
                 updateListener = joinedGame.updateListener,
-                playerIds = joinedGame.playerIds,
-                steps = correctedSteps,
+                updates = correctedUpdates,
             )
         }
         pendingAuthoritativeUpdates.remove(gameId).orEmpty().forEach { update ->
@@ -186,18 +187,11 @@ class RemoteClientGameService(
         updateListener.update(filteredUpdate.playerId, filteredUpdate.steps)
     }
 
-    private fun publishSteps(
+    private fun publishUpdates(
         updateListener: PlayerUpdateListener,
-        playerIds: List<Int>,
-        steps: List<GameStep>,
+        updates: List<PlayerGameUpdate>,
     ) {
-        if (steps.isEmpty()) {
-            return
-        }
-        remoteGameMirror.toPlayerUpdates(
-            playerIds = playerIds,
-            steps = steps,
-        ).forEach { update ->
+        updates.forEach { update ->
             updateListener.update(update.playerId, update.steps)
         }
     }

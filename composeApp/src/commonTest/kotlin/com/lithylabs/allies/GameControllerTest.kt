@@ -161,7 +161,7 @@ class GameControllerTest {
             ),
         )
         val clientGameService = FakeClientGameService(joinedState) { action, _ ->
-            if (action is GameAction.MoveConqueredTroops) {
+            if (action is GameAction.AdjustAttackMove) {
                 null
             } else {
                 error("unsupported")
