@@ -28,18 +28,34 @@ class GameController(
     private var isDisposed = false
     private var joinJob: Job? = null
     private var turnSubscription: EventSubscription? = null
-    private var notificationSubscription: EventSubscription? = null
 
     override val playbackSpeed: PlaybackSpeed
         get() = playbackSpeedState.value
 
-    private val updateListener = PlayerUpdateListener { playerId, steps ->
-        val sessionController = sessionsByPlayerId[playerId] ?: return@PlayerUpdateListener
-        steps
-            .sortedBy { it.action.actionIndex }
-            .forEach { step ->
-                sessionController.update(playerId, listOf(step))
-            }
+    private val updateListener = object : PlayerUpdateListener {
+        override fun update(
+            playerId: Int,
+            steps: List<GameViewStep>,
+        ) {
+            val sessionController = sessionsByPlayerId[playerId] ?: return
+            steps
+                .sortedBy { it.action.actionIndex }
+                .forEach { step ->
+                    sessionController.update(playerId, listOf(step))
+                }
+        }
+
+        override fun reset(
+            playerId: Int,
+            steps: List<GameViewStep>,
+        ) {
+            val sessionController = sessionsByPlayerId[playerId] ?: return
+            sessionController.reset(
+                playerId = playerId,
+                steps = steps.sortedBy { step -> step.action.actionIndex },
+            )
+            _notificationMessage.value = STATE_RESET_NOTIFICATION
+        }
     }
     private var worldMapValue: MapConfig? = null
     val worldMap: MapConfig
@@ -59,9 +75,6 @@ class GameController(
     init {
         turnSubscription = clientGameService.addPlayerTurnListener { playerId ->
             handleStartTurn(playerId)
-        }
-        notificationSubscription = clientGameService.addGameNotificationListener { message ->
-            _notificationMessage.value = message
         }
         joinJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching {
@@ -114,8 +127,6 @@ class GameController(
         }
         turnSubscription?.unsubscribe()
         turnSubscription = null
-        notificationSubscription?.unsubscribe()
-        notificationSubscription = null
         sessionsByPlayerId.values.forEach(PlayerSessionController::dispose)
         mapControllerValue?.dispose()
         hudControllerValue?.dispose()
@@ -189,5 +200,10 @@ class GameController(
         if (attachedSessionController.state.value.replayState == ReplayState.Idle) {
             attachedSessionController.showLatest(markViewed = true)
         }
+    }
+
+    private companion object {
+        const val STATE_RESET_NOTIFICATION =
+            "State was reset because the server returned a different result. Pending local actions were discarded."
     }
 }

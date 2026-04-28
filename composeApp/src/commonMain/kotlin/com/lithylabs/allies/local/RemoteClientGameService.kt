@@ -19,16 +19,10 @@ class RemoteClientGameService(
     private val submitQueuesByGameId = mutableMapOf<String, RemoteSubmitQueue>()
     private val submitScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val playerTurnListeners = linkedSetOf<PlayerTurnListener>()
-    private val gameNotificationListeners = linkedSetOf<GameNotificationListener>()
 
     override fun addPlayerTurnListener(listener: PlayerTurnListener): EventSubscription {
         playerTurnListeners += listener
         return EventSubscription { playerTurnListeners -= listener }
-    }
-
-    override fun addGameNotificationListener(listener: GameNotificationListener): EventSubscription {
-        gameNotificationListeners += listener
-        return EventSubscription { gameNotificationListeners -= listener }
     }
 
     suspend fun login(username: String): String =
@@ -117,7 +111,12 @@ class RemoteClientGameService(
                 action = action,
                 playerIds = joinedGame.playerIds,
             )
-        }.getOrDefault(emptyList())
+        }.getOrElse { error ->
+            // TODO Error Handling: surface optimistic processing failures to the UI.
+            println("Remote optimistic action failed for game $gameId action $action")
+            error.printStackTrace()
+            emptyList()
+        }
         publishUpdates(
             updateListener = joinedGame.updateListener,
             updates = optimisticUpdates,
@@ -129,7 +128,6 @@ class RemoteClientGameService(
         val queuedSubmit = QueuedSubmit(
             action = action,
             optimisticViewerStep = optimisticViewerStep,
-            result = CompletableDeferred(),
         )
 
         val shouldDrain = submitQueueMutex.withLock {
@@ -151,7 +149,7 @@ class RemoteClientGameService(
                 )
             }
         }
-        return queuedSubmit.result.await().action
+        return optimisticViewerStep?.action ?: action
     }
 
     private data class JoinedGameConnection(
@@ -165,9 +163,8 @@ class RemoteClientGameService(
         val existingJoinedGame = joinedGame ?: return
         existingJoinedGame.subscriptions.forEach(EventSubscription::unsubscribe)
         submitQueuesByGameId.remove(existingJoinedGame.gameId)?.let { queue ->
-            val error = CancellationException("Remote game ${existingJoinedGame.gameId} was left")
             while (queue.actions.isNotEmpty()) {
-                queue.actions.removeFirst().result.completeExceptionally(error)
+                queue.actions.removeFirst()
             }
             queue.bufferedUpdates.clear()
         }
@@ -229,8 +226,10 @@ class RemoteClientGameService(
                     queuedSubmit = queuedSubmit,
                 )
             }.getOrElse { error ->
-                queuedSubmit.result.completeExceptionally(error)
-                failQueuedSubmissions(gameId, error)
+                // TODO Error Handling: surface remote submit queue failures to the UI.
+                println("Remote submit queue failed for game $gameId action ${queuedSubmit.action}")
+                error.printStackTrace()
+                failQueuedSubmissions(gameId)
                 return
             }
             if (!shouldContinue) {
@@ -256,16 +255,14 @@ class RemoteClientGameService(
             authoritativeStep = authoritativeStep,
         )
         if (isServerMismatch(queuedSubmit.optimisticViewerStep, authoritativeStep)) {
-            publishUpdates(
+            resetSubmittedPlayer(
                 updateListener = joinedGame.updateListener,
+                playerId = queuedSubmit.action.playerId,
                 updates = correctedUpdates,
             )
             discardQueuedSubmissionsAfterReset(gameId)
-            notifyGame(STATE_RESET_NOTIFICATION)
-            queuedSubmit.result.complete(authoritativeStep)
             return false
         }
-        queuedSubmit.result.complete(authoritativeStep)
         flushBufferedUpdates(
             gameId = gameId,
             updateListener = joinedGame.updateListener,
@@ -293,30 +290,38 @@ class RemoteClientGameService(
         }
     }
 
-    private suspend fun failQueuedSubmissions(
-        gameId: String,
-        error: Throwable,
-    ) {
+    private suspend fun failQueuedSubmissions(gameId: String) {
         submitQueueMutex.withLock {
             val queue = submitQueuesByGameId[gameId] ?: return
             queue.isDraining = false
             queue.bufferedUpdates.clear()
             while (queue.actions.isNotEmpty()) {
-                queue.actions.removeFirst().result.completeExceptionally(error)
+                queue.actions.removeFirst()
             }
         }
     }
 
     private suspend fun discardQueuedSubmissionsAfterReset(gameId: String) {
-        val error = CancellationException("Queued actions were discarded after server reset")
         submitQueueMutex.withLock {
             val queue = submitQueuesByGameId[gameId] ?: return
             queue.isDraining = false
             queue.bufferedUpdates.clear()
             while (queue.actions.isNotEmpty()) {
-                queue.actions.removeFirst().result.completeExceptionally(error)
+                queue.actions.removeFirst()
             }
         }
+    }
+
+    private fun resetSubmittedPlayer(
+        updateListener: PlayerUpdateListener,
+        playerId: Int,
+        updates: List<PlayerGameUpdate>,
+    ) {
+        updates
+            .filter { update -> update.playerId == playerId }
+            .forEach { update ->
+                updateListener.reset(update.playerId, update.steps)
+            }
     }
 
     private fun notifyTurnChanges(actions: List<GameAction>) {
@@ -327,12 +332,6 @@ class RemoteClientGameService(
                     listener.onTurnChanged(action.nextPlayerId)
                 }
             }
-    }
-
-    private fun notifyGame(message: String) {
-        gameNotificationListeners.forEach { listener ->
-            listener.onGameNotification(message)
-        }
     }
 
     private fun isServerMismatch(
@@ -386,11 +385,5 @@ class RemoteClientGameService(
     private data class QueuedSubmit(
         val action: GameAction,
         val optimisticViewerStep: GameViewStep?,
-        val result: CompletableDeferred<GameViewStep>,
     )
-
-    private companion object {
-        const val STATE_RESET_NOTIFICATION =
-            "State was reset because the server returned a different result. Pending local actions were discarded."
-    }
 }

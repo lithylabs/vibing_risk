@@ -40,6 +40,42 @@ class HelloWorldLambdaTest {
 
         assertEquals("""{"message":"Hello, QueryName!"}""", result.body)
     }
+
+    @Test
+    fun optionsRequestReturnsCorsHeaders() {
+        val result = handler.handleRequest(
+            input = APIGatewayProxyRequestEvent().withHttpMethod("OPTIONS"),
+            context = TestContext(),
+        )
+
+        assertEquals(200, result.statusCode)
+        assertEquals("*", result.headers?.get("Access-Control-Allow-Origin"))
+        assertEquals("OPTIONS,POST", result.headers?.get("Access-Control-Allow-Methods"))
+    }
+
+    @Test
+    fun unhandledErrorReturnsCorsHeaders() {
+        val result = ThrowingLambda().handleRequest(
+            input = APIGatewayProxyRequestEvent().withBody("""{"name":"Ignored"}"""),
+            context = TestContext(),
+        )
+
+        assertEquals(500, result.statusCode)
+        assertEquals("*", result.headers?.get("Access-Control-Allow-Origin"))
+    }
+}
+
+private class ThrowingLambda : SerializableLambda<HelloWorldRequest, HelloWorldResponse>(
+    requestSerializer = HelloWorldRequest.serializer(),
+    responseSerializer = HelloWorldResponse.serializer(),
+) {
+    override fun handleRequest(
+        input: APIGatewayProxyRequestEvent,
+        request: HelloWorldRequest,
+        context: Context,
+    ): HelloWorldResponse {
+        error("boom")
+    }
 }
 
 private class TestContext : Context {

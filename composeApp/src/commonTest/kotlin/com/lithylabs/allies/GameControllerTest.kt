@@ -133,6 +133,40 @@ class GameControllerTest {
     }
 
     @Test
+    fun `controller reset replaces session state and clears local selection`() {
+        val initialState = testGameState(startingResources = 0).copy(phase = TurnPhase.Fortify)
+        val resetState = initialState.copy(
+            map = initialState.map + ("a" to CountryState(ownerId = 0, troopCount = 5)),
+        )
+        val joinedState = JoinedGameState(
+            gameId = "test",
+            mapConfig = testMapConfig(),
+            initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
+        )
+        val clientGameService = FakeClientGameService(joinedState) { action, updateListener ->
+            updateListener.reset(0, listOf(step(action, resetState, 0)))
+            action
+        }
+        val controller = GameController(
+            clientGameService = clientGameService,
+            gameId = "test",
+            playerIds = listOf(0),
+            navController = AppNavController(),
+        )
+
+        controller.mapController.clickCountry("a", isDoubleClick = false)
+        assertEquals("a", controller.mapController.state.value.uiState.selectedCountry)
+
+        controller.submitAction(
+            GameAction.EndAttack(actionIndex = 1)
+        ) { }
+
+        assertNull(controller.mapController.state.value.uiState.selectedCountry)
+        assertEquals(5, controller.hudController.state.value.gameView.map.getValue("a").troopCount)
+        assertNotNull(controller.notificationMessageState.value)
+    }
+
+    @Test
     fun `conquer troop slider previews moved troops on map`() {
         val initialState = testGameState(startingResources = 0).copy(phase = TurnPhase.Attack)
         val conqueredState = initialState.copy(
@@ -310,25 +344,34 @@ private class FakeClientGameService(
         return EventSubscription { playerTurnListeners -= listener }
     }
 
-    override fun addGameNotificationListener(listener: GameNotificationListener): EventSubscription =
-        EventSubscription { }
-
     override suspend fun joinGame(
         gameId: String,
         playerId: Int,
         updateListener: PlayerUpdateListener,
     ): JoinedGameState {
-        this.updateListener = PlayerUpdateListener { updatedPlayerId, steps ->
-            updateListener.update(updatedPlayerId, steps)
-            steps
-                .map(GameViewStep::action)
-                .filterIsInstance<GameAction.EndTurn>()
-                .filter { action -> notifiedTurnActionIndices.add(action.actionIndex) }
-                .forEach { action ->
-                    playerTurnListeners.forEach { listener ->
-                        listener.onTurnChanged(action.nextPlayerId)
+        this.updateListener = object : PlayerUpdateListener {
+            override fun update(
+                playerId: Int,
+                steps: List<GameViewStep>,
+            ) {
+                updateListener.update(playerId, steps)
+                steps
+                    .map(GameViewStep::action)
+                    .filterIsInstance<GameAction.EndTurn>()
+                    .filter { action -> notifiedTurnActionIndices.add(action.actionIndex) }
+                    .forEach { action ->
+                        playerTurnListeners.forEach { listener ->
+                            listener.onTurnChanged(action.nextPlayerId)
+                        }
                     }
-                }
+            }
+
+            override fun reset(
+                playerId: Int,
+                steps: List<GameViewStep>,
+            ) {
+                updateListener.reset(playerId, steps)
+            }
         }
         return joinedStatesByPlayerId.getValue(playerId)
     }

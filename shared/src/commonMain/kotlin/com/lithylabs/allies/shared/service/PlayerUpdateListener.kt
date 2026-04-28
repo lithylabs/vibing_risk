@@ -7,4 +7,11 @@ fun interface PlayerUpdateListener {
         playerId: Int,
         steps: List<GameViewStep>,
     )
+
+    fun reset(
+        playerId: Int,
+        steps: List<GameViewStep>,
+    ) {
+        update(playerId, steps)
+    }
 }

@@ -19,9 +19,6 @@ class LocalClientGameService(
         return EventSubscription { playerTurnListeners -= listener }
     }
 
-    override fun addGameNotificationListener(listener: GameNotificationListener): EventSubscription =
-        EventSubscription { }
-
     fun createGame(
         playerId: Int,
         numberAis: Int,

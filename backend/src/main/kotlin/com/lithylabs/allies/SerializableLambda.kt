@@ -34,6 +34,12 @@ abstract class SerializableLambda<Request, Response>(
         input: APIGatewayProxyRequestEvent,
         context: Context,
     ): APIGatewayProxyResponseEvent {
+        if (input.httpMethod.equals("OPTIONS", ignoreCase = true)) {
+            return APIGatewayProxyResponseEvent()
+                .withStatusCode(200)
+                .withHeaders(responseHeaders)
+                .withBody("")
+        }
         val request = try {
             decodeRequest(input.body)
         } catch (error: InvalidRequestException) {
@@ -42,7 +48,22 @@ abstract class SerializableLambda<Request, Response>(
                 .withHeaders(responseHeaders)
                 .withBody(json.encodeToString(error.response))
         }
-        val response = handleRequest(input, request, context)
+        val response = try {
+            handleRequest(input, request, context)
+        } catch (error: Throwable) {
+            context.logger.log("Unhandled request error: ${error.message}")
+            return APIGatewayProxyResponseEvent()
+                .withStatusCode(500)
+                .withHeaders(responseHeaders)
+                .withBody(
+                    json.encodeToString(
+                        ErrorResponse(
+                            error = "internal_server_error",
+                            message = error.message ?: "Request failed.",
+                        )
+                    )
+                )
+        }
         return APIGatewayProxyResponseEvent()
             .withStatusCode(200)
             .withHeaders(responseHeaders)

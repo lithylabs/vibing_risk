@@ -358,6 +358,24 @@ class PlayerSessionController(
         publishState()
     }
 
+    override fun reset(
+        playerId: Int,
+        steps: List<GameViewStep>,
+    ) {
+        if (playerId != this.playerId || steps.isEmpty()) {
+            return
+        }
+        replayJob?.cancel()
+        replayJob = null
+        latestSteps = replaceFromReset(latestSteps, steps)
+        visibleSteps = latestSteps
+        currentView = latestSteps.lastOrNull()?.view ?: currentView
+        markViewed(latestActionIndex)
+        replayState = ReplayState.Idle
+        uiState = UiState()
+        publishState()
+    }
+
     private fun clearSelection() {
         uiState = uiState.copy(
             selectedCountry = null,
@@ -610,6 +628,15 @@ class PlayerSessionController(
         return existingSteps.map { step ->
             incomingByActionIndex[step.action.actionIndex] ?: step
         }
+    }
+
+    private fun replaceFromReset(
+        existingSteps: List<GameViewStep>,
+        incomingSteps: List<GameViewStep>,
+    ): List<GameViewStep> {
+        val firstIncomingActionIndex = incomingSteps.minOf { step -> step.action.actionIndex }
+        return existingSteps
+            .filter { step -> step.action.actionIndex < firstIncomingActionIndex } + incomingSteps
     }
 
     override fun onCleared() {
