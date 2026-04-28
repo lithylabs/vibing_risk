@@ -15,12 +15,14 @@ data class PlayerSessionUiState(
     val uiState: UiState,
     val troopSlider: ClientTroopSlider?,
     val replayState: ReplayState = ReplayState.Idle,
+    val isActionPending: Boolean = false,
 ) {
     val actions: List<GameAction>
         get() = steps.map(GameViewStep::action)
 
     val inputEnabled: Boolean =
-        isActive &&
+        !isActionPending &&
+            isActive &&
         replayState == ReplayState.Idle &&
             gameView.playerById.getValue(currentState.playerId).playerType == PlayerType.Human &&
             mode == ClientMode.Playing

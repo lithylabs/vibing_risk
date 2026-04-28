@@ -1,0 +1,234 @@
+package com.lithylabs.allies
+
+import com.lithylabs.allies.local.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import com.lithylabs.allies.shared.service.*
+import kotlinx.coroutines.test.*
+import kotlin.test.*
+
+class RemoteClientGameServiceTest {
+    @Test
+    fun `optimistic submit uses latest client authoritative view`() = runTest {
+        val mapConfig = remoteTestMapConfig()
+        val initialView = remoteGameView(
+            ownerOfA = 1,
+            nextActionIndex = 1,
+        )
+        val updatedView = remoteGameView(
+            ownerOfA = 0,
+            resources = 3,
+            nextActionIndex = 2,
+        )
+        val updateStep = GameViewStep(
+            action = GameAction.EndTurn(actionIndex = 1, playerId = 1, nextPlayerId = 0),
+            view = updatedView,
+        )
+        val eventBus = CapturingClientEventBus()
+        val gameApi = FakeRemoteGameApi(
+            mapConfig = mapConfig,
+            initialSteps = listOf(
+                GameViewStep(
+                    action = GameAction.StartGame(actionIndex = 0),
+                    view = initialView,
+                )
+            ),
+            authoritativeBaseStep = updateStep,
+        )
+        val service = RemoteClientGameService(
+            clientEventBus = eventBus,
+            gameApi = gameApi,
+        )
+        val receivedUpdates = mutableListOf<PlayerGameUpdate>()
+
+        service.joinGame(
+            gameId = "remote-test",
+            playerId = 0,
+            updateListener = { playerId, steps ->
+                receivedUpdates += PlayerGameUpdate(playerId, steps)
+            },
+        )
+        eventBus.emit(PlayerGameUpdate(playerId = 0, steps = listOf(updateStep)))
+
+        service.submitAction(
+            gameId = "remote-test",
+            action = GameAction.AdjustDraftTroops(
+                actionIndex = 2,
+                country = "a",
+                numberTroops = 1,
+                playerId = 0,
+            ),
+        )
+
+        val optimisticStep = receivedUpdates
+            .flatMap(PlayerGameUpdate::steps)
+            .last()
+        assertTrue(optimisticStep.action is GameAction.AdjustDraftTroops)
+        assertEquals(0, optimisticStep.view.map.getValue("a").ownerId)
+        assertEquals(2, optimisticStep.view.map.getValue("a").troopCount)
+        assertEquals(2, optimisticStep.view.resources)
+    }
+
+    @Test
+    fun `join game rejects duplicate join for same remote game`() = runTest {
+        val service = RemoteClientGameService(
+            clientEventBus = CapturingClientEventBus(),
+            gameApi = FakeRemoteGameApi(
+                mapConfig = remoteTestMapConfig(),
+                initialSteps = listOf(
+                    GameViewStep(
+                        action = GameAction.StartGame(actionIndex = 0),
+                        view = remoteGameView(
+                            ownerOfA = 0,
+                            nextActionIndex = 1,
+                        ),
+                    )
+                ),
+                authoritativeBaseStep = GameViewStep(
+                    action = GameAction.StartGame(actionIndex = 0),
+                    view = remoteGameView(
+                        ownerOfA = 0,
+                        nextActionIndex = 1,
+                    ),
+                ),
+            ),
+        )
+
+        service.joinGame(
+            gameId = "remote-test",
+            playerId = 0,
+            updateListener = { _, _ -> },
+        )
+        val error = assertFailsWith<IllegalStateException> {
+            service.joinGame(
+                gameId = "remote-test",
+                playerId = 0,
+                updateListener = { _, _ -> },
+            )
+        }
+
+        assertEquals("Remote joinGame can only be called once per remote game remote-test", error.message)
+    }
+}
+
+private class CapturingClientEventBus : ClientEventBus {
+    private var listener: PlayerGameUpdateListener? = null
+
+    override fun subscribeToGame(
+        gameId: String,
+        playerId: Int,
+        afterActionIndex: Int,
+        listener: PlayerGameUpdateListener,
+    ): EventSubscription {
+        this.listener = listener
+        return EventSubscription { this.listener = null }
+    }
+
+    fun emit(update: PlayerGameUpdate) {
+        listener?.update(update)
+    }
+}
+
+private class FakeRemoteGameApi(
+    private val mapConfig: MapConfig,
+    private val initialSteps: List<GameViewStep>,
+    private val authoritativeBaseStep: GameViewStep,
+) : GameApi {
+    override suspend fun login(username: String): String = "remote-player"
+
+    override suspend fun playRemote(playerId: String): GameSetup =
+        error("Not used")
+
+    override suspend fun checkRemotePlayStatus(
+        setupId: String,
+        playerId: String,
+    ): GameSetup = error("Not used")
+
+    override suspend fun playCancel(
+        setupId: String,
+        playerId: String,
+    ): PlayCancelResult = error("Not used")
+
+    override suspend fun joinGame(
+        gameId: String,
+        playerId: Int,
+    ): JoinedGameState =
+        JoinedGameState(
+            gameId = gameId,
+            mapConfig = mapConfig,
+            initialSteps = initialSteps,
+        )
+
+    override suspend fun leaveGame(
+        gameId: String,
+        playerIds: List<Int>,
+    ) = Unit
+
+    override suspend fun submitAction(
+        gameId: String,
+        viewerPlayerId: Int,
+        action: GameAction,
+    ): GameViewStep {
+        val serverStep = GameStep(
+            action = authoritativeBaseStep.action,
+            gameState = authoritativeBaseStep.view.toOptimisticGameState(viewerPlayerId),
+        )
+        val submittedStep = GameMgr.submitAction(
+            latestStep = serverStep,
+            mapConfig = mapConfig,
+            gameId = gameId,
+            action = action,
+        )
+        return GameMgr.toViewSteps(listOf(submittedStep), viewerPlayerId).single()
+    }
+
+    override suspend fun getEvents(
+        gameId: String,
+        playerId: Int,
+        afterActionIndex: Int,
+    ): List<GameViewStep> = emptyList()
+}
+
+private fun remoteGameView(
+    ownerOfA: Int,
+    resources: Int = 0,
+    nextActionIndex: Int,
+): GameView =
+    GameView(
+        players = listOf(
+            PlayerView(id = 0, colorPaletteIndex = 0, playerType = PlayerType.Human, cardCount = 0),
+            PlayerView(id = 1, colorPaletteIndex = 1, playerType = PlayerType.Human, cardCount = 0),
+        ),
+        map = mapOf(
+            "a" to CountryView(ownerId = ownerOfA, troopCount = 1),
+            "b" to CountryView(ownerId = 1, troopCount = 1),
+        ),
+        turnIndex = 0,
+        roundNumber = 1,
+        currentPlayerId = 0,
+        phase = TurnPhase.Draft,
+        resources = resources,
+        resourceGain = 3,
+        nextActionIndex = nextActionIndex,
+    )
+
+private fun remoteTestMapConfig(): MapConfig =
+    MapConfig(
+        width = 100.0,
+        height = 100.0,
+        countries = listOf(
+            MapCountryConfig(
+                id = "a",
+                name = "A",
+                path = "",
+                connectedCountries = listOf("b"),
+            ),
+            MapCountryConfig(
+                id = "b",
+                name = "B",
+                path = "",
+                connectedCountries = listOf("a"),
+            ),
+        ),
+    )

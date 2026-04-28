@@ -31,6 +31,7 @@ class PlayerSessionController(
     private var latestSteps = initialSteps
     private var uiState = UiState()
     private var isActive = false
+    private var isActionPending = false
     private var replayState: ReplayState = ReplayState.Idle
     private var replayJob: Job? = null
     private val listeners = mutableSetOf<(PlayerSessionUiState) -> Unit>()
@@ -61,6 +62,7 @@ class PlayerSessionController(
 
     fun activate() {
         uiState = UiState()
+        isActionPending = false
         replayJob?.cancel()
         replayJob = null
         isActive = true
@@ -79,6 +81,7 @@ class PlayerSessionController(
 
     fun deactivate() {
         isActive = false
+        isActionPending = false
         replayJob?.cancel()
         replayJob = null
         replayState = ReplayState.Idle
@@ -325,6 +328,7 @@ class PlayerSessionController(
         if (playerId != this.playerId || steps.isEmpty()) {
             return
         }
+        isActionPending = false
         latestSteps = mergeUpdatedSteps(latestSteps, steps)
         visibleSteps = replaceVisibleSteps(visibleSteps, steps)
         when {
@@ -367,6 +371,7 @@ class PlayerSessionController(
         }
         replayJob?.cancel()
         replayJob = null
+        isActionPending = false
         latestSteps = replaceFromReset(latestSteps, steps)
         visibleSteps = latestSteps
         currentView = latestSteps.lastOrNull()?.view ?: currentView
@@ -396,6 +401,7 @@ class PlayerSessionController(
             uiState = uiState,
             troopSlider = troopSliderFor(currentState),
             replayState = replayState,
+            isActionPending = isActionPending,
         )
     }
 
@@ -410,7 +416,12 @@ class PlayerSessionController(
         onSuccess: (GameAction?) -> Unit = {},
     ) {
         val coordinator = coordinator ?: error("PlayerSessionController coordinator is not bound")
+        if (action is GameAction.EndTurn) {
+            isActionPending = true
+            publishState()
+        }
         coordinator.submitAction(action.withPlayerId(playerId)) { resolvedAction ->
+            isActionPending = false
             publishState()
             onSuccess(resolvedAction)
         }
