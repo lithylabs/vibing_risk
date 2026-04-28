@@ -14,6 +14,18 @@ export GAME_STEP_TABLE_NAME="${GAME_STEP_TABLE_NAME:-AlliesGameStepTable}"
 export GAME_SETUP_TABLE_NAME="${GAME_SETUP_TABLE_NAME:-AlliesGameSetupTable}"
 export AWS_REGION="${AWS_REGION:-us-west-2}"
 
+run_sam() {
+  sam local start-api "$@" 2>&1 | sed -E \
+    -e '/^Mounting .* inside runtime container[[:space:]]*$/d' \
+    -e '/^SAM_CONTAINER_ID:/d' \
+    -e '/^START RequestId:/d' \
+    -e '/^Handling request requestId=.*Handling game service request:.*END RequestId:/d' \
+    -e '/^END RequestId:/d' \
+    -e '/^REPORT RequestId:/d' \
+    -e '/^Invoking .* \(java21\)[[:space:]]*$/d' \
+    -e '/^Using local image:/d'
+}
+
 "$REPO_ROOT/gradlew" \
   --project-dir "$REPO_ROOT" \
   :backend:lambdaBundle
@@ -33,12 +45,12 @@ EOF
 
 cd "$BACKEND_DIR"
 if [[ -n "${DEBUG_PORT:-}" ]]; then
-  sam local start-api \
+  run_sam \
     --debug-port "$DEBUG_PORT" \
     --template template.yaml \
     --env-vars "$ENV_VARS_FILE"
 else
-  sam local start-api \
+  run_sam \
     --template template.yaml \
     --env-vars "$ENV_VARS_FILE"
 fi

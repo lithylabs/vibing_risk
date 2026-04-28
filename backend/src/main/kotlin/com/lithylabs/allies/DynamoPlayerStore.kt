@@ -8,7 +8,7 @@ import software.amazon.awssdk.services.dynamodb.model.*
 import java.net.*
 
 class DynamoPlayerStore(
-    private val tableName: String = ServerConfig.PlayerTable ?: error("PLAYER_TABLE_NAME must be configured"),
+    private val tableName: String = ServerConfig.PlayerTable ?: ErrorCode.PLAYER_TABLE_MISSING.raise(),
     private val dynamoDbClient: DynamoDbClient = createClient(),
 ) : PlayerStore {
     override fun getPlayer(playerId: String): PlayerEntity? =
@@ -77,7 +77,7 @@ class DynamoPlayerStore(
 
         private fun createClient(): DynamoDbClient {
             return DynamoDbClient.builder()
-                .region(Region.of(ServerConfig.AwsRegion ?: error("AWS_REGION must be configured")))
+                .region(Region.of(ServerConfig.AwsRegion ?: ErrorCode.AWS_REGION_MISSING.raise()))
                 .apply {
                     val endpoint = ServerConfig.DynamoDbEndpoint
                     if (!endpoint.isNullOrBlank()) {

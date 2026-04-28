@@ -19,7 +19,7 @@ class SetupMgr(
 
     fun playRemote(playerId: String): GameSetup {
         val player = loginMgr.player(playerId)
-            ?: error("Player $playerId must log in before remote play.")
+            ?: ErrorCode.PLAYER_LOGIN_REQUIRED.raise("playerId" to playerId)
         val existingSetup = gameSetupStore.listSetups()
             .firstOrNull { setup ->
                 setup.status == GameSetupStatus.Waiting &&
@@ -53,8 +53,11 @@ class SetupMgr(
         playerId: String,
     ): GameSetup {
         val setup = gameSetupStore.getSetup(setupId)
-        require(setup.players.any { it.id == playerId }) {
-            "Player $playerId is not part of setup $setupId."
+        if (setup.players.none { it.id == playerId }) {
+            ErrorCode.PLAYER_NOT_IN_SETUP.raise(
+                "playerId" to playerId,
+                "setupId" to setupId,
+            )
         }
         if (setup.status == GameSetupStatus.Started) {
             return setup

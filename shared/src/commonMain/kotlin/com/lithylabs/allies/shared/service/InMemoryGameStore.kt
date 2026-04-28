@@ -5,7 +5,7 @@ class InMemoryGameStore : GameStore {
     private val gameSteps = mutableMapOf<String, MutableList<GameStepEntity>>()
 
     override fun getGame(gameId: String): GameEntity =
-        games[gameId] ?: error("Game $gameId was not found.")
+        games[gameId] ?: ErrorCode.GAME_NOT_FOUND.raise("gameId" to gameId)
 
     override fun getSteps(gameId: String): List<GameStepEntity> =
         gameSteps[gameId].orEmpty().sortedBy(GameStepEntity::actionIndex)
@@ -34,7 +34,9 @@ class InMemoryGameStore : GameStore {
     }
 
     override fun updateGame(game: GameEntity) {
-        check(games.containsKey(game.id)) { "Game ${game.id} was not found." }
+        if (!games.containsKey(game.id)) {
+            ErrorCode.GAME_NOT_FOUND.raise("gameId" to game.id)
+        }
         games[game.id] = game
     }
 }

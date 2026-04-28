@@ -2,9 +2,12 @@ package com.lithylabs.allies
 
 import com.amazonaws.services.lambda.runtime.*
 import com.amazonaws.services.lambda.runtime.events.*
+import com.lithylabs.allies.shared.service.*
 import kotlinx.serialization.*
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.json.*
+import java.io.*
 
 abstract class SerializableLambda<Request, Response>(
     private val requestSerializer: KSerializer<Request>,
@@ -13,7 +16,10 @@ abstract class SerializableLambda<Request, Response>(
     @Serializable
     private data class ErrorResponse(
         val error: String,
+        val type: String,
         val message: String,
+        val requestId: String,
+        val params: Map<String, String> = emptyMap(),
         val expectedTypeField: String? = null,
         val example: JsonObject? = null,
     )
@@ -33,42 +39,18 @@ abstract class SerializableLambda<Request, Response>(
     final override fun handleRequest(
         input: APIGatewayProxyRequestEvent,
         context: Context,
-    ): APIGatewayProxyResponseEvent {
-        if (input.httpMethod.equals("OPTIONS", ignoreCase = true)) {
-            return APIGatewayProxyResponseEvent()
-                .withStatusCode(200)
-                .withHeaders(responseHeaders)
-                .withBody("")
-        }
-        val request = try {
-            decodeRequest(input.body)
-        } catch (error: InvalidRequestException) {
-            return APIGatewayProxyResponseEvent()
-                .withStatusCode(400)
-                .withHeaders(responseHeaders)
-                .withBody(json.encodeToString(error.response))
-        }
-        val response = try {
-            handleRequest(input, request, context)
+    ): APIGatewayProxyResponseEvent =
+        try {
+            if (input.httpMethod.equals("OPTIONS", ignoreCase = true)) {
+                optionsResponse()
+            } else {
+                val request = decodeRequest(input.body)
+                logRequest(input, context, request)
+                successResponse(handleRequest(input, request, context))
+            }
         } catch (error: Throwable) {
-            context.logger.log("Unhandled request error: ${error.message}")
-            return APIGatewayProxyResponseEvent()
-                .withStatusCode(500)
-                .withHeaders(responseHeaders)
-                .withBody(
-                    json.encodeToString(
-                        ErrorResponse(
-                            error = "internal_server_error",
-                            message = error.message ?: "Request failed.",
-                        )
-                    )
-                )
+            handleError(input, context, error)
         }
-        return APIGatewayProxyResponseEvent()
-            .withStatusCode(200)
-            .withHeaders(responseHeaders)
-            .withBody(json.encodeToString(responseSerializer, response))
-    }
 
     protected abstract fun handleRequest(
         input: APIGatewayProxyRequestEvent,
@@ -82,56 +64,27 @@ abstract class SerializableLambda<Request, Response>(
             return runCatching {
                 json.decodeFromString(requestSerializer, "null")
             }.getOrElse {
-                throw InvalidRequestException(
-                    ErrorResponse(
-                        error = "invalid_request",
-                        message = "Request body must include type.",
-                        expectedTypeField = "type",
-                        example = loginExample(),
-                    )
-                )
+                ErrorCode.REQUEST_TYPE_MISSING.raise()
             }
         }
 
         val element = runCatching {
             json.parseToJsonElement(normalizedBody)
         }.getOrElse {
-            throw InvalidRequestException(
-                ErrorResponse(
-                    error = "invalid_json",
-                    message = "Request body must be valid JSON.",
-                )
-            )
+            ErrorCode.INVALID_JSON.raise()
         }
 
         val requestObject = element as? JsonObject
-            ?: throw InvalidRequestException(
-                ErrorResponse(
-                    error = "invalid_request",
-                    message = "Request body must be a JSON object.",
-                )
-            )
+            ?: ErrorCode.REQUEST_BODY_NOT_OBJECT.raise()
 
         if (requiresTypeDiscriminator() && "type" !in requestObject) {
-            throw InvalidRequestException(
-                ErrorResponse(
-                    error = "invalid_request",
-                    message = "Request body must include type.",
-                    expectedTypeField = "type",
-                    example = loginExample(),
-                )
-            )
+            ErrorCode.REQUEST_TYPE_MISSING.raise()
         }
 
         return runCatching {
             json.decodeFromJsonElement(requestSerializer, requestObject)
         }.getOrElse {
-            throw InvalidRequestException(
-                ErrorResponse(
-                    error = "invalid_request",
-                    message = "Request body must match the declared type.",
-                )
-            )
+            ErrorCode.REQUEST_BODY_TYPE_MISMATCH.raise()
         }
     }
 
@@ -152,7 +105,128 @@ abstract class SerializableLambda<Request, Response>(
         put("username", "jeffrey")
     }
 
-    private class InvalidRequestException(
-        val response: ErrorResponse,
-    ) : IllegalArgumentException(response.message)
+    private fun optionsResponse(): APIGatewayProxyResponseEvent =
+        APIGatewayProxyResponseEvent()
+            .withStatusCode(200)
+            .withHeaders(responseHeaders)
+            .withBody("")
+
+    private fun successResponse(response: Response): APIGatewayProxyResponseEvent =
+        APIGatewayProxyResponseEvent()
+            .withStatusCode(200)
+            .withHeaders(responseHeaders)
+            .withBody(json.encodeToString(responseSerializer, response))
+
+    private fun handleError(
+        input: APIGatewayProxyRequestEvent,
+        context: Context,
+        error: Throwable,
+    ): APIGatewayProxyResponseEvent =
+        when (error) {
+            is ErrorCodeException -> {
+                logApplicationError(input, context, error)
+                errorResponse(
+                    error = error,
+                    requestId = context.awsRequestId,
+                    expectedTypeField = expectedTypeField(error),
+                    example = example(error),
+                )
+                    .toProxyResponse(error.errorCode.type.httpStatus)
+            }
+            else -> {
+                logUnhandledError(input, context, error)
+                errorResponse(ErrorCode.INTERNAL_SERVER_ERROR, context.awsRequestId)
+                    .toProxyResponse(ErrorCode.INTERNAL_SERVER_ERROR.type.httpStatus)
+            }
+        }
+
+    private fun ErrorResponse.toProxyResponse(statusCode: Int): APIGatewayProxyResponseEvent =
+        APIGatewayProxyResponseEvent()
+            .withStatusCode(statusCode)
+            .withHeaders(responseHeaders)
+            .withBody(json.encodeToString(this))
+
+    private fun logRequest(
+        input: APIGatewayProxyRequestEvent,
+        context: Context,
+        request: Request,
+    ) {
+        context.logger.log(
+            "Handling request requestId=${context.awsRequestId} " +
+                "function=${context.functionName} method=${input.httpMethod.orEmpty()} " +
+                "path=${input.path.orEmpty()} requestType=${request?.let { it::class.simpleName } ?: "null"}"
+        )
+    }
+
+    private fun logApplicationError(
+        input: APIGatewayProxyRequestEvent,
+        context: Context,
+        error: ErrorCodeException,
+    ) {
+        context.logger.log(
+            "Application request error requestId=${context.awsRequestId} " +
+                "function=${context.functionName} method=${input.httpMethod.orEmpty()} " +
+                "path=${input.path.orEmpty()} error=${error.errorCode.code} " +
+                "type=${error.errorCode.type.name} message=${error.message} params=${error.params}"
+        )
+    }
+
+    private fun logUnhandledError(
+        input: APIGatewayProxyRequestEvent,
+        context: Context,
+        error: Throwable,
+    ) {
+        context.logger.log(
+            "Unhandled request error requestId=${context.awsRequestId} " +
+                "function=${context.functionName} method=${input.httpMethod.orEmpty()} " +
+                "path=${input.path.orEmpty()} errorClass=${error::class.qualifiedName} " +
+                "message=${error.message}\n${error.stackTraceText()}"
+        )
+    }
+
+    private fun errorResponse(
+        error: ErrorCodeException,
+        requestId: String,
+        expectedTypeField: String? = null,
+        example: JsonObject? = null,
+    ): ErrorResponse =
+        errorResponse(
+            errorCode = error.errorCode,
+            requestId = requestId,
+            params = error.params,
+            expectedTypeField = expectedTypeField,
+            example = example,
+        )
+
+    private fun errorResponse(
+        errorCode: ErrorCode,
+        requestId: String,
+        params: Map<String, String> = emptyMap(),
+        expectedTypeField: String? = null,
+        example: JsonObject? = null,
+    ): ErrorResponse =
+        ErrorResponse(
+            error = errorCode.code,
+            type = errorCode.type.name,
+            message = errorCode.renderMessage(params),
+            requestId = requestId,
+            params = params,
+            expectedTypeField = expectedTypeField,
+            example = example,
+        )
+
+    private fun expectedTypeField(error: ErrorCodeException): String? =
+        if (isMissingTypeError(error)) "type" else null
+
+    private fun example(error: ErrorCodeException): JsonObject? =
+        if (isMissingTypeError(error)) loginExample() else null
+
+    private fun isMissingTypeError(error: ErrorCodeException): Boolean =
+        error.errorCode == ErrorCode.REQUEST_TYPE_MISSING
+
+    private fun Throwable.stackTraceText(): String {
+        val output = StringWriter()
+        printStackTrace(PrintWriter(output))
+        return output.toString()
+    }
 }

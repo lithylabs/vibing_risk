@@ -10,7 +10,7 @@ import software.amazon.awssdk.services.dynamodb.model.*
 import java.net.*
 
 class DynamoGameSetupStore(
-    private val tableName: String = ServerConfig.GameSetupTable ?: error("GAME_SETUP_TABLE_NAME must be configured"),
+    private val tableName: String = ServerConfig.GameSetupTable ?: ErrorCode.GAME_SETUP_TABLE_MISSING.raise(),
     private val dynamoDbClient: DynamoDbClient = createClient(),
     private val json: Json = Json { classDiscriminator = "type" },
 ) : GameSetupStore {
@@ -22,7 +22,7 @@ class DynamoGameSetupStore(
                 .consistentRead(true)
                 .build()
         ).item().takeIf(Map<String, AttributeValue>::isNotEmpty)?.toGameSetup()
-            ?: error("Game setup $setupId was not found.")
+            ?: ErrorCode.GAME_SETUP_NOT_FOUND.raise("setupId" to setupId)
 
     override fun storeSetup(setup: GameSetup) {
         dynamoDbClient.putItem(
@@ -116,7 +116,7 @@ class DynamoGameSetupStore(
 
         private fun createClient(): DynamoDbClient =
             DynamoDbClient.builder()
-                .region(Region.of(ServerConfig.AwsRegion ?: error("AWS_REGION must be configured")))
+                .region(Region.of(ServerConfig.AwsRegion ?: ErrorCode.AWS_REGION_MISSING.raise()))
                 .apply {
                     val endpoint = ServerConfig.DynamoDbEndpoint
                     if (!endpoint.isNullOrBlank()) {

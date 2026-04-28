@@ -7,6 +7,7 @@ import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
+import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.*
@@ -20,11 +21,23 @@ class HttpGameApi(
         classDiscriminator = "type"
     }
 
-    private suspend inline fun <reified Response> postGameRequest(request: GameServiceRequest): Response =
-        client.post("$baseUrl/game") {
+    private suspend inline fun <reified Response> postGameRequest(request: GameServiceRequest): Response {
+        val requestBody = json.encodeToString(GameServiceRequest.serializer(), request)
+        val response = client.post("$baseUrl/game") {
             contentType(ContentType.Application.Json)
-            setBody(json.encodeToString(GameServiceRequest.serializer(), request))
-        }.body<Response>()
+            setBody(requestBody)
+        }
+        if (response.status.value >= 500) {
+            // TODO Error Handling: surface backend failures to the UI.
+            println("Game API request failed with ${response.status}: $requestBody")
+            val responseBody = response.bodyAsText()
+            if (responseBody.isNotBlank()) {
+                println("Game API response body: $responseBody")
+            }
+            error("Game API request failed with ${response.status}")
+        }
+        return response.body<Response>()
+    }
 
     override suspend fun login(username: String): String =
         postGameRequest<GameServiceResponse.Login>(

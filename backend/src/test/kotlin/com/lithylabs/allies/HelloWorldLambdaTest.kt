@@ -60,7 +60,7 @@ class HelloWorldLambdaTest {
             context = TestContext(),
         )
 
-        assertEquals(500, result.statusCode)
+        assertEquals(560, result.statusCode)
         assertEquals("*", result.headers?.get("Access-Control-Allow-Origin"))
     }
 }

@@ -6,7 +6,9 @@ class LoginMgr(
 ) {
     fun login(username: String): String {
         val trimmedUsername = username.trim()
-        require(trimmedUsername.isNotBlank()) { "Username must not be blank." }
+        if (trimmedUsername.isBlank()) {
+            ErrorCode.USERNAME_BLANK.raise()
+        }
         playerStore.getPlayerByName(trimmedUsername)?.let { existingPlayer ->
             return existingPlayer.id
         }

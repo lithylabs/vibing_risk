@@ -4,7 +4,7 @@ class InMemoryGameSetupStore : GameSetupStore {
     private val setups = mutableMapOf<String, GameSetup>()
 
     override fun getSetup(setupId: String): GameSetup =
-        setups[setupId] ?: error("Game setup $setupId was not found.")
+        setups[setupId] ?: ErrorCode.GAME_SETUP_NOT_FOUND.raise("setupId" to setupId)
 
     override fun storeSetup(setup: GameSetup) {
         setups[setup.id] = setup

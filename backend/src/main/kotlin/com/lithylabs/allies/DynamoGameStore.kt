@@ -10,8 +10,8 @@ import software.amazon.awssdk.services.dynamodb.model.*
 import java.net.*
 
 class DynamoGameStore(
-    private val gameTableName: String = ServerConfig.GameTable ?: error("GAME_TABLE_NAME must be configured"),
-    private val gameStepTableName: String = ServerConfig.GameStepTable ?: error("GAME_STEP_TABLE_NAME must be configured"),
+    private val gameTableName: String = ServerConfig.GameTable ?: ErrorCode.GAME_TABLE_MISSING.raise(),
+    private val gameStepTableName: String = ServerConfig.GameStepTable ?: ErrorCode.GAME_STEP_TABLE_MISSING.raise(),
     private val dynamoDbClient: DynamoDbClient = createClient(),
     private val json: Json = Json { classDiscriminator = "type" },
 ) : GameStore {
@@ -23,7 +23,7 @@ class DynamoGameStore(
                 .consistentRead(true)
                 .build()
         ).item().takeIf(Map<String, AttributeValue>::isNotEmpty)?.toGameEntity()
-            ?: error("Game $gameId was not found.")
+            ?: ErrorCode.GAME_NOT_FOUND.raise("gameId" to gameId)
 
     override fun getSteps(gameId: String): List<GameStepEntity> =
         dynamoDbClient.query(
@@ -70,8 +70,11 @@ class DynamoGameStore(
         steps: List<GameStepEntity>,
     ) {
         steps.forEach { step ->
-            check(step.gameId == gameId) {
-                "Step gameId ${step.gameId} does not match $gameId."
+            if (step.gameId != gameId) {
+                ErrorCode.STEP_GAME_MISMATCH.raise(
+                    "stepGameId" to step.gameId,
+                    "gameId" to gameId,
+                )
             }
             dynamoDbClient.putItem(
                 PutItemRequest.builder()
@@ -143,7 +146,7 @@ class DynamoGameStore(
 
         private fun createClient(): DynamoDbClient =
             DynamoDbClient.builder()
-                .region(Region.of(ServerConfig.AwsRegion ?: error("AWS_REGION must be configured")))
+                .region(Region.of(ServerConfig.AwsRegion ?: ErrorCode.AWS_REGION_MISSING.raise()))
                 .apply {
                     val endpoint = ServerConfig.DynamoDbEndpoint
                     if (!endpoint.isNullOrBlank()) {
