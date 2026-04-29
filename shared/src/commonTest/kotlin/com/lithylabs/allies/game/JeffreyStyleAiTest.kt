@@ -1,0 +1,164 @@
+package com.lithylabs.allies.game
+
+import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import kotlin.test.*
+
+class JeffreyStyleAiTest {
+    @Test
+    fun `constructor records last known action index in memory from new steps`() {
+        val firstStep = GameStep(
+            action = GameAction.StartGame(actionIndex = 0, playerId = 0),
+            gameState = testGameState(),
+        )
+        val secondStep = GameStep(
+            action = GameAction.EndDraft(actionIndex = 1, playerId = 0),
+            gameState = testGameState(
+                actions = listOf(GameAction.EndDraft(actionIndex = 0)),
+                startingResources = 0,
+            ),
+        )
+
+        val ai = JeffreyStyleAi(
+            mapConfig = testMapConfig(),
+            newGameSteps = listOf(firstStep, secondStep),
+            memory = JeffreyAiMemory(playerId = 0),
+        )
+
+        assertEquals(1, ai.currentMemory.lastKnownActionIndex)
+    }
+
+    @Test
+    fun `constructor requires at least one step to analyze and plan the turn`() {
+        val error = assertFailsWith<IllegalArgumentException> {
+            JeffreyStyleAi(
+                mapConfig = testMapConfig(),
+                newGameSteps = emptyList(),
+                memory = JeffreyAiMemory(playerId = 0, lastKnownActionIndex = 7),
+            )
+        }
+
+        assertEquals("JeffreyStyleAi requires at least one GameStep to initialize a turn.", error.message)
+    }
+
+    @Test
+    fun `without rules first and next step advance draft attack and fortify phases`() {
+        val draftState = testGameState(startingResources = 0)
+        val draftStep = GameStep(
+            action = GameAction.StartGame(actionIndex = 0, playerId = 0),
+            gameState = draftState,
+        )
+        val ai = JeffreyStyleAi(
+            mapConfig = testMapConfig(),
+            newGameSteps = listOf(draftStep),
+            memory = JeffreyAiMemory(playerId = 0),
+        )
+
+        assertEquals(
+            GameAction.EndDraft(actionIndex = 0),
+            ai.firstStep(),
+        )
+
+        val attackState = GameLogic.endDraft(draftState)
+        assertEquals(
+            GameAction.EndAttack(actionIndex = 1),
+            ai.nextStep(
+                GameStep(
+                    action = GameAction.EndDraft(actionIndex = 0, playerId = 0),
+                    gameState = attackState,
+                )
+            ),
+        )
+
+        val fortifyState = GameLogic.endAttack(attackState)
+        assertEquals(
+            GameAction.EndTurn(actionIndex = 2),
+            ai.nextStep(
+                GameStep(
+                    action = GameAction.EndAttack(actionIndex = 1, playerId = 0),
+                    gameState = fortifyState,
+                )
+            ),
+        )
+    }
+}
+
+class JeffreySituationAnalyzerTest {
+    @Test
+    fun `determines legal attacks from owned countries with more than one troop`() {
+        val analyzer = JeffreySituationAnalyzer()
+        val session = JeffreyAiSession(JeffreyAiMemory(playerId = 0))
+        val gameState = testGameState(
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = 0, troopCount = 3),
+                "b" to CountryState(ownerId = 1, troopCount = 1),
+                "c" to CountryState(ownerId = 0, troopCount = 1),
+            ),
+        )
+
+        analyzer.analyze(
+            session = session,
+            step = GameStep(
+                action = GameAction.StartGame(actionIndex = 0, playerId = 0),
+                gameState = gameState,
+            ),
+            mapConfig = testMapConfig(),
+        )
+
+        assertEquals(
+            listOf(
+                JeffreyLegalAttack(
+                    attackerCountry = "a",
+                    defenderCountry = "b",
+                    attackerTroops = 3,
+                    defenderTroops = 1,
+                    defenderPlayerId = 1,
+                )
+            ),
+            session.context?.legalAttacks,
+        )
+    }
+
+    @Test
+    fun `includes multiple legal enemy borders and excludes owned neighbors`() {
+        val analyzer = JeffreySituationAnalyzer()
+        val session = JeffreyAiSession(JeffreyAiMemory(playerId = 0))
+        val mapConfig = MapConfig(
+            width = 100.0,
+            height = 100.0,
+            countries = listOf(
+                MapCountryConfig(id = "a", name = "A", path = "", connectedCountries = listOf("b", "c", "d")),
+                MapCountryConfig(id = "b", name = "B", path = "", connectedCountries = listOf("a")),
+                MapCountryConfig(id = "c", name = "C", path = "", connectedCountries = listOf("a")),
+                MapCountryConfig(id = "d", name = "D", path = "", connectedCountries = listOf("a")),
+            ),
+        )
+        val gameState = testGameState(
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = 0, troopCount = 5),
+                "b" to CountryState(ownerId = 1, troopCount = 2),
+                "c" to CountryState(ownerId = 2, troopCount = 3),
+                "d" to CountryState(ownerId = 0, troopCount = 4),
+            ),
+        )
+
+        analyzer.analyze(
+            session = session,
+            step = GameStep(
+                action = GameAction.StartGame(actionIndex = 0, playerId = 0),
+                gameState = gameState,
+            ),
+            mapConfig = mapConfig,
+        )
+
+        assertEquals(
+            listOf(
+                JeffreyLegalAttack("a", "b", attackerTroops = 5, defenderTroops = 2, defenderPlayerId = 1),
+                JeffreyLegalAttack("a", "c", attackerTroops = 5, defenderTroops = 3, defenderPlayerId = 2),
+            ),
+            session.context?.legalAttacks,
+        )
+    }
+}
