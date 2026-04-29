@@ -4,6 +4,7 @@ import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import kotlin.random.*
 import kotlin.test.*
 
 class JeffreyStyleAiTest {
@@ -44,7 +45,29 @@ class JeffreyStyleAiTest {
     }
 
     @Test
-    fun `without rules first and next step advance draft attack and fortify phases`() {
+    fun `first step randomly drafts to an owned country when draft troops remain`() {
+        val draftState = testGameState(startingResources = 2)
+        val draftStep = GameStep(
+            action = GameAction.StartGame(actionIndex = 0, playerId = 0),
+            gameState = draftState,
+        )
+        val ai = JeffreyStyleAi(
+            mapConfig = testMapConfig(),
+            newGameSteps = listOf(draftStep),
+            memory = JeffreyAiMemory(playerId = 0),
+            actionCreator = JeffreyActionCreator(random = Random(1)),
+        )
+
+        val action = ai.firstStep()
+
+        assertTrue(action is GameAction.AdjustDraftTroops)
+        assertEquals(0, action.actionIndex)
+        assertEquals(1, action.numberTroops)
+        assertTrue(action.country in listOf("a", "c"))
+    }
+
+    @Test
+    fun `without feasible draft plan first and next step advance draft attack and fortify phases`() {
         val draftState = testGameState(startingResources = 0)
         val draftStep = GameStep(
             action = GameAction.StartGame(actionIndex = 0, playerId = 0),
@@ -160,5 +183,24 @@ class JeffreySituationAnalyzerTest {
             ),
             session.context?.legalAttacks,
         )
+    }
+
+    @Test
+    fun `includes draft facts for owned countries and remaining draft troops`() {
+        val analyzer = JeffreySituationAnalyzer()
+        val session = JeffreyAiSession(JeffreyAiMemory(playerId = 0))
+        val gameState = testGameState(startingResources = 3)
+
+        analyzer.analyze(
+            session = session,
+            step = GameStep(
+                action = GameAction.StartGame(actionIndex = 0, playerId = 0),
+                gameState = gameState,
+            ),
+            mapConfig = testMapConfig(),
+        )
+
+        assertEquals(3, session.context?.draftTroopsRemaining)
+        assertEquals(listOf("a", "c"), session.context?.ownedCountries)
     }
 }

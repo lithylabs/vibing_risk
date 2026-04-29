@@ -9,12 +9,14 @@ package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey
  */
 class JeffreyPlanCreator {
     /**
-     * Updates the session with a plan created from the current context and goals.
+     * Updates the session with plans created from the current context and goals.
      *
-     * Situation analysis must populate context before a plan can be created.
+     * Situation analysis must populate context before plans can be created.
      */
     fun createPlan(session: JeffreyAiSession) {
-        session.context ?: error("JeffreySituationAnalyzer must run before creating a plan.")
-        session.plan = JeffreyPlan()
+        val context = session.context ?: error("JeffreySituationAnalyzer must run before creating a plan.")
+        val plans = session.goals.map { goal -> goal.createPlan(context) }
+        // TODO: Sort plans by strategic priority once goals provide ranking signals.
+        session.plans = plans
     }
 }

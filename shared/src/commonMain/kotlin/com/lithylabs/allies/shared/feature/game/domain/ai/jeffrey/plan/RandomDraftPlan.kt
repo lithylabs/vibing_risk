@@ -1,0 +1,62 @@
+package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.plan
+
+import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import kotlin.math.*
+import kotlin.random.*
+
+/**
+ * Plan to place draft troops randomly across a set of candidate countries.
+ */
+class RandomDraftPlan(
+    val totalTroops: Int,
+    val candidateCountries: List<String>,
+) : JeffreyPlan {
+    private val maxTroopsPerCountry: Int
+    private var troopsPlaced: Int = 0
+    private val draftedTroopsByCountry: MutableMap<String, Int> = mutableMapOf()
+
+    init {
+        require(totalTroops > 0) { "RandomDraftPlan requires at least one troop." }
+        require(candidateCountries.isNotEmpty()) { "RandomDraftPlan requires at least one candidate country." }
+
+        maxTroopsPerCountry = max(
+            MIN_TROOPS_PER_COUNTRY,
+            ceil((totalTroops.toDouble() / candidateCountries.size) * TROOP_VARIANCE_MULTIPLIER).toInt(),
+        )
+    }
+
+    override fun isFeasible(context: JeffreyContext): Boolean =
+        context.phase == TurnPhase.Draft &&
+            context.draftTroopsRemaining > 0 &&
+            troopsPlaced < totalTroops &&
+            availableCandidates(context).isNotEmpty()
+
+    override fun createAction(
+        context: JeffreyContext,
+        random: Random,
+    ): GameAction {
+        val country = availableCandidates(context).random(random)
+        draftedTroopsByCountry[country] = (draftedTroopsByCountry[country] ?: 0) + 1
+        troopsPlaced += 1
+
+        return GameAction.AdjustDraftTroops(
+            actionIndex = context.nextActionIndex,
+            country = country,
+            numberTroops = 1,
+        )
+    }
+
+    /**
+     * Returns countries that are still valid targets under this plan.
+     */
+    private fun availableCandidates(context: JeffreyContext): List<String> =
+        candidateCountries
+            .filter { country -> country in context.ownedCountries }
+            .filter { country -> (draftedTroopsByCountry[country] ?: 0) < maxTroopsPerCountry }
+
+    private companion object {
+        const val MIN_TROOPS_PER_COUNTRY = 3
+        const val TROOP_VARIANCE_MULTIPLIER = 1.2
+    }
+}

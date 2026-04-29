@@ -48,6 +48,11 @@ class JeffreySituationAnalyzer {
         session.context = JeffreyContext(
             phase = gameState.phase,
             nextActionIndex = gameState.nextActionIndex,
+            draftTroopsRemaining = gameState.playerResources,
+            ownedCountries = ownedCountries(
+                gameState = gameState,
+                playerId = session.memory.playerId,
+            ),
             legalAttacks = legalAttacks(
                 gameState = gameState,
                 mapConfig = mapConfig,
@@ -68,6 +73,18 @@ class JeffreySituationAnalyzer {
             lastKnownActionIndex = step.action.actionIndex,
         )
     }
+
+    /**
+     * Identifies countries currently owned by [playerId].
+     */
+    private fun ownedCountries(
+        gameState: GameState,
+        playerId: Int,
+    ): List<String> =
+        gameState.map
+            .filterValues { country -> country.ownerId == playerId }
+            .keys
+            .toList()
 
     /**
      * Identifies attack options available to [playerId] in the supplied board state.
