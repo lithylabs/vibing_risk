@@ -11,19 +11,18 @@ class GameService(
 ) {
     fun createGame(
         gameId: String,
-        playerIds: List<Int>,
-        playerControllers: Map<Int, PlayerController>,
+        players: List<PlayerState>,
         mapConfig: MapConfig,
         initialTroopsPerPlayer: Int = 0,
     ): GameEntity {
         val resolvedInitialTroopsPerPlayer = initialTroopsPerPlayer.takeIf { it > 0 }
-            ?: GameLogic.initialTroopsPerPlayer(playerIds.size)
+            ?: GameLogic.initialTroopsPerPlayer(players.size)
+        val random = Random(gameId.hashCode())
         val initialGameState = GameLogic.initializeBoard(
             mapConfig = mapConfig,
-            playerIds = playerIds,
-            playerControllers = playerControllers,
+            players = players,
             initialTroopsPerPlayer = resolvedInitialTroopsPerPlayer,
-            random = Random(gameId.hashCode()),
+            random = random,
         )
         val initialSteps = GameMgr.createGame(initialGameState)
         val game = GameEntity(

@@ -17,9 +17,9 @@ data class PlayerSessionUiState(
         get() = steps.map(GameViewStep::action)
 
     val inputEnabled: Boolean =
-        !isActionPending &&
+            !isActionPending &&
             isActive &&
-        replayState == ReplayState.Idle &&
-            gameView.playerById.getValue(currentState.playerId).playerType == PlayerType.Human &&
+            replayState == ReplayState.Idle &&
+            gameView.playerById.getValue(currentState.playerId).controller.isHuman &&
             mode == ClientMode.Playing
 }

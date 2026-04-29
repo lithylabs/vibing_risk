@@ -197,8 +197,8 @@ private fun remoteGameView(
 ): GameView =
     GameView(
         players = listOf(
-            PlayerView(id = 0, colorPaletteIndex = 0, playerType = PlayerType.Human, cardCount = 0),
-            PlayerView(id = 1, colorPaletteIndex = 1, playerType = PlayerType.Human, cardCount = 0),
+            PlayerView(id = 0, colorPaletteIndex = 0, controller = PlayerController.Human, cardCount = 0),
+            PlayerView(id = 1, colorPaletteIndex = 1, controller = PlayerController.Human, cardCount = 0),
         ),
         map = mapOf(
             "a" to CountryView(ownerId = ownerOfA, troopCount = 1),

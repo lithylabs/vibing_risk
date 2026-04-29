@@ -7,3 +7,15 @@ enum class PlayerController {
     Human,
     RandomAi,
 }
+
+val PlayerController.displayName: String
+    get() = when (this) {
+        PlayerController.Human -> "Human"
+        PlayerController.RandomAi -> "Random AI"
+    }
+
+val PlayerController.isHuman: Boolean
+    get() = this == PlayerController.Human
+
+val PlayerController.isAi: Boolean
+    get() = !isHuman

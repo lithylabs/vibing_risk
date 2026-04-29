@@ -17,15 +17,15 @@ object RandomAi {
         actionHistory: List<GameAction> = emptyList(),
     ): GameState {
         val currentState = GameLogic.projectCurrentState(gameState)
-        require(gameState.players.getValue(currentState.playerId).controller == PlayerController.RandomAi) {
-            "Current player ${currentState.playerId} is not controlled by RandomAi."
+        require(gameState.player(currentState.currentPlayerId).controller == PlayerController.RandomAi) {
+            "Current player ${currentState.currentPlayerId} is not controlled by RandomAi."
         }
 
-        val playerId = currentState.playerId
+        val playerId = currentState.currentPlayerId
         var updatedState = gameState
         var updatedActions = actionHistory
         repeat(100) {
-            if (GameLogic.projectCurrentState(updatedState).playerId != playerId) {
+            if (GameLogic.projectCurrentState(updatedState).currentPlayerId != playerId) {
                 return updatedState
             }
             val applied = applyStepWithActions(
@@ -48,8 +48,8 @@ object RandomAi {
         actionHistory: List<GameAction> = emptyList(),
     ): RandomAiStep {
         val currentState = GameLogic.projectCurrentState(gameState)
-        require(gameState.players.getValue(currentState.playerId).controller == PlayerController.RandomAi) {
-            "Current player ${currentState.playerId} is not controlled by RandomAi."
+        require(gameState.player(currentState.currentPlayerId).controller == PlayerController.RandomAi) {
+            "Current player ${currentState.currentPlayerId} is not controlled by RandomAi."
         }
 
         return when (currentState.phase) {
@@ -97,9 +97,9 @@ object RandomAi {
             )
         }
 
-        if (currentState.resources > 0) {
+        if (currentState.playerResources > 0) {
             val ownedCountryIds = currentState.map
-                .filterValues { it.ownerId == currentState.playerId }
+                .filterValues { it.ownerId == currentState.currentPlayerId }
                 .keys
                 .toList()
             if (ownedCountryIds.isNotEmpty()) {
@@ -146,10 +146,10 @@ object RandomAi {
     ): GameAction.AttackCountry? {
         val currentState = GameLogic.projectCurrentState(gameState)
         val attacks = currentState.map
-            .filterValues { it.ownerId == currentState.playerId && it.troopCount > 1 }
+            .filterValues { it.ownerId == currentState.currentPlayerId && it.troopCount > 1 }
             .flatMap { (sourceCountryId, _) ->
                 MapLogic.adjacentCountryIds(mapConfig, sourceCountryId)
-                    .filter { targetCountryId -> currentState.map[targetCountryId]?.ownerId != currentState.playerId }
+                    .filter { targetCountryId -> currentState.map[targetCountryId]?.ownerId != currentState.currentPlayerId }
                     .map { targetCountryId -> sourceCountryId to targetCountryId }
             }
         val (sourceCountryId, targetCountryId) = attacks.randomOrNull(random) ?: return null

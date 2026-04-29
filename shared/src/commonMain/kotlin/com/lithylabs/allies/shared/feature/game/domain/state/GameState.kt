@@ -6,23 +6,21 @@ import kotlinx.serialization.*
 
 @Serializable
 data class GameState(
-    val players: Map<Int, PlayerState>,
-    val playerOrder: List<Int> = players.keys.toList(),
+    val nextActionIndex: Int = 0,
+    val players: List<PlayerState>,
     val map: Map<String, CountryState>,
-    val turnIndex: Int,
-    val roundNumber: Int,
-    val currentPlayerId: Int,
-    val phase: TurnPhase,
-    val resources: Int,
-    val resourceGain: Int,
     val cardDeck: List<RiskCard> = emptyList(),
     val cardDiscards: List<RiskCard> = emptyList(),
-    val cardHands: Map<Int, List<RiskCard>> = players.keys.associateWith { emptyList() },
     val nextCardTradeBonus: Int = 4,
-    val nextActionIndex: Int = 0,
-    val hasFortifiedThisTurn: Boolean = false,
-    val conqueredCountryThisTurn: Boolean = false,
+    val turnIndex: Int,
+    val roundNumber: Int,
+    val phase: TurnPhase,
+    val currentPlayerId: Int,
+    val playerResources: Int,
+    val playerResourceGain: Int,
+    val playerConquered: Boolean = false,
+    val playerFortified: Boolean = false,
 ) {
-    val playerId: Int
-        get() = currentPlayerId
+    fun player(playerId: Int): PlayerState =
+        players.first { it.id == playerId }
 }

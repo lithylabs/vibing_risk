@@ -6,6 +6,7 @@ import kotlinx.serialization.*
 data class PlayerView(
     val id: Int,
     val colorPaletteIndex: Int,
-    val playerType: PlayerType,
+    val controller: PlayerController,
     val cardCount: Int,
+    val name: String = "Player ${id + 1}",
 )

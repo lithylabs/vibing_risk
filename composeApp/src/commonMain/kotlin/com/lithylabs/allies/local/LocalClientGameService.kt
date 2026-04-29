@@ -24,19 +24,17 @@ class LocalClientGameService(
         numberAis: Int,
         mapConfig: MapConfig = DefaultMapConfig.value,
     ): String {
-        val playerIds = listOf(playerId) + generateAiPlayerIds(
-            localPlayerId = playerId,
-            aiCount = numberAis,
-        )
-        val playerControllers = playerIds.associateWith { resolvedPlayerId ->
-            if (resolvedPlayerId == playerId) PlayerController.Human else PlayerController.RandomAi
-        }
         val gameId = generateGameId()
+        val random = Random(gameId.hashCode())
+        val players = GamePlayerFactory.createPlayers(
+            humanIds = listOf(playerId),
+            aiControllers = List(numberAis) { PlayerController.RandomAi },
+            random = random,
+        )
         val initialGameState = GameLogic.initializeBoard(
             mapConfig = mapConfig,
-            playerIds = playerIds,
-            playerControllers = playerControllers,
-            random = Random(gameId.hashCode()),
+            players = players,
+            random = random,
         )
         activeGame = LocalGameHandle(
             gameId = gameId,
@@ -158,17 +156,4 @@ class LocalClientGameService(
         return gameId
     }
 
-    private fun generateAiPlayerIds(
-        localPlayerId: Int,
-        aiCount: Int,
-    ): List<Int> = buildList {
-        var nextPlayerId = 0
-        repeat(aiCount) {
-            while (nextPlayerId == localPlayerId || nextPlayerId in this) {
-                nextPlayerId++
-            }
-            add(nextPlayerId)
-            nextPlayerId++
-        }
-    }
 }

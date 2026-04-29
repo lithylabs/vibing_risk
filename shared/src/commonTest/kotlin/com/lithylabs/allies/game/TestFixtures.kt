@@ -41,18 +41,17 @@ fun testGameState(
     startingResources: Int = 3,
 ): GameState {
     var gameState = GameState(
-        players = mapOf(
-            0 to PlayerState(id = 0, colorPaletteIndex = 0),
-            1 to PlayerState(id = 1, colorPaletteIndex = 1),
+        players = listOf(
+            PlayerState(id = 0, colorPaletteIndex = 0),
+            PlayerState(id = 1, colorPaletteIndex = 1),
         ),
-        playerOrder = listOf(0, 1),
         map = countries,
         turnIndex = 0,
         roundNumber = 1,
         currentPlayerId = 0,
         phase = TurnPhase.Draft,
-        resources = startingResources,
-        resourceGain = 3,
+        playerResources = startingResources,
+        playerResourceGain = 3,
     )
     var actionHistory = emptyList<GameAction>()
     actions.forEach { action ->

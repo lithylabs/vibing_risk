@@ -12,13 +12,13 @@ object GameMgr {
         viewerPlayerId: Int,
     ): GameView =
         GameView(
-            players = gameState.playerOrder.map { playerId ->
-                val player = gameState.players.getValue(playerId)
+            players = gameState.players.map { player ->
                 PlayerView(
                     id = player.id,
                     colorPaletteIndex = player.colorPaletteIndex,
-                    playerType = player.playerType,
-                    cardCount = gameState.cardHands[playerId].orEmpty().size,
+                    controller = player.controller,
+                    cardCount = player.cards.size,
+                    name = player.name,
                 )
             },
             map = gameState.map.mapValues { (_, country) ->
@@ -32,13 +32,13 @@ object GameMgr {
             roundNumber = gameState.roundNumber,
             currentPlayerId = gameState.currentPlayerId,
             phase = gameState.phase,
-            resources = gameState.resources,
-            resourceGain = gameState.resourceGain,
+            resources = gameState.playerResources,
+            resourceGain = gameState.playerResourceGain,
             nextCardTradeBonus = gameState.nextCardTradeBonus,
-            visibleCards = gameState.cardHands[viewerPlayerId].orEmpty(),
+            visibleCards = gameState.player(viewerPlayerId).cards,
             nextActionIndex = gameState.nextActionIndex,
-            hasFortifiedThisTurn = gameState.hasFortifiedThisTurn,
-            conqueredCountryThisTurn = gameState.conqueredCountryThisTurn,
+            hasFortifiedThisTurn = gameState.playerFortified,
+            conqueredCountryThisTurn = gameState.playerConquered,
         )
 
     fun toViewSteps(
@@ -225,7 +225,11 @@ object GameMgr {
 
     private fun isCurrentPlayerAi(gameState: GameState): Boolean {
         val currentState = GameLogic.projectCurrentState(gameState)
-        return gameState.players.getValue(currentState.playerId).playerType == PlayerType.AI
+        val activePlayerCount = currentState.map.values
+            .map { country -> country.ownerId }
+            .toSet()
+            .size
+        return activePlayerCount > 1 && gameState.player(currentState.currentPlayerId).controller.isAi
     }
 
     private fun turnPlayerIdFor(action: GameAction, currentTurnPlayerId: Int): Int =

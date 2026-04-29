@@ -1,5 +1,6 @@
 package com.lithylabs.allies.shared.service
 
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
@@ -99,19 +100,15 @@ class SetupMgr(
             humanGamePlayerIds.size >= 4 -> 0
             else -> REMOTE_PLAYER_TARGET - humanGamePlayerIds.size
         }
-        val aiPlayerIds = generateAiPlayerIds(
-            occupiedPlayerIds = humanGamePlayerIds.toSet(),
-            aiCount = aiCount,
-        )
-        val playerIds = humanGamePlayerIds + aiPlayerIds
-        val playerControllers = playerIds.associateWith { playerId ->
-            if (playerId in humanGamePlayerIds) PlayerController.Human else PlayerController.RandomAi
-        }
         val gameId = nextGameId()
+        val players = GamePlayerFactory.createPlayers(
+            humanIds = humanGamePlayerIds,
+            aiControllers = List(aiCount) { PlayerController.RandomAi },
+            random = kotlin.random.Random(gameId.hashCode()),
+        )
         gameService.createGame(
             gameId = gameId,
-            playerIds = playerIds,
-            playerControllers = playerControllers,
+            players = players,
             mapConfig = defaultMapConfig,
         )
         return setup.copy(
@@ -121,17 +118,4 @@ class SetupMgr(
         ).also(gameSetupStore::storeSetup)
     }
 
-    private fun generateAiPlayerIds(
-        occupiedPlayerIds: Set<Int>,
-        aiCount: Int,
-    ): List<Int> = buildList {
-        var nextPlayerId = 0
-        repeat(aiCount) {
-            while (nextPlayerId in occupiedPlayerIds || nextPlayerId in this) {
-                nextPlayerId++
-            }
-            add(nextPlayerId)
-            nextPlayerId++
-        }
-    }
 }

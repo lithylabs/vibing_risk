@@ -37,7 +37,7 @@ class GameControllerTest {
         val initialState = testGameState(startingResources = 3)
         val draftState = initialState.copy(
             map = initialState.map + ("a" to CountryState(ownerId = 0, troopCount = 4)),
-            resources = 2,
+            playerResources = 2,
         )
         val joinedState = JoinedGameState(
             gameId = "test",
@@ -225,8 +225,13 @@ class GameControllerTest {
     fun `active session replays non local updates instead of jumping to latest`() = runTest {
         val initialState = testGameState(startingResources = 0).copy(
             phase = TurnPhase.Fortify,
-            players = testGameState(startingResources = 0).players +
-                (1 to PlayerState(id = 1, colorPaletteIndex = 1, controller = PlayerController.RandomAi)),
+            players = testGameState(startingResources = 0).players.map { player ->
+                if (player.id == 1) {
+                    PlayerState(id = 1, colorPaletteIndex = 1, controller = PlayerController.RandomAi)
+                } else {
+                    player
+                }
+            },
         )
         val aiTurnState = initialState.copy(
             currentPlayerId = 1,
@@ -425,20 +430,19 @@ private fun testGameState(
         "a" to CountryState(ownerId = 0, troopCount = 3),
         "b" to CountryState(ownerId = 1, troopCount = 1),
     )
-    val players = mapOf(
-        0 to PlayerState(id = 0, colorPaletteIndex = 0, controller = PlayerController.Human),
-        1 to PlayerState(id = 1, colorPaletteIndex = 1, controller = PlayerController.Human),
+    val players = listOf(
+        PlayerState(id = 0, colorPaletteIndex = 0, controller = PlayerController.Human),
+        PlayerState(id = 1, colorPaletteIndex = 1, controller = PlayerController.Human),
     )
     return GameState(
         players = players,
         map = countries,
-        playerOrder = listOf(0, 1),
         currentPlayerId = 0,
         roundNumber = 1,
         turnIndex = 0,
         phase = TurnPhase.Draft,
-        resources = startingResources,
-        resourceGain = startingResources,
+        playerResources = startingResources,
+        playerResourceGain = startingResources,
         nextCardTradeBonus = 4,
     )
 }

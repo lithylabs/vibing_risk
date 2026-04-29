@@ -8,17 +8,19 @@ fun GameView.toOptimisticGameState(
     viewerPlayerId: Int = currentPlayerId,
 ): GameState =
     GameState(
-        players = players.associate { player ->
-            player.id to PlayerState(
+        players = players.map { player ->
+            PlayerState(
                 id = player.id,
                 colorPaletteIndex = player.colorPaletteIndex,
-                controller = when (player.playerType) {
-                    PlayerType.Human -> PlayerController.Human
-                    PlayerType.AI -> PlayerController.RandomAi
+                name = player.name,
+                controller = player.controller,
+                cards = if (player.id == viewerPlayerId) {
+                    visibleCards
+                } else {
+                    unknownCards(player)
                 },
             )
         },
-        playerOrder = players.map(PlayerView::id),
         map = map.mapValues { (_, country) ->
             CountryState(
                 ownerId = country.ownerId,
@@ -30,19 +32,12 @@ fun GameView.toOptimisticGameState(
         roundNumber = roundNumber,
         currentPlayerId = currentPlayerId,
         phase = phase,
-        resources = resources,
-        resourceGain = resourceGain,
-        cardHands = players.associate { player ->
-            player.id to if (player.id == viewerPlayerId) {
-                visibleCards
-            } else {
-                unknownCards(player)
-            }
-        },
+        playerResources = resources,
+        playerResourceGain = resourceGain,
         nextCardTradeBonus = nextCardTradeBonus,
         nextActionIndex = nextActionIndex,
-        hasFortifiedThisTurn = hasFortifiedThisTurn,
-        conqueredCountryThisTurn = conqueredCountryThisTurn,
+        playerFortified = hasFortifiedThisTurn,
+        playerConquered = conqueredCountryThisTurn,
     )
 
 private fun unknownCards(player: PlayerView): List<RiskCard> =

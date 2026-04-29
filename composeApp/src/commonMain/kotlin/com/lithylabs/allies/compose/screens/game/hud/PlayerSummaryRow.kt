@@ -68,9 +68,5 @@ internal fun PlayerSummaryRow(
 }
 
 private fun playerSummaryName(player: PlayerView): String {
-    val controllerLabel = when (player.playerType) {
-        PlayerType.Human -> "Human"
-        PlayerType.AI -> "AI"
-    }
-    return "Player ${player.id + 1} $controllerLabel"
+    return player.name
 }
