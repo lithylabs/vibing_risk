@@ -141,8 +141,12 @@ object GameMgr {
                 "AI processing exceeded $MAX_AI_ACTIONS_PER_SUBMISSION actions."
             }
 
-            val action = when (val step = RandomAi.nextStep(
-                gameState = steps.last().gameState,
+            val gameState = steps.last().gameState
+            val currentPlayerId = GameLogic.projectCurrentState(gameState).currentPlayerId
+            val ai = gameState.player(currentPlayerId).controller.ai
+                ?: error("Current player $currentPlayerId is not controlled by an AI.")
+            val action = when (val step = ai.nextStep(
+                gameState = gameState,
                 mapConfig = mapConfig,
                 random = random,
                 actionHistory = steps.map(GameStep::action),
@@ -229,7 +233,7 @@ object GameMgr {
             .map { country -> country.ownerId }
             .toSet()
             .size
-        return activePlayerCount > 1 && gameState.player(currentState.currentPlayerId).controller.isAi
+        return activePlayerCount > 1 && gameState.player(currentState.currentPlayerId).controller.isAi()
     }
 
     private fun turnPlayerIdFor(action: GameAction, currentTurnPlayerId: Int): Int =

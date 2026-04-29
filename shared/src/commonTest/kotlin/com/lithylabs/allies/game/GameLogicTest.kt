@@ -256,6 +256,36 @@ class GameLogicTest {
     }
 
     @Test
+    fun `continent ai uses random ai behavior for now`() {
+        val gameState = testGameState(startingResources = 1).copy(
+            players = listOf(
+                PlayerState(
+                    id = 0,
+                    colorPaletteIndex = 0,
+                    controller = PlayerController.ContinentAi,
+                ),
+                PlayerState(
+                    id = 1,
+                    colorPaletteIndex = 1,
+                ),
+            ),
+        )
+        val mapConfig = testMapConfig().copy(
+            countries = testMapConfig().countries.map { it.copy(connectedCountries = emptyList()) },
+        )
+
+        val updatedState = RandomAi.playTurn(
+            gameState = gameState,
+            mapConfig = mapConfig,
+            random = Random(1),
+        )
+        val currentState = GameLogic.projectCurrentState(updatedState)
+
+        assertEquals(1, currentState.currentPlayerId)
+        assertEquals(TurnPhase.Draft, currentState.phase)
+    }
+
+    @Test
     fun `resource gain includes controlled continent bonuses when starting next turn`() {
         val mapConfig = testMapConfig().copy(
             continents = listOf(

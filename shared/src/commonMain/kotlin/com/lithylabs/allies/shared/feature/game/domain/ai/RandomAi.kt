@@ -7,7 +7,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 import kotlin.random.*
 
-object RandomAi {
+object RandomAi : Ai {
     private const val MAX_ATTACKS_PER_TURN = 3
 
     fun playTurn(
@@ -17,8 +17,8 @@ object RandomAi {
         actionHistory: List<GameAction> = emptyList(),
     ): GameState {
         val currentState = GameLogic.projectCurrentState(gameState)
-        require(gameState.player(currentState.currentPlayerId).controller == PlayerController.RandomAi) {
-            "Current player ${currentState.currentPlayerId} is not controlled by RandomAi."
+        require(gameState.player(currentState.currentPlayerId).controller.isAi()) {
+            "Current player ${currentState.currentPlayerId} is not controlled by an AI."
         }
 
         val playerId = currentState.currentPlayerId
@@ -41,15 +41,15 @@ object RandomAi {
         return updatedState
     }
 
-    fun nextStep(
+    override fun nextStep(
         gameState: GameState,
         mapConfig: MapConfig,
-        random: Random = Random.Default,
-        actionHistory: List<GameAction> = emptyList(),
+        random: Random,
+        actionHistory: List<GameAction>,
     ): RandomAiStep {
         val currentState = GameLogic.projectCurrentState(gameState)
-        require(gameState.player(currentState.currentPlayerId).controller == PlayerController.RandomAi) {
-            "Current player ${currentState.currentPlayerId} is not controlled by RandomAi."
+        require(gameState.player(currentState.currentPlayerId).controller.isAi()) {
+            "Current player ${currentState.currentPlayerId} is not controlled by an AI."
         }
 
         return when (currentState.phase) {

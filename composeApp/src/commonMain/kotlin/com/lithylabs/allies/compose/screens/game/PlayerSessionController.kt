@@ -268,7 +268,7 @@ class PlayerSessionControllerImpl(
         val nextActionIndex = visibleActionIndex + 1
         val nextStep = latestSteps.firstOrNull { it.action.actionIndex == nextActionIndex } ?: return null
         val nextPlayerController = nextStep.view.playerById[nextStep.action.playerId]?.controller
-        val delayDuration = if (nextPlayerController?.isAi == true) {
+        val delayDuration = if (nextPlayerController?.isAi() == true) {
             coordinator?.playbackSpeed?.aiActionDelay ?: PlaybackSpeed.Normal.aiActionDelay
         } else {
             Duration.ZERO

@@ -30,6 +30,7 @@ object PlayerNames {
         controller: PlayerController,
     ): String = when (controller) {
         PlayerController.Human -> "Player ${playerId + 1}"
-        PlayerController.RandomAi -> "General ${generalNames[colorPaletteIndex % generalNames.size]} (${controller.displayName})"
+        PlayerController.RandomAi,
+        PlayerController.ContinentAi -> "General ${generalNames[colorPaletteIndex % generalNames.size]} (${controller.displayName})"
     }
 }

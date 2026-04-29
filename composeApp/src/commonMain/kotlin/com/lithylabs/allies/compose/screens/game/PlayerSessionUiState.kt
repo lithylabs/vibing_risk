@@ -20,6 +20,6 @@ data class PlayerSessionUiState(
             !isActionPending &&
             isActive &&
             replayState == ReplayState.Idle &&
-            gameView.playerById.getValue(currentState.playerId).controller.isHuman &&
+            gameView.playerById.getValue(currentState.playerId).controller.isHuman() &&
             mode == ClientMode.Playing
 }
