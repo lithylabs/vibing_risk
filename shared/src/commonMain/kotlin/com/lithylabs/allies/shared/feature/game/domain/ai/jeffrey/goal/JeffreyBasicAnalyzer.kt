@@ -2,6 +2,7 @@ package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.rule.helper.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
@@ -16,6 +17,10 @@ data object JeffreyBasicAnalyzer : AiAnalyzer<JeffreyAiSession> {
         mapConfig: MapConfig,
     ) {
         val gameState = step.gameState
+        val mapHelper = MapHelper(
+            gameState = gameState,
+            mapConfig = mapConfig,
+        )
         session.context.phase = gameState.phase
         session.context.nextActionIndex = gameState.nextActionIndex
         session.context.draftTroopsRemaining = gameState.playerResources
@@ -24,7 +29,7 @@ data object JeffreyBasicAnalyzer : AiAnalyzer<JeffreyAiSession> {
             playerId = session.memory.playerId,
         )
         session.context.ownedCountriesByPlayer.clear()
-        ownedCountriesByPlayer(gameState).forEach { (playerId, countryIds) ->
+        mapHelper.ownedCountriesByPlayer().forEach { (playerId, countryIds) ->
             session.context.ownedCountriesByPlayer[playerId] = countryIds.toMutableList()
         }
     }
@@ -42,16 +47,4 @@ data object JeffreyBasicAnalyzer : AiAnalyzer<JeffreyAiSession> {
             0
         }
 
-    /**
-     * Groups currently owned countries by player.
-     */
-    private fun ownedCountriesByPlayer(
-        gameState: GameState,
-    ): Map<Int, List<String>> =
-        gameState.map
-            .entries
-            .groupBy(
-                keySelector = { (_, country) -> country.ownerId },
-                valueTransform = { (countryId, _) -> countryId },
-            )
 }

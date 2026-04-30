@@ -2,7 +2,7 @@ package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
-import com.lithylabs.allies.shared.feature.game.domain.logic.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.rule.helper.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.math.*
@@ -17,9 +17,14 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
         mapConfig: MapConfig,
     ) {
         val gameState = step.gameState
+        val mapHelper = MapHelper(
+            gameState = gameState,
+            mapConfig = mapConfig,
+        )
         val claims = continentClaims(
             gameState = gameState,
             mapConfig = mapConfig,
+            mapHelper = mapHelper,
         ).filter { claim -> claim.strength > MIN_CLAIM_STRENGTH }
 
         session.context.continentClaims.clear()
@@ -37,19 +42,22 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
     private fun continentClaims(
         gameState: GameState,
         mapConfig: MapConfig,
+        mapHelper: MapHelper,
     ): List<JeffreyContinentClaim> =
         mapConfig.continents.flatMap { continent ->
-            val nearbyCountryIds = nearbyCountryIds(
-                mapConfig = mapConfig,
-                continentCountryIds = continent.countryIds.toSet(),
+            val nearbyCountryIds = mapHelper.countryIdsWithinDistance(
+                countryIds = continent.countryIds.toSet(),
+                distance = NEARBY_COUNTRY_DISTANCE,
             )
             val playerTroops = gameState.players.associate { player ->
-                val insideTroops = continent.countryIds.sumOf { countryId ->
-                    gameState.map[countryId]?.troopsFor(player.id) ?: 0
-                }
-                val nearbyTroops = nearbyCountryIds.sumOf { countryId ->
-                    gameState.map[countryId]?.troopsFor(player.id) ?: 0
-                }
+                val insideTroops = mapHelper.troopCountOwnedByPlayer(
+                    countryIds = continent.countryIds,
+                    playerId = player.id,
+                )
+                val nearbyTroops = mapHelper.troopCountOwnedByPlayer(
+                    countryIds = nearbyCountryIds,
+                    playerId = player.id,
+                )
 
                 player.id to ClaimTroops(
                     insideTroops = insideTroops,
@@ -59,6 +67,10 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
 
             gameState.players.map { player ->
                 val troops = playerTroops.getValue(player.id)
+                val isOwned = mapHelper.areAllOwnedBy(
+                    countryIds = continent.countryIds,
+                    playerId = player.id,
+                )
                 JeffreyContinentClaim(
                     continentId = continent.id,
                     playerId = player.id,
@@ -66,48 +78,23 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
                     nearbyTroops = troops.nearbyTroops,
                     strength = claimStrength(
                         playerId = player.id,
-                        continent = continent,
-                        countries = gameState.map,
+                        isOwned = isOwned,
                         playerTroops = playerTroops,
                     ),
-                    isOwned = isOwned(
-                        continent = continent,
-                        countries = gameState.map,
-                        playerId = player.id,
-                    ),
+                    isOwned = isOwned,
                 )
             }
         }
-
-    /**
-     * Finds countries one or two moves away from the continent border.
-     */
-    private fun nearbyCountryIds(
-        mapConfig: MapConfig,
-        continentCountryIds: Set<String>,
-    ): Set<String> {
-        val oneAway = continentCountryIds
-            .flatMap { countryId -> MapLogic.adjacentCountryIds(mapConfig, countryId) }
-            .filterNot { countryId -> countryId in continentCountryIds }
-            .toSet()
-        val twoAway = oneAway
-            .flatMap { countryId -> MapLogic.adjacentCountryIds(mapConfig, countryId) }
-            .filterNot { countryId -> countryId in continentCountryIds }
-            .toSet()
-
-        return oneAway + twoAway
-    }
 
     /**
      * Converts continent presence into a 0-100 claim signal.
      */
     private fun claimStrength(
         playerId: Int,
-        continent: ContinentConfig,
-        countries: Map<String, CountryState>,
+        isOwned: Boolean,
         playerTroops: Map<Int, ClaimTroops>,
     ): Int {
-        if (isOwned(continent, countries, playerId)) {
+        if (isOwned) {
             return OWNED_CLAIM_STRENGTH
         }
 
@@ -136,20 +123,6 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
         }
     }
 
-    /**
-     * Returns whether [playerId] owns every country in [continent].
-     */
-    private fun isOwned(
-        continent: ContinentConfig,
-        countries: Map<String, CountryState>,
-        playerId: Int,
-    ): Boolean =
-        continent.countryIds.isNotEmpty() &&
-            continent.countryIds.all { countryId -> countries[countryId]?.ownerId == playerId }
-
-    private fun CountryState.troopsFor(playerId: Int): Int =
-        if (ownerId == playerId) troopCount else 0
-
     private data class ClaimTroops(
         val insideTroops: Int,
         val nearbyTroops: Int,
@@ -163,4 +136,5 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
     private const val NEARBY_ONLY_CLAIM_CAP = 49
     private const val NO_CLAIM_STRENGTH = 0
     private const val NEARBY_TROOP_WEIGHT = 0.5
+    private const val NEARBY_COUNTRY_DISTANCE = 2
 }
