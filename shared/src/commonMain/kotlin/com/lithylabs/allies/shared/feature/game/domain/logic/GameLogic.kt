@@ -380,13 +380,35 @@ object GameLogic {
             requireCanAttack(currentState, mapConfig, action.attackerCountry, action.defenderCountry)
             val attackerState = currentState.map.getValue(action.attackerCountry)
             val defenderState = currentState.map.getValue(action.defenderCountry)
-            val resolvedAttack = AttackResolver.resolve(
+            val availableAttackers = attackerState.troopCount - 1
+            val combatResult = CombatHandler.getResult(
+                attackerTotal = availableAttackers,
+                defenderTotal = defenderState.troopCount,
+                random = random,
+            )
+            val attackerLosses = if (combatResult.attackerWon) {
+                combatResult.attackerLosses.coerceAtMost(availableAttackers - 1)
+            } else {
+                combatResult.attackerLosses
+            }
+            val resolvedAttack = GameAction.AttackCountry(
                 actionIndex = action.actionIndex,
                 attackerCountry = action.attackerCountry,
                 defenderCountry = action.defenderCountry,
                 attackerTroops = attackerState.troopCount,
                 defenderTroops = defenderState.troopCount,
-                random = random,
+                availableAttackers = availableAttackers,
+                combatTroops = availableAttackers,
+                winProbability = combatResult.percentWin / 100.0,
+                randomRoll = combatResult.randomRoll / 100.0,
+                attackerLosses = attackerLosses,
+                defenderLosses = combatResult.defenderLosses,
+                conquered = combatResult.attackerWon,
+                movedTroops = if (combatResult.attackerWon) {
+                    attackerState.troopCount - attackerLosses - 1
+                } else {
+                    0
+                },
             )
             val transfer = eliminatedPlayerCardTransfer(gameState, currentState, resolvedAttack)
             resolvedAttack.copy(

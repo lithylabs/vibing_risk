@@ -350,7 +350,7 @@ class GameLogicTest {
         assertEquals(1, attackAction.defenderTroops)
         assertEquals(2, attackAction.availableAttackers)
         assertEquals(2, attackAction.combatTroops)
-        assertEquals(1.0, attackAction.winProbability)
+        assertEquals(0.76, attackAction.winProbability, absoluteTolerance = 0.01)
         assertEquals(1, attackAction.defenderLosses)
         assertEquals(2, attackAction.attackerLosses + attackAction.movedTroops)
         assertEquals(0, currentState.map.getValue("b").ownerId)
@@ -359,7 +359,7 @@ class GameLogicTest {
     }
 
     @Test
-    fun `attack caps combat troops at two times defender troops`() {
+    fun `attack uses all available troops as combat troops`() {
         val countries = linkedMapOf(
             "a" to CountryState(ownerId = 0, troopCount = 201),
             "b" to CountryState(ownerId = 1, troopCount = 10),
@@ -387,7 +387,7 @@ class GameLogicTest {
 
         assertTrue(attackAction.conquered)
         assertEquals(200, attackAction.availableAttackers)
-        assertEquals(20, attackAction.combatTroops)
+        assertEquals(200, attackAction.combatTroops)
         assertEquals(1.0, attackAction.winProbability)
         assertEquals(10, attackAction.defenderLosses)
         assertEquals(200, attackAction.attackerLosses + attackAction.movedTroops)
