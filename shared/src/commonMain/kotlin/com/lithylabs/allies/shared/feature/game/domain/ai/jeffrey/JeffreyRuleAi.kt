@@ -27,6 +27,7 @@ class JeffreyRuleAi(
         JeffreyBasicAnalyzer,
         JeffreyContinentGoal,
         JeffreyDraftRandomlyGoal,
+        JeffreyKillGoal,
         JeffreyLegalAttackGoalAnalyzer,
     ),
     random: Random = Random.Default,

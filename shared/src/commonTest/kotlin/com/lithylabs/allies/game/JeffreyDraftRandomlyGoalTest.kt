@@ -15,7 +15,7 @@ class JeffreyDraftRandomlyGoalTest {
                 phase = TurnPhase.Draft,
                 nextActionIndex = 0,
                 draftTroopsRemaining = 2,
-                ownedCountries = listOf("a"),
+                ownedCountriesByPlayer = mutableMapOf(0 to mutableListOf("a")),
             ),
         )
 
@@ -32,7 +32,7 @@ class JeffreyDraftRandomlyGoalTest {
                 phase = TurnPhase.Draft,
                 nextActionIndex = 0,
                 draftTroopsRemaining = 0,
-                ownedCountries = listOf("a", "b"),
+                ownedCountriesByPlayer = mutableMapOf(0 to mutableListOf("a", "b")),
             ),
         )
 

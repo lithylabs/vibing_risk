@@ -22,7 +22,8 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
             mapConfig = mapConfig,
         ).filter { claim -> claim.strength > MIN_CLAIM_STRENGTH }
 
-        session.context.continentClaims = claims
+        session.context.continentClaims.clear()
+        session.context.continentClaims.addAll(claims)
         session.context.pickedContinentClaim = claims
             .filter { claim -> claim.playerId == session.memory.playerId }
             .maxByOrNull { claim -> claim.strength }

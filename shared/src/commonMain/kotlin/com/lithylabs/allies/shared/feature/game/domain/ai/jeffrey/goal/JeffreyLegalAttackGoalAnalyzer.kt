@@ -16,10 +16,13 @@ object JeffreyLegalAttackGoalAnalyzer : AiAnalyzer<JeffreyAiSession> {
         mapConfig: MapConfig,
     ) {
         val gameState = step.gameState
-        session.context.legalAttacks = legalAttacks(
-            gameState = gameState,
-            mapConfig = mapConfig,
-            playerId = session.memory.playerId,
+        session.context.legalAttacks.clear()
+        session.context.legalAttacks.addAll(
+            legalAttacks(
+                gameState = gameState,
+                mapConfig = mapConfig,
+                playerId = session.memory.playerId,
+            )
         )
     }
 

@@ -18,21 +18,22 @@ data object JeffreyBasicAnalyzer : AiAnalyzer<JeffreyAiSession> {
         session.context.phase = gameState.phase
         session.context.nextActionIndex = gameState.nextActionIndex
         session.context.draftTroopsRemaining = gameState.playerResources
-        session.context.ownedCountries = ownedCountries(
-            gameState = gameState,
-            playerId = session.memory.playerId,
-        )
+        session.context.ownedCountriesByPlayer.clear()
+        ownedCountriesByPlayer(gameState).forEach { (playerId, countryIds) ->
+            session.context.ownedCountriesByPlayer[playerId] = countryIds.toMutableList()
+        }
     }
 
     /**
-     * Identifies countries currently owned by [playerId].
+     * Groups currently owned countries by player.
      */
-    private fun ownedCountries(
+    private fun ownedCountriesByPlayer(
         gameState: GameState,
-        playerId: Int,
-    ): List<String> =
+    ): Map<Int, List<String>> =
         gameState.map
-            .filterValues { country -> country.ownerId == playerId }
-            .keys
-            .toList()
+            .entries
+            .groupBy(
+                keySelector = { (_, country) -> country.ownerId },
+                valueTransform = { (countryId, _) -> countryId },
+            )
 }

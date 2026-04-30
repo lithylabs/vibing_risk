@@ -202,7 +202,13 @@ class JeffreyGoalAnalyzerTest {
         )
 
         assertEquals(3, session.context.draftTroopsRemaining)
-        assertEquals(listOf("a", "c"), session.context.ownedCountries)
+        assertEquals(
+            mapOf(
+                0 to mutableListOf("a", "c"),
+                1 to mutableListOf("b"),
+            ),
+            session.context.ownedCountriesByPlayer,
+        )
     }
 }
 

@@ -11,14 +11,15 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 data object JeffreyDraftRandomlyGoal : AiGoal<JeffreyAiSession> {
     override fun createPlan(session: JeffreyAiSession): AiPlan<JeffreyAiSession>? {
         val context = session.context
+        val ownedCountries = context.ownedCountriesByPlayer[session.memory.playerId].orEmpty()
         return if (
             context.phase == TurnPhase.Draft &&
             context.draftTroopsRemaining > 0 &&
-            context.ownedCountries.isNotEmpty()
+            ownedCountries.isNotEmpty()
         ) {
             JeffreyRandomDraftPlan(
                 totalTroops = context.draftTroopsRemaining,
-                candidateCountries = context.ownedCountries,
+                candidateCountries = ownedCountries,
             )
         } else {
             null

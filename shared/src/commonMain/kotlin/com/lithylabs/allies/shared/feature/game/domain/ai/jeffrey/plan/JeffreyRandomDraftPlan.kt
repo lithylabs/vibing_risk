@@ -32,7 +32,7 @@ class JeffreyRandomDraftPlan(
         return context.phase == TurnPhase.Draft &&
             context.draftTroopsRemaining > 0 &&
             troopsPlaced < totalTroops &&
-            availableCandidates(context).isNotEmpty()
+            availableCandidates(session).isNotEmpty()
     }
 
     override fun createAction(
@@ -40,7 +40,7 @@ class JeffreyRandomDraftPlan(
         random: Random,
     ): GameAction {
         val context = session.context
-        val country = availableCandidates(context).random(random)
+        val country = availableCandidates(session).random(random)
         draftedTroopsByCountry[country] = (draftedTroopsByCountry[country] ?: 0) + 1
         troopsPlaced += 1
 
@@ -54,10 +54,12 @@ class JeffreyRandomDraftPlan(
     /**
      * Returns countries that are still valid targets under this plan.
      */
-    private fun availableCandidates(context: JeffreyAiContext): List<String> =
-        candidateCountries
-            .filter { country -> country in context.ownedCountries }
+    private fun availableCandidates(session: JeffreyAiSession): List<String> {
+        val ownedCountries = session.context.ownedCountriesByPlayer[session.memory.playerId].orEmpty()
+        return candidateCountries
+            .filter { country -> country in ownedCountries }
             .filter { country -> (draftedTroopsByCountry[country] ?: 0) < maxTroopsPerCountry }
+    }
 
     private companion object {
         const val MIN_TROOPS_PER_COUNTRY = 3

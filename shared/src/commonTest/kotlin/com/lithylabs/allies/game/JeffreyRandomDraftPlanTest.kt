@@ -19,7 +19,7 @@ class JeffreyRandomDraftPlanTest {
                 phase = TurnPhase.Draft,
                 nextActionIndex = 0,
                 draftTroopsRemaining = 20,
-                ownedCountries = listOf("a", "b", "c", "d"),
+                ownedCountriesByPlayer = mutableMapOf(0 to mutableListOf("a", "b", "c", "d")),
             ),
         )
         val placements = mutableMapOf<String, Int>()
@@ -48,7 +48,7 @@ class JeffreyRandomDraftPlanTest {
                 phase = TurnPhase.Draft,
                 nextActionIndex = 0,
                 draftTroopsRemaining = 4,
-                ownedCountries = listOf("a", "b", "c", "d"),
+                ownedCountriesByPlayer = mutableMapOf(0 to mutableListOf("a", "b", "c", "d")),
             ),
         )
         val placements = mutableMapOf<String, Int>()
@@ -79,7 +79,7 @@ class JeffreyRandomDraftPlanTest {
                     phase = TurnPhase.Draft,
                     nextActionIndex = index,
                     draftTroopsRemaining = remainingTroops,
-                    ownedCountries = listOf("a", "b"),
+                    ownedCountriesByPlayer = mutableMapOf(0 to mutableListOf("a", "b")),
                 ),
             )
 
@@ -93,7 +93,7 @@ class JeffreyRandomDraftPlanTest {
                 phase = TurnPhase.Draft,
                 nextActionIndex = 3,
                 draftTroopsRemaining = 0,
-                ownedCountries = listOf("a", "b"),
+                ownedCountriesByPlayer = mutableMapOf(0 to mutableListOf("a", "b")),
             ),
         )
         assertFalse(plan.isFeasible(completedSession))
