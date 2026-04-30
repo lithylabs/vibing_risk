@@ -3,6 +3,7 @@ package com.lithylabs.allies.game
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.test.*
 
@@ -16,7 +17,7 @@ class JeffreyKillGoalTest {
                 "a" to CountryState(ownerId = 0, troopCount = 8),
                 "b" to CountryState(ownerId = 1, troopCount = 2),
                 "c" to CountryState(ownerId = 1, troopCount = 1),
-                "d" to CountryState(ownerId = 2, troopCount = 1),
+                "d" to CountryState(ownerId = 0, troopCount = 1),
             ),
         )
         analyze(
@@ -25,18 +26,20 @@ class JeffreyKillGoalTest {
             mapConfig = mapConfig,
         )
 
-        val targetKillPaths = session.context.killPaths
+        val targetKillPaths = session.context.allKillPaths()
             .filter { path -> 1 in path.killedPlayerIds }
 
         assertEquals(5, targetKillPaths.minOf { path -> path.totalCost })
+        assertTrue("a" in session.context.killPathsByStartCountry)
         assertTrue(
-            session.context.killPaths.any { path ->
+            session.context.allKillPaths().any { path ->
                 1 in path.killedPlayerIds &&
                     path.attackedCountries.map { attackedCountry -> attackedCountry.countryId } == listOf("b", "c") &&
                     path.attackedCountries.map { attackedCountry -> attackedCountry.aggregateCost } == listOf(3, 5) &&
                     path.attackedCountries.last().killedPlayerId == 1
             }
         )
+        assertEquals(5, session.context.pickedKillPath?.totalCost)
     }
 
     @Test
@@ -58,7 +61,7 @@ class JeffreyKillGoalTest {
         )
 
         assertFalse(
-            session.context.killPaths
+            session.context.allKillPaths()
                 .any { path -> 1 in path.killedPlayerIds }
         )
     }
@@ -72,7 +75,7 @@ class JeffreyKillGoalTest {
                 "a" to CountryState(ownerId = 0, troopCount = 1),
                 "b" to CountryState(ownerId = 1, troopCount = 2),
                 "c" to CountryState(ownerId = 1, troopCount = 1),
-                "d" to CountryState(ownerId = 2, troopCount = 1),
+                "d" to CountryState(ownerId = 0, troopCount = 1),
             ),
         )
         analyze(
@@ -82,11 +85,40 @@ class JeffreyKillGoalTest {
         )
 
         assertTrue(
-            session.context.killPaths.any { path ->
+            session.context.killPathsByStartCountry.getValue("a").any { path ->
                 path.startCountryId == "a" &&
                     path.attackedCountries.map { attackedCountry -> attackedCountry.countryId } == listOf("b")
             }
         )
+    }
+
+    @Test
+    fun `picks cheapest kill path using resource gain with cards`() {
+        val session = testJeffreySession()
+        val mapConfig = killPathMapConfig()
+        val gameState = killPathGameState(
+            aiCards = listOf(
+                RiskCard(id = "i", symbol = RiskCardSymbol.Infantry),
+                RiskCard(id = "c", symbol = RiskCardSymbol.Cavalry),
+                RiskCard(id = "a", symbol = RiskCardSymbol.Artillery),
+            ),
+            playerResourceGain = 3,
+            nextCardTradeBonus = 4,
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = 0, troopCount = 1),
+                "b" to CountryState(ownerId = 1, troopCount = 2),
+                "c" to CountryState(ownerId = 1, troopCount = 1),
+                "d" to CountryState(ownerId = 0, troopCount = 1),
+            ),
+        )
+        analyze(
+            session = session,
+            gameState = gameState,
+            mapConfig = mapConfig,
+        )
+
+        assertEquals(5, session.context.pickedKillPath?.totalCost)
+        assertEquals("a", session.context.pickedKillPath?.startCountryId)
     }
 
     @Test
@@ -126,10 +158,13 @@ class JeffreyKillGoalTest {
 
     private fun killPathGameState(
         countries: Map<String, CountryState>,
+        aiCards: List<RiskCard> = emptyList(),
+        playerResourceGain: Int = 0,
+        nextCardTradeBonus: Int = 4,
     ): GameState =
         GameState(
             players = listOf(
-                PlayerState(id = 0, colorPaletteIndex = 0),
+                PlayerState(id = 0, colorPaletteIndex = 0, cards = aiCards),
                 PlayerState(id = 1, colorPaletteIndex = 1),
                 PlayerState(id = 2, colorPaletteIndex = 2),
             ),
@@ -139,8 +174,12 @@ class JeffreyKillGoalTest {
             currentPlayerId = 0,
             phase = TurnPhase.Draft,
             playerResources = 0,
-            playerResourceGain = 3,
+            playerResourceGain = playerResourceGain,
+            nextCardTradeBonus = nextCardTradeBonus,
         )
+
+    private fun JeffreyAiContext.allKillPaths(): List<JeffreyKillPath> =
+        killPathsByStartCountry.values.flatten()
 
     private fun killPathMapConfig(): MapConfig =
         MapConfig(

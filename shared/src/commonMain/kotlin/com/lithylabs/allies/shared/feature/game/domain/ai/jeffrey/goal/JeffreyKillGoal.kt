@@ -15,14 +15,20 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
         step: GameStep,
         mapConfig: MapConfig,
     ) {
-        session.context.killPaths.clear()
-        session.context.killPaths.addAll(
-            killPaths(
-                gameState = step.gameState,
+        val gameState = step.gameState
+        session.context.killPathsByStartCountry.clear()
+        session.context.killPathsByStartCountry.putAll(
+            killPathsByStartCountry(
+                gameState = gameState,
                 mapConfig = mapConfig,
                 aiPlayerId = session.memory.playerId,
                 ownedCountriesByPlayer = session.context.ownedCountriesByPlayer,
-            )
+            ).mapValues { (_, paths) -> paths.toMutableList() }
+        )
+        session.context.pickedKillPath = pickedKillPath(
+            gameState = gameState,
+            availableResourceGain = gameState.playerResourceGain + session.context.cardResourceGain,
+            killPathsByStartCountry = session.context.killPathsByStartCountry,
         )
     }
 
@@ -31,20 +37,20 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
     /**
      * Grows kill paths from each owned country until every opponent has a kill path or the path dead-ends.
      */
-    private fun killPaths(
+    private fun killPathsByStartCountry(
         gameState: GameState,
         mapConfig: MapConfig,
         aiPlayerId: Int,
         ownedCountriesByPlayer: Map<Int, List<String>>,
-    ): List<JeffreyKillPath> {
+    ): Map<String, List<JeffreyKillPath>> {
         val targetCountryIdsByPlayer = ownedCountriesByPlayer
             .filterKeys { playerId -> playerId != aiPlayerId }
             .filterValues { countryIds -> countryIds.isNotEmpty() }
             .mapValues { (_, countryIds) -> countryIds.toSet() }
         val aiCountryIds = ownedCountriesByPlayer[aiPlayerId].orEmpty()
 
-        return aiCountryIds.flatMap { startCountryId ->
-            killPathsFromStartCountry(
+        return aiCountryIds.associateWith { startCountryId ->
+            killPathsForStartCountry(
                 gameState = gameState,
                 mapConfig = mapConfig,
                 aiPlayerId = aiPlayerId,
@@ -57,7 +63,7 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
     /**
      * Returns the paths created while searching from one owned country.
      */
-    private fun killPathsFromStartCountry(
+    private fun killPathsForStartCountry(
         gameState: GameState,
         mapConfig: MapConfig,
         aiPlayerId: Int,
@@ -106,6 +112,26 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
         }
 
         return createdPaths
+    }
+
+    /**
+     * Chooses the cheapest kill path that has enough available troops to be worth pursuing.
+     */
+    private fun pickedKillPath(
+        gameState: GameState,
+        availableResourceGain: Int,
+        killPathsByStartCountry: Map<String, List<JeffreyKillPath>>,
+    ): JeffreyKillPath? {
+        return killPathsByStartCountry
+            .values
+            .asSequence()
+            .flatten()
+            .filter { path -> path.killedPlayerIds.isNotEmpty() }
+            .filter { path ->
+                val countryTroops = gameState.map[path.startCountryId]?.troopCount ?: 0
+                (path.totalCost * KILL_COST_SAFETY_MULTIPLIER) < (countryTroops + availableResourceGain)
+            }
+            .minByOrNull { path -> path.totalCost }
     }
 
     /**
@@ -197,4 +223,5 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
         get() = troopCount + CAPTURE_COST
 
     private const val CAPTURE_COST = 1
+    private const val KILL_COST_SAFETY_MULTIPLIER = 1.25
 }

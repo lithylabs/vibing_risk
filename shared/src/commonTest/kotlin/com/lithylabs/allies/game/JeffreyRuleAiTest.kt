@@ -4,6 +4,7 @@ import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.random.*
 import kotlin.test.*
@@ -191,6 +192,21 @@ class JeffreyGoalAnalyzerTest {
         val analyzer = JeffreyBasicAnalyzer
         val session = testJeffreySession(playerId = 0)
         val gameState = testGameState(startingResources = 3)
+            .copy(
+                nextCardTradeBonus = 6,
+                players = listOf(
+                    PlayerState(
+                        id = 0,
+                        colorPaletteIndex = 0,
+                        cards = listOf(
+                            RiskCard(id = "i", symbol = RiskCardSymbol.Infantry),
+                            RiskCard(id = "c", symbol = RiskCardSymbol.Cavalry),
+                            RiskCard(id = "a", symbol = RiskCardSymbol.Artillery),
+                        ),
+                    ),
+                    PlayerState(id = 1, colorPaletteIndex = 1),
+                )
+            )
 
         analyzer.analyze(
             session = session,
@@ -202,6 +218,7 @@ class JeffreyGoalAnalyzerTest {
         )
 
         assertEquals(3, session.context.draftTroopsRemaining)
+        assertEquals(6, session.context.cardResourceGain)
         assertEquals(
             mapOf(
                 0 to mutableListOf("a", "c"),

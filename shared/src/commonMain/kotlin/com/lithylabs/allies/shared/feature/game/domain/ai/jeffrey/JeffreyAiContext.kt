@@ -9,11 +9,13 @@ class JeffreyAiContext(
     var phase: TurnPhase,
     var nextActionIndex: Int,
     var draftTroopsRemaining: Int = 0,
+    var cardResourceGain: Int = 0,
     val ownedCountriesByPlayer: MutableMap<Int, MutableList<String>> = mutableMapOf(),
     val legalAttacks: MutableList<AiLegalAttack> = mutableListOf(),
     val continentClaims: MutableList<JeffreyContinentClaim> = mutableListOf(),
     var pickedContinentClaim: JeffreyContinentClaim? = null,
-    val killPaths: MutableList<JeffreyKillPath> = mutableListOf(),
+    val killPathsByStartCountry: MutableMap<String, MutableList<JeffreyKillPath>> = mutableMapOf(),
+    var pickedKillPath: JeffreyKillPath? = null,
 )
 
 data class AiLegalAttack(
