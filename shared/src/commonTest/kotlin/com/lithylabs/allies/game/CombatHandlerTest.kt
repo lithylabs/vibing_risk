@@ -30,4 +30,19 @@ class CombatHandlerTest {
             assertTrue(result.defenderLosses in 0..10)
         }
     }
+
+    @Test
+    fun `defender win leaves at least one defender troop`() {
+        repeat(100) { index ->
+            val result = CombatHandler.getResult(
+                attackerTotal = 1,
+                defenderTotal = 10,
+                random = Random(index),
+            )
+
+            if (!result.attackerWon) {
+                assertTrue(result.defenderLosses < 10)
+            }
+        }
+    }
 }

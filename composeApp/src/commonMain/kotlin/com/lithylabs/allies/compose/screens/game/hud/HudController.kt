@@ -192,8 +192,56 @@ class HudController(
         HudUiState(
             switchOverlayState = switchOverlayState,
             troopSlider = troopSliderFor(sessionState),
+            combatOverlay = combatOverlayFor(sessionState),
             isActionListMinimized = isActionListMinimized,
         )
+
+    private fun combatOverlayFor(sessionState: PlayerSessionUiState): CombatOverlayState? {
+        val currentState = sessionState.currentState
+        if (currentState.phase != TurnPhase.Attack) {
+            return null
+        }
+
+        val latestAction = sessionState.actions.lastOrNull()
+        if (latestAction is GameAction.AttackCountry) {
+            return CombatOverlayState.Result(
+                attackerCountryName = countryLabel(latestAction.attackerCountry),
+                defenderCountryName = countryLabel(latestAction.defenderCountry),
+                attackerWon = latestAction.conquered,
+                percentWin = latestAction.winProbability * 100.0,
+                randomRoll = latestAction.randomRoll * 100.0,
+                attackerLosses = latestAction.attackerLosses,
+                defenderLosses = latestAction.defenderLosses,
+            )
+        }
+
+        val mapState = mapController.mapStateValue
+        val attackerCountry = mapState.selectedCountry ?: return null
+        val defenderCountry = mapState.targetCountry ?: return null
+        val attackerState = currentState.map[attackerCountry] ?: return null
+        val defenderState = currentState.map[defenderCountry] ?: return null
+        if (attackerState.ownerId != currentState.playerId || defenderState.ownerId == currentState.playerId) {
+            return null
+        }
+        val attackerTotal = attackerState.troopCount - 1
+        if (attackerTotal < 1 || defenderState.troopCount < 1) {
+            return null
+        }
+
+        val odds = CombatHandler.getOdds(
+            attackerTotal = attackerTotal,
+            defenderTotal = defenderState.troopCount,
+        )
+        return CombatOverlayState.Odds(
+            attackerCountryName = countryLabel(attackerCountry),
+            defenderCountryName = countryLabel(defenderCountry),
+            percentWin = odds.percentWin,
+            lowAttackerLoss = odds.lowAttackerLoss,
+            highAttackerLoss = odds.highAttackerLoss,
+            lowDefenderLoss = odds.lowDefenderLoss,
+            highDefenderLoss = odds.highDefenderLoss,
+        )
+    }
 
     private fun troopSliderFor(sessionState: PlayerSessionUiState): ClientTroopSlider? {
         val currentState = sessionState.currentState

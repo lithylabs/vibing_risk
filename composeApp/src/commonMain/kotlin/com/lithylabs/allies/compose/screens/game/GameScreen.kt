@@ -214,6 +214,12 @@ fun GameScreen(
             currentPlayerId = currentState.playerId,
             modifier = Modifier.align(Alignment.CenterEnd),
         )
+        hudState.combatOverlay?.let { combatOverlayState ->
+            CombatOverlay(
+                state = combatOverlayState,
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
+        }
         ZoomControls(
             onZoomIn = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_IN_FACTOR) },
             onZoomOut = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_OUT_FACTOR) },

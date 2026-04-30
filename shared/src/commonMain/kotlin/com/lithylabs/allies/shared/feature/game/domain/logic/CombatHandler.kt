@@ -99,7 +99,7 @@ object CombatHandler {
         val defenderLosses = if (attackerWon) {
             defenderTotal
         } else {
-            sampleLoss(odds.lowDefenderLoss, odds.highDefenderLoss, defenderTotal, random)
+            sampleLoss(odds.lowDefenderLoss, odds.highDefenderLoss, defenderTotal - 1, random)
         }
 
         return CombatResult(

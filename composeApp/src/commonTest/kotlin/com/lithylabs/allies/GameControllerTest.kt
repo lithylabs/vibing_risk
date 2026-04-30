@@ -133,6 +133,74 @@ class GameControllerTest {
     }
 
     @Test
+    fun `targeted attack shows combat odds overlay`() {
+        val initialState = testGameState(startingResources = 0).copy(phase = TurnPhase.Attack)
+        val joinedState = JoinedGameState(
+            gameId = "test",
+            mapConfig = testMapConfig(),
+            initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
+        )
+        val clientGameService = FakeClientGameService(joinedState) { action, _ ->
+            if (action !is GameAction.TargetCountry) {
+                error("unsupported")
+            }
+            null
+        }
+        val controller = GameController(
+            clientGameService = clientGameService,
+            gameId = "test",
+            playerIds = listOf(0),
+            navController = AppNavController(),
+        )
+
+        controller.mapController.clickCountry("a", isDoubleClick = false)
+        controller.mapController.clickCountry("b", isDoubleClick = false)
+
+        val combatOverlay = controller.hudController.state.value.combatOverlay as CombatOverlayState.Odds
+        assertEquals("A", combatOverlay.attackerCountryName)
+        assertEquals("B", combatOverlay.defenderCountryName)
+        assertTrue(combatOverlay.percentWin > 0.0)
+    }
+
+    @Test
+    fun `completed attack shows combat result overlay`() {
+        val initialState = testGameState(startingResources = 0).copy(phase = TurnPhase.Attack)
+        val attack = GameAction.AttackCountry(
+            actionIndex = 1,
+            attackerCountry = "a",
+            defenderCountry = "b",
+            winProbability = 0.76,
+            randomRoll = 0.42,
+            attackerLosses = 1,
+            defenderLosses = 1,
+            conquered = true,
+        )
+        val joinedState = JoinedGameState(
+            gameId = "test",
+            mapConfig = testMapConfig(),
+            initialSteps = listOf(
+                step(initialStartGame(initialState), initialState, 0),
+                step(attack, initialState, 0),
+            ),
+        )
+        val controller = GameController(
+            clientGameService = FakeClientGameService(joinedState) { _, _ -> null },
+            gameId = "test",
+            playerIds = listOf(0),
+            navController = AppNavController(),
+        )
+
+        val combatOverlay = controller.hudController.state.value.combatOverlay as CombatOverlayState.Result
+        assertEquals("A", combatOverlay.attackerCountryName)
+        assertEquals("B", combatOverlay.defenderCountryName)
+        assertTrue(combatOverlay.attackerWon)
+        assertEquals(76.0, combatOverlay.percentWin)
+        assertEquals(42.0, combatOverlay.randomRoll)
+        assertEquals(1, combatOverlay.attackerLosses)
+        assertEquals(1, combatOverlay.defenderLosses)
+    }
+
+    @Test
     fun `controller reset replaces session state and clears local selection`() {
         val initialState = testGameState(startingResources = 0).copy(phase = TurnPhase.Fortify)
         val resetState = initialState.copy(
