@@ -1,13 +1,14 @@
 package com.lithylabs.allies.game
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.random.*
 import kotlin.test.*
 
-class JeffreyStyleAiTest {
+class JeffreyRuleAiTest {
     @Test
     fun `constructor records last known action index in memory from new steps`() {
         val firstStep = GameStep(
@@ -22,10 +23,10 @@ class JeffreyStyleAiTest {
             ),
         )
 
-        val ai = JeffreyStyleAi(
+        val ai = JeffreyRuleAi(
             mapConfig = testMapConfig(),
             newGameSteps = listOf(firstStep, secondStep),
-            memory = JeffreyAiMemory(playerId = 0),
+            session = testJeffreySession(playerId = 0),
         )
 
         assertEquals(1, ai.currentMemory.lastKnownActionIndex)
@@ -34,14 +35,14 @@ class JeffreyStyleAiTest {
     @Test
     fun `constructor requires at least one step to analyze and plan the turn`() {
         val error = assertFailsWith<IllegalArgumentException> {
-            JeffreyStyleAi(
+            JeffreyRuleAi(
                 mapConfig = testMapConfig(),
                 newGameSteps = emptyList(),
-                memory = JeffreyAiMemory(playerId = 0, lastKnownActionIndex = 7),
+                session = testJeffreySession(playerId = 0, lastKnownActionIndex = 7),
             )
         }
 
-        assertEquals("JeffreyStyleAi requires at least one GameStep to initialize a turn.", error.message)
+        assertEquals("AiRule requires at least one GameStep to initialize a turn.", error.message)
     }
 
     @Test
@@ -51,11 +52,11 @@ class JeffreyStyleAiTest {
             action = GameAction.StartGame(actionIndex = 0, playerId = 0),
             gameState = draftState,
         )
-        val ai = JeffreyStyleAi(
+        val ai = JeffreyRuleAi(
             mapConfig = testMapConfig(),
             newGameSteps = listOf(draftStep),
-            memory = JeffreyAiMemory(playerId = 0),
-            actionCreator = JeffreyActionCreator(random = Random(1)),
+            session = testJeffreySession(playerId = 0),
+            random = Random(1),
         )
 
         val action = ai.firstStep()
@@ -73,10 +74,10 @@ class JeffreyStyleAiTest {
             action = GameAction.StartGame(actionIndex = 0, playerId = 0),
             gameState = draftState,
         )
-        val ai = JeffreyStyleAi(
+        val ai = JeffreyRuleAi(
             mapConfig = testMapConfig(),
             newGameSteps = listOf(draftStep),
-            memory = JeffreyAiMemory(playerId = 0),
+            session = testJeffreySession(playerId = 0),
         )
 
         assertEquals(
@@ -108,11 +109,11 @@ class JeffreyStyleAiTest {
     }
 }
 
-class JeffreySituationAnalyzerTest {
+class JeffreyGoalAnalyzerTest {
     @Test
     fun `determines legal attacks from owned countries with more than one troop`() {
-        val analyzer = JeffreySituationAnalyzer()
-        val session = JeffreyAiSession(JeffreyAiMemory(playerId = 0))
+        val analyzer = JeffreyLegalAttackGoalAnalyzer
+        val session = testJeffreySession(playerId = 0)
         val gameState = testGameState(
             countries = linkedMapOf(
                 "a" to CountryState(ownerId = 0, troopCount = 3),
@@ -132,7 +133,7 @@ class JeffreySituationAnalyzerTest {
 
         assertEquals(
             listOf(
-                JeffreyLegalAttack(
+                AiLegalAttack(
                     attackerCountry = "a",
                     defenderCountry = "b",
                     attackerTroops = 3,
@@ -140,14 +141,14 @@ class JeffreySituationAnalyzerTest {
                     defenderPlayerId = 1,
                 )
             ),
-            session.context?.legalAttacks,
+            session.context.legalAttacks,
         )
     }
 
     @Test
     fun `includes multiple legal enemy borders and excludes owned neighbors`() {
-        val analyzer = JeffreySituationAnalyzer()
-        val session = JeffreyAiSession(JeffreyAiMemory(playerId = 0))
+        val analyzer = JeffreyLegalAttackGoalAnalyzer
+        val session = testJeffreySession(playerId = 0)
         val mapConfig = MapConfig(
             width = 100.0,
             height = 100.0,
@@ -178,17 +179,17 @@ class JeffreySituationAnalyzerTest {
 
         assertEquals(
             listOf(
-                JeffreyLegalAttack("a", "b", attackerTroops = 5, defenderTroops = 2, defenderPlayerId = 1),
-                JeffreyLegalAttack("a", "c", attackerTroops = 5, defenderTroops = 3, defenderPlayerId = 2),
+                AiLegalAttack("a", "b", attackerTroops = 5, defenderTroops = 2, defenderPlayerId = 1),
+                AiLegalAttack("a", "c", attackerTroops = 5, defenderTroops = 3, defenderPlayerId = 2),
             ),
-            session.context?.legalAttacks,
+            session.context.legalAttacks,
         )
     }
 
     @Test
     fun `includes draft facts for owned countries and remaining draft troops`() {
-        val analyzer = JeffreySituationAnalyzer()
-        val session = JeffreyAiSession(JeffreyAiMemory(playerId = 0))
+        val analyzer = JeffreyDraftRandomlyGoal
+        val session = testJeffreySession(playerId = 0)
         val gameState = testGameState(startingResources = 3)
 
         analyzer.analyze(
@@ -200,7 +201,22 @@ class JeffreySituationAnalyzerTest {
             mapConfig = testMapConfig(),
         )
 
-        assertEquals(3, session.context?.draftTroopsRemaining)
-        assertEquals(listOf("a", "c"), session.context?.ownedCountries)
+        assertEquals(3, session.context.draftTroopsRemaining)
+        assertEquals(listOf("a", "c"), session.context.ownedCountries)
     }
 }
+
+private fun testJeffreySession(
+    playerId: Int,
+    lastKnownActionIndex: Int = 0,
+): JeffreyAiSession =
+    JeffreyAiSession(
+        memory = JeffreyMemory(
+            lastKnownActionIndex = lastKnownActionIndex,
+            playerId = playerId,
+        ),
+        context = JeffreyAiContext(
+            phase = TurnPhase.Draft,
+            nextActionIndex = lastKnownActionIndex,
+        ),
+    )

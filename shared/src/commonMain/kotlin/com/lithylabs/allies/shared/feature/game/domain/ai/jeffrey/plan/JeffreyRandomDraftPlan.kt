@@ -1,6 +1,7 @@
 package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.plan
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlin.math.*
 import kotlin.random.*
@@ -8,10 +9,10 @@ import kotlin.random.*
 /**
  * Plan to place draft troops randomly across a set of candidate countries.
  */
-class RandomDraftPlan(
+class JeffreyRandomDraftPlan(
     val totalTroops: Int,
     val candidateCountries: List<String>,
-) : JeffreyPlan {
+) : AiPlan<JeffreyAiSession> {
     private val maxTroopsPerCountry: Int
     private var troopsPlaced: Int = 0
     private val draftedTroopsByCountry: MutableMap<String, Int> = mutableMapOf()
@@ -26,16 +27,19 @@ class RandomDraftPlan(
         )
     }
 
-    override fun isFeasible(context: JeffreyContext): Boolean =
-        context.phase == TurnPhase.Draft &&
+    override fun isFeasible(session: JeffreyAiSession): Boolean {
+        val context = session.context
+        return context.phase == TurnPhase.Draft &&
             context.draftTroopsRemaining > 0 &&
             troopsPlaced < totalTroops &&
             availableCandidates(context).isNotEmpty()
+    }
 
     override fun createAction(
-        context: JeffreyContext,
+        session: JeffreyAiSession,
         random: Random,
     ): GameAction {
+        val context = session.context
         val country = availableCandidates(context).random(random)
         draftedTroopsByCountry[country] = (draftedTroopsByCountry[country] ?: 0) + 1
         troopsPlaced += 1
@@ -50,7 +54,7 @@ class RandomDraftPlan(
     /**
      * Returns countries that are still valid targets under this plan.
      */
-    private fun availableCandidates(context: JeffreyContext): List<String> =
+    private fun availableCandidates(context: JeffreyAiContext): List<String> =
         candidateCountries
             .filter { country -> country in context.ownedCountries }
             .filter { country -> (draftedTroopsByCountry[country] ?: 0) < maxTroopsPerCountry }
