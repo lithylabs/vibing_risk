@@ -62,7 +62,17 @@ class GameInputActor(
     }
 
     override fun onPointerZoom(position: Offset, factor: Float) {
+        val sceneOffsetBeforeZoom = sceneOffset(position)
         viewportManager.multiplyScaleFactor(factor)
+        val viewportSize = viewportManager.size.value
+        val scaleFactor = viewportManager.scaleFactor.value
+        val cursorOffsetFromCenter = Offset(
+            x = position.x - viewportSize.width / 2f,
+            y = position.y - viewportSize.height / 2f,
+        )
+        viewportManager.setCameraPosition(
+            sceneOffsetBeforeZoom - SceneOffset(cursorOffsetFromCenter) / scaleFactor
+        )
     }
 
     private fun handleTap(screenOffset: Offset) {
