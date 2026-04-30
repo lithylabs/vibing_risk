@@ -188,7 +188,7 @@ class JeffreyGoalAnalyzerTest {
 
     @Test
     fun `includes draft facts for owned countries and remaining draft troops`() {
-        val analyzer = JeffreyDraftRandomlyGoal
+        val analyzer = JeffreyBasicAnalyzer
         val session = testJeffreySession(playerId = 0)
         val gameState = testGameState(startingResources = 3)
 

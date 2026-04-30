@@ -3,14 +3,16 @@ package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 
 /**
- * Current facts available to rule AI for this turn/current board state.
+ * Current facts available to Jeffrey's rule AI for this turn/current board state.
  */
-data class JeffreyAiContext(
-    val phase: TurnPhase,
-    val nextActionIndex: Int,
-    val draftTroopsRemaining: Int = 0,
-    val ownedCountries: List<String> = emptyList(),
-    val legalAttacks: List<AiLegalAttack> = emptyList(),
+class JeffreyAiContext(
+    var phase: TurnPhase,
+    var nextActionIndex: Int,
+    var draftTroopsRemaining: Int = 0,
+    var ownedCountries: List<String> = emptyList(),
+    var legalAttacks: List<AiLegalAttack> = emptyList(),
+    var continentClaims: List<JeffreyContinentClaim> = emptyList(),
+    var pickedContinentClaim: JeffreyContinentClaim? = null,
 )
 
 data class AiLegalAttack(
@@ -19,4 +21,13 @@ data class AiLegalAttack(
     val attackerTroops: Int,
     val defenderTroops: Int,
     val defenderPlayerId: Int,
+)
+
+data class JeffreyContinentClaim(
+    val continentId: String,
+    val playerId: Int,
+    val insideTroops: Int,
+    val nearbyTroops: Int,
+    val strength: Int,
+    val isOwned: Boolean,
 )

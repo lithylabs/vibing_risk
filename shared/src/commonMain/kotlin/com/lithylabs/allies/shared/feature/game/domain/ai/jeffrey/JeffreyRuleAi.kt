@@ -24,6 +24,8 @@ class JeffreyRuleAi(
     newGameSteps: List<GameStep>,
     session: JeffreyAiSession,
     skills: List<AiSkill<JeffreyAiSession>> = listOf(
+        JeffreyBasicAnalyzer,
+        JeffreyContinentGoal,
         JeffreyDraftRandomlyGoal,
         JeffreyLegalAttackGoalAnalyzer,
     ),
