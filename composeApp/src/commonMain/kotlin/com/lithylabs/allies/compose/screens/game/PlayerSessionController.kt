@@ -3,6 +3,7 @@ package com.lithylabs.allies.compose.screens.game
 import androidx.lifecycle.*
 import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -28,6 +29,7 @@ interface PlayerSessionController : PlayerUpdateListener {
 
 class PlayerSessionControllerImpl(
     override val playerId: Int,
+    private val mapConfig: MapConfig,
     initialSteps: List<GameViewStep>,
     private val requiresReadyHandoff: Boolean,
     private val gameController: GameController,
@@ -88,7 +90,7 @@ class PlayerSessionControllerImpl(
         replayJob?.cancel()
         replayJob = null
         isAttached = true
-        replayState = if (hasUnseenActions()) {
+        replayState = if (hasUnseenActions() && requiresReadyHandoff) {
             ReplayState.Ready(
                 playerId = playerId,
                 fromActionIndex = lastViewedActionIndex + 1,
@@ -121,7 +123,13 @@ class PlayerSessionControllerImpl(
         if (replayState !is ReplayState.Ready || replayJob?.isActive == true) {
             return
         }
+        launchReplay()
+    }
 
+    private fun launchReplay() {
+        if (replayJob?.isActive == true) {
+            return
+        }
         replayJob = scope.launch {
             while (hasUnseenActions()) {
                 nextReplayStep()?.let { (actionIndex, delayDuration) ->
@@ -160,6 +168,7 @@ class PlayerSessionControllerImpl(
 
     override fun setPlaybackSpeed(playbackSpeed: PlaybackSpeed) {
         this.playbackSpeed = playbackSpeed
+        publishState()
     }
 
     override fun dispose() {
@@ -195,13 +204,16 @@ class PlayerSessionControllerImpl(
                 )
             }
             hasUnseenActions() && shouldReplayUpdate(steps) -> {
-                replayState = ReplayState.Ready(
-                    playerId = playerId,
-                    fromActionIndex = lastViewedActionIndex + 1,
-                    toActionIndex = latestActionIndex,
-                )
-                publishState()
-                maybeAutoStartReplay()
+                if (requiresReadyHandoff) {
+                    replayState = ReplayState.Ready(
+                        playerId = playerId,
+                        fromActionIndex = lastViewedActionIndex + 1,
+                        toActionIndex = latestActionIndex,
+                    )
+                    publishState()
+                } else {
+                    maybeAutoStartReplay()
+                }
                 return
             }
             else -> {
@@ -234,6 +246,7 @@ class PlayerSessionControllerImpl(
         val currentState = displayedStep.view
         return PlayerSessionUiState(
             playerId = playerId,
+            mapConfig = mapConfig,
             gameView = displayedStep.view,
             currentState = currentState,
             allActionSteps = allActionSteps,
@@ -242,6 +255,7 @@ class PlayerSessionControllerImpl(
             lastViewedActionIndex = lastViewedActionIndex,
             isStepAnimating = isStepAnimating,
             isAttached = isAttached,
+            playbackSpeed = playbackSpeed,
             mode = if (currentState.playerId == playerId) ClientMode.Playing else ClientMode.Watching(currentState.playerId),
             replayState = replayState,
             isActionPending = isActionPending,
@@ -271,8 +285,13 @@ class PlayerSessionControllerImpl(
     }
 
     private fun maybeAutoStartReplay() {
-        if (!requiresReadyHandoff && replayState is ReplayState.Ready) {
-            startReplay()
+        if (!requiresReadyHandoff && hasUnseenActions()) {
+            replayState = ReplayState.Replaying(
+                currentActionIndex = lastViewedActionIndex + 1,
+                toActionIndex = latestActionIndex,
+            )
+            publishState()
+            launchReplay()
         }
     }
 

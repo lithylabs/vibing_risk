@@ -4,6 +4,7 @@ data class HudUiState(
     val switchOverlayState: SwitchOverlayState?,
     val troopSlider: ClientTroopSlider?,
     val combatOverlay: CombatOverlayState? = null,
+    val notificationMessage: String? = null,
     val isActionListMinimized: Boolean = false,
 )
 

@@ -54,17 +54,6 @@ fun SwitchOverlay(
                         }
                     }
 
-                    is SwitchOverlayState.PlayerPlaying -> {
-                        Text(
-                            text = "Player ${switchOverlayState.playerId + 1}",
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                        Text(
-                            text = "is Playing",
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                    }
-
                     is SwitchOverlayState.Ready -> {
                         Text(
                             text = "Player ${switchOverlayState.playerId + 1}",

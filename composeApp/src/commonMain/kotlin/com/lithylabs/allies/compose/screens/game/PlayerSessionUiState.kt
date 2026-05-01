@@ -2,9 +2,11 @@ package com.lithylabs.allies.compose.screens.game
 
 import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 data class PlayerSessionUiState(
     val playerId: Int,
+    val mapConfig: MapConfig,
     val gameView: GameView,
     val currentState: GameView,
     val allActionSteps: List<GameViewStep>,
@@ -13,6 +15,7 @@ data class PlayerSessionUiState(
     val lastViewedActionIndex: Int,
     val isStepAnimating: Boolean,
     val isAttached: Boolean,
+    val playbackSpeed: PlaybackSpeed,
     val mode: ClientMode,
     val replayState: ReplayState = ReplayState.Idle,
     val isActionPending: Boolean = false,

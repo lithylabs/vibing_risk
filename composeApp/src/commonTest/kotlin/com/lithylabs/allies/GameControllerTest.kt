@@ -8,6 +8,7 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import kotlin.test.*
 
@@ -15,22 +16,21 @@ class GameControllerTest {
 
     @Test
     fun `controller shows ready after player changes`() {
-        val controller = GameControllerImpl(
+        val harness = GameControllerHarness(
             clientGameService = handoffClientGameService(),
             gameId = "test",
             playerIds = listOf(0, 1),
-            navController = AppNavController(),
         )
 
-        controller.hudController.endPhase()
-        controller.hudController.endPhase()
-        controller.hudController.endPhase()
+        harness.endPhase()
+        harness.endPhase()
+        harness.endPhase()
 
-        val nextSessionState = controller.sessionController.state.value
+        val nextSessionState = harness.sessionController.state.value
         assertEquals(1, nextSessionState.playerId)
         assertEquals(0, nextSessionState.currentState.playerId)
         assertTrue(nextSessionState.replayState is ReplayState.Ready)
-        assertEquals(SwitchOverlayState.Ready(playerId = 1), controller.hudController.state.value.switchOverlayState)
+        assertEquals(SwitchOverlayState.Ready(playerId = 1), harness.hudController.state.value.switchOverlayState)
     }
 
     @Test
@@ -62,14 +62,13 @@ class GameControllerTest {
             updateListener.update(1, listOf(step(action, draftState, 1)))
             null
         }
-        val controller = GameControllerImpl(
+        val harness = GameControllerHarness(
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0, 1),
-            navController = AppNavController(),
         )
 
-        controller.submitAction(
+        harness.controller.submitAction(
             GameAction.AdjustDraftTroops(
                 actionIndex = 1,
                 country = "a",
@@ -77,8 +76,8 @@ class GameControllerTest {
             )
         )
 
-        assertEquals(4, controller.sessionController.state.value.gameView.map.getValue("a").troopCount)
-        assertEquals(2, controller.sessionController.state.value.currentState.resources)
+        assertEquals(4, harness.sessionController.state.value.gameView.map.getValue("a").troopCount)
+        assertEquals(2, harness.sessionController.state.value.currentState.resources)
     }
 
     @Test
@@ -116,17 +115,16 @@ class GameControllerTest {
             )
             null
         }
-        val controller = GameControllerImpl(
+        val harness = GameControllerHarness(
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0),
-            navController = AppNavController(),
         )
 
-        controller.mapController.clickCountry("a", isDoubleClick = false)
-        controller.mapController.clickCountry("b", isDoubleClick = true)
+        harness.mapController.clickCountry("a", isDoubleClick = false)
+        harness.mapController.clickCountry("b", isDoubleClick = true)
 
-        val mapState = controller.mapController.state.value
+        val mapState = harness.mapController.state.value
         assertEquals("b", mapState.selectedCountry)
         assertNull(mapState.targetCountry)
     }
@@ -145,17 +143,16 @@ class GameControllerTest {
             }
             null
         }
-        val controller = GameControllerImpl(
+        val harness = GameControllerHarness(
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0),
-            navController = AppNavController(),
         )
 
-        controller.mapController.clickCountry("a", isDoubleClick = false)
-        controller.mapController.clickCountry("b", isDoubleClick = false)
+        harness.mapController.clickCountry("a", isDoubleClick = false)
+        harness.mapController.clickCountry("b", isDoubleClick = false)
 
-        val combatOverlay = controller.hudController.state.value.combatOverlay as CombatOverlayState.Odds
+        val combatOverlay = harness.hudController.state.value.combatOverlay as CombatOverlayState.Odds
         assertEquals("A", combatOverlay.attackerCountryName)
         assertEquals("B", combatOverlay.defenderCountryName)
         assertTrue(combatOverlay.percentWin > 0.0)
@@ -182,14 +179,13 @@ class GameControllerTest {
                 step(attack, initialState, 0),
             ),
         )
-        val controller = GameControllerImpl(
+        val harness = GameControllerHarness(
             clientGameService = FakeClientGameService(joinedState) { _, _ -> null },
             gameId = "test",
             playerIds = listOf(0),
-            navController = AppNavController(),
         )
 
-        val combatOverlay = controller.hudController.state.value.combatOverlay as CombatOverlayState.Result
+        val combatOverlay = harness.hudController.state.value.combatOverlay as CombatOverlayState.Result
         assertEquals("A", combatOverlay.attackerCountryName)
         assertEquals("B", combatOverlay.defenderCountryName)
         assertTrue(combatOverlay.attackerWon)
@@ -200,7 +196,8 @@ class GameControllerTest {
     }
 
     @Test
-    fun `controller reset replaces session state and clears local selection`() {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `controller reset replaces session state and clears local selection`() = runTest {
         val initialState = testGameState(startingResources = 0).copy(phase = TurnPhase.Fortify)
         val resetState = initialState.copy(
             map = initialState.map + ("a" to CountryState(ownerId = 0, troopCount = 5)),
@@ -214,21 +211,25 @@ class GameControllerTest {
             updateListener.reset(0, listOf(step(action, resetState, 0)))
             action
         }
-        val controller = GameControllerImpl(
+        val harness = GameControllerHarness(
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0),
-            navController = AppNavController(),
         )
+        backgroundScope.launch {
+            harness.controller.events.collect(harness::handleEvent)
+        }
+        runCurrent()
 
-        controller.mapController.clickCountry("a", isDoubleClick = false)
-        assertEquals("a", controller.mapController.state.value.selectedCountry)
+        harness.mapController.clickCountry("a", isDoubleClick = false)
+        assertEquals("a", harness.mapController.state.value.selectedCountry)
 
-        controller.submitAction(GameAction.EndAttack(actionIndex = 1))
+        harness.controller.submitAction(GameAction.EndAttack(actionIndex = 1))
+        runCurrent()
 
-        assertNull(controller.mapController.state.value.selectedCountry)
-        assertEquals(5, controller.sessionController.state.value.gameView.map.getValue("a").troopCount)
-        assertNotNull(controller.notificationMessageState.value)
+        assertNull(harness.mapController.state.value.selectedCountry)
+        assertEquals(5, harness.sessionController.state.value.gameView.map.getValue("a").troopCount)
+        assertNotNull(harness.hudController.state.value.notificationMessage)
     }
 
     @Test
@@ -266,27 +267,26 @@ class GameControllerTest {
                 error("unsupported")
             }
         }
-        val controller = GameControllerImpl(
+        val harness = GameControllerHarness(
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0),
-            navController = AppNavController(),
         )
 
-        controller.mapController.clickCountry("b", isDoubleClick = false)
-        controller.hudController.changeTroopSlider(2)
+        harness.mapController.clickCountry("b", isDoubleClick = false)
+        harness.hudController.changeTroopSlider(2)
 
-        val sessionState = controller.sessionController.state.value
+        val sessionState = harness.sessionController.state.value
         val displayState = sessionState.currentState.withPendingConqueredTroopMovePreview(
             actions = sessionState.allActionSteps.map(GameViewStep::action),
-            mapState = controller.mapController.state.value,
+            mapState = harness.mapController.state.value,
         )
         assertEquals(1, displayState.map.getValue("a").troopCount)
         assertEquals(2, displayState.map.getValue("b").troopCount)
     }
 
     @Test
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun `active session replays non local updates instead of jumping to latest`() = runTest {
         val initialState = testGameState(startingResources = 0).copy(
             phase = TurnPhase.Fortify,
@@ -308,12 +308,17 @@ class GameControllerTest {
         )
         val sessionController = PlayerSessionControllerImpl(
             playerId = 0,
+            mapConfig = testMapConfig(),
             initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
             requiresReadyHandoff = false,
             gameController = FakeGameController(),
             scope = this,
         )
         sessionController.attach()
+        val replayStates = mutableListOf<ReplayState>()
+        val unsubscribe = sessionController.addStateListener { state ->
+            replayStates += state.replayState
+        }
 
         sessionController.update(
             playerId = 0,
@@ -333,32 +338,61 @@ class GameControllerTest {
         advanceUntilIdle()
         assertEquals(2, sessionController.displayedActionIndex)
         assertEquals(2, sessionController.lastViewedActionIndex)
+        assertFalse(replayStates.any { it is ReplayState.Ready })
+        unsubscribe()
     }
 }
 
 private class FakeGameController : GameController {
-    override val playbackSpeedState = kotlinx.coroutines.flow.MutableStateFlow(PlaybackSpeed.Normal)
-    override val isReadyState = kotlinx.coroutines.flow.MutableStateFlow(true)
     override val joinErrorState = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    override val notificationMessageState = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    override val worldMap: MapConfig
-        get() = testMapConfig()
     override val sessionControllerState = kotlinx.coroutines.flow.MutableStateFlow<PlayerSessionController?>(null)
+    override val events = kotlinx.coroutines.flow.MutableSharedFlow<GameControllerEvent>()
     override val sessionController: PlayerSessionController
         get() = error("Not used")
-    override val mapController: MapController
-        get() = error("Not used")
-    override val hudController: HudController
-        get() = error("Not used")
-    override val requiresReadyHandoff: Boolean = false
 
     override fun dispose() = Unit
     override fun exit() = Unit
-    override fun setPlaybackSpeed(playbackSpeed: PlaybackSpeed) {
-        playbackSpeedState.value = playbackSpeed
-    }
-    override fun dismissNotificationMessage() = Unit
     override fun submitAction(action: GameAction) = Unit
+}
+
+private class GameControllerHarness(
+    clientGameService: ClientGameService,
+    gameId: String,
+    playerIds: List<Int>,
+) {
+    val controller = GameControllerImpl(
+        clientGameService = clientGameService,
+        gameId = gameId,
+        playerIds = playerIds,
+        navController = AppNavController(),
+    )
+    val mapController = MapController(controller.sessionController, controller.sessionController.state.value.mapConfig)
+    val hudController = HudController(controller.sessionController, mapController, controller.sessionController.state.value.mapConfig)
+
+    val sessionController: PlayerSessionController
+        get() = controller.sessionController
+
+    fun endPhase() {
+        hudController.endPhase()
+        attachActiveSession()
+    }
+
+    fun attachActiveSession() {
+        val activeSession = controller.sessionController
+        mapController.attachSession(activeSession)
+        hudController.attachSession(activeSession)
+    }
+
+    fun handleEvent(event: GameControllerEvent) {
+        when (event) {
+            is GameControllerEvent.StateReset -> {
+                if (event.resetActiveSession) {
+                    mapController.reset()
+                }
+                hudController.showStateResetNotification()
+            }
+        }
+    }
 }
 
 private fun handoffClientGameService(): ClientGameService {

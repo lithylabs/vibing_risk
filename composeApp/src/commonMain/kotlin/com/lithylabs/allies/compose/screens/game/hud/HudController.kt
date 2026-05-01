@@ -14,8 +14,8 @@ class HudController(
     private val mapController: MapController,
     private val mapConfig: MapConfig,
 ) : ViewModel() {
-    private var playerPlayingOverlayState: SwitchOverlayState.PlayerPlaying? = null
     private var isActionListMinimized = false
+    private var notificationMessage: String? = null
     private val _state = MutableStateFlow(buildHudState())
     val state: StateFlow<HudUiState> = _state.asStateFlow()
     private var unsubscribe = sessionController.addStateListener { refreshHudState(it) }
@@ -146,8 +146,17 @@ class HudController(
         mapController.clearSelection()
     }
 
-    fun setPlayerPlayingOverlay(playerId: Int?) {
-        playerPlayingOverlayState = playerId?.let(SwitchOverlayState::PlayerPlaying)
+    fun showNotification(message: String) {
+        notificationMessage = message
+        refreshHudState()
+    }
+
+    fun showStateResetNotification() {
+        showNotification(STATE_RESET_NOTIFICATION)
+    }
+
+    fun dismissNotification() {
+        notificationMessage = null
         refreshHudState()
     }
 
@@ -179,11 +188,12 @@ class HudController(
             switchOverlayState = switchOverlayStateFor(sessionState),
             troopSlider = troopSliderFor(sessionState),
             combatOverlay = combatOverlayFor(sessionState),
+            notificationMessage = notificationMessage,
             isActionListMinimized = isActionListMinimized,
         )
 
     private fun switchOverlayStateFor(sessionState: PlayerSessionUiState): SwitchOverlayState? =
-        playerPlayingOverlayState ?: when (val replayState = sessionState.replayState) {
+        when (val replayState = sessionState.replayState) {
             is ReplayState.Ready -> SwitchOverlayState.Ready(replayState.playerId)
             else -> null
         }
@@ -360,4 +370,9 @@ class HudController(
         sessionState.allActionSteps
             .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
             .map(GameViewStep::action)
+
+    private companion object {
+        const val STATE_RESET_NOTIFICATION =
+            "State was reset because the server returned a different result. Pending local actions were discarded."
+    }
 }

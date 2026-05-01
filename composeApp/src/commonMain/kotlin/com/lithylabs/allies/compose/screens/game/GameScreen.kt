@@ -27,12 +27,6 @@ fun GameScreen(
     sessionController: PlayerSessionController,
     mapController: MapController,
     hudController: HudController,
-    worldMap: MapConfig,
-    requiresReadyHandoff: Boolean,
-    playbackSpeed: PlaybackSpeed,
-    onPlaybackSpeedChange: (PlaybackSpeed) -> Unit,
-    notificationMessage: String?,
-    onDismissNotificationMessage: () -> Unit,
     modifier: Modifier = Modifier,
     onExit: () -> Unit = {},
 ) {
@@ -42,6 +36,8 @@ fun GameScreen(
     val hudState by hudController.state.collectAsState()
     val gameView = sessionState.gameView
     val currentState = sessionState.currentState
+    val worldMap = sessionState.mapConfig
+    val playbackSpeed = sessionState.playbackSpeed
     val displayedActions = sessionState.allActionSteps
         .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
         .map(GameViewStep::action)
@@ -205,7 +201,7 @@ fun GameScreen(
             PlaybackSpeedHeader(
                 playbackSpeed = playbackSpeed,
                 modifier = Modifier.fillMaxWidth(),
-                onPlaybackSpeedChange = onPlaybackSpeedChange,
+                onPlaybackSpeedChange = sessionController::setPlaybackSpeed,
             )
             ActionLogOverlay(
                 actions = recentActionDescriptions(displayedActions, worldMap),
@@ -248,23 +244,21 @@ fun GameScreen(
                 },
             )
         }
-        if (requiresReadyHandoff) {
-            hudState.switchOverlayState?.let { switchOverlayState ->
-                SwitchOverlay(
-                    switchOverlayState = switchOverlayState,
-                    modifier = Modifier.fillMaxSize(),
-                    onReady = sessionController::ready,
-                )
-            }
+        hudState.switchOverlayState?.let { switchOverlayState ->
+            SwitchOverlay(
+                switchOverlayState = switchOverlayState,
+                modifier = Modifier.fillMaxSize(),
+                onReady = sessionController::ready,
+            )
         }
     }
-    notificationMessage?.let { message ->
+    hudState.notificationMessage?.let { message ->
         AlertDialog(
-            onDismissRequest = onDismissNotificationMessage,
+            onDismissRequest = hudController::dismissNotification,
             title = { Text("Game notification") },
             text = { Text(message) },
             confirmButton = {
-                TextButton(onClick = onDismissNotificationMessage) {
+                TextButton(onClick = hudController::dismissNotification) {
                     Text("OK")
                 }
             },
