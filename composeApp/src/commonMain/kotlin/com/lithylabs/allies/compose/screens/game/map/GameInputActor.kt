@@ -6,6 +6,7 @@ import com.pandulapeter.kubriko.*
 import com.pandulapeter.kubriko.manager.*
 import com.pandulapeter.kubriko.pointerInput.*
 import com.pandulapeter.kubriko.types.*
+import kotlin.math.*
 import kotlin.time.*
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -13,6 +14,7 @@ class GameInputActor(
     private val worldMapScene: WorldMapScene,
     private val mapController: MapController,
     private val isInputEnabled: () -> Boolean,
+    private val minimumScaleFactor: () -> Float,
 ) : PointerInputAware {
     private lateinit var viewportManager: ViewportManager
     private var primaryPointerId: PointerId? = null
@@ -63,7 +65,8 @@ class GameInputActor(
 
     override fun onPointerZoom(position: Offset, factor: Float) {
         val sceneOffsetBeforeZoom = sceneOffset(position)
-        viewportManager.multiplyScaleFactor(factor)
+        val currentScaleFactor = viewportManager.scaleFactor.value.horizontal
+        viewportManager.setScaleFactor(max(currentScaleFactor * factor, minimumScaleFactor()))
         val viewportSize = viewportManager.size.value
         val scaleFactor = viewportManager.scaleFactor.value
         val cursorOffsetFromCenter = Offset(

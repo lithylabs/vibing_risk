@@ -13,4 +13,9 @@ sealed interface ReplayState {
         val currentActionIndex: Int,
         val toActionIndex: Int,
     ) : ReplayState
+
+    data class ViewingHistory(
+        val displayedActionIndex: Int,
+        val latestActionIndex: Int,
+    ) : ReplayState
 }

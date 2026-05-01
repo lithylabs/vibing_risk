@@ -1,7 +1,11 @@
 package com.lithylabs.allies.compose.screens.game.hud
 
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.*
+import androidx.compose.material.icons.automirrored.filled.*
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -12,11 +16,18 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 @Composable
 internal fun ActionLogOverlay(
     steps: List<GameViewStep>,
+    displayedActionIndex: Int,
+    latestActionIndex: Int,
     lastViewedActionIndex: Int,
     resetActionIndex: Int?,
     mapConfig: MapConfig,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit,
+    onReplayLatest: () -> Unit,
+    onSkipLatest: () -> Unit,
+    onActionSelected: (Int) -> Unit,
 ) {
+    val firstActionIndex = steps.firstOrNull()?.action?.actionIndex ?: 0
     val viewedStepCount = remember(lastViewedActionIndex, resetActionIndex) {
         steps.indexOfLast { step -> step.action.actionIndex <= lastViewedActionIndex } + 1
     }
@@ -30,7 +41,7 @@ internal fun ActionLogOverlay(
 
     Surface(
         modifier = modifier
-            .widthIn(min = 260.dp, max = 420.dp),
+            .widthIn(min = 260.dp, max = 300.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.small,
@@ -40,10 +51,45 @@ internal fun ActionLogOverlay(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = "Action log",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Action log",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Row {
+                    IconButton(
+                        onClick = onBack,
+                        enabled = displayedActionIndex > firstActionIndex,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back one action",
+                        )
+                    }
+                    IconButton(
+                        onClick = onReplayLatest,
+                        enabled = displayedActionIndex < latestActionIndex,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = "Replay to latest",
+                        )
+                    }
+                    IconButton(
+                        onClick = onSkipLatest,
+                        enabled = displayedActionIndex < latestActionIndex,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SkipNext,
+                            contentDescription = "Skip to latest",
+                        )
+                    }
+                }
+            }
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -58,13 +104,26 @@ internal fun ActionLogOverlay(
                     },
                 ) { rowIndex ->
                     val action = steps[viewedStepCount - 1 - rowIndex].action
+                    val isDisplayed = action.actionIndex == displayedActionIndex
                     Text(
                         text = describeAction(
                             playerLabel = "Player ${action.playerId + 1}",
                             action = action,
                             mapConfig = mapConfig,
                         ),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = if (isDisplayed) {
+                            MaterialTheme.typography.titleSmall
+                        } else {
+                            MaterialTheme.typography.bodySmall
+                        },
+                        color = if (isDisplayed) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onActionSelected(action.actionIndex) },
                     )
                 }
             }

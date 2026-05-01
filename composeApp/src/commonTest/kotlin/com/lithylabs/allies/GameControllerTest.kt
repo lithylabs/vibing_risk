@@ -12,6 +12,7 @@ import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GameControllerTest {
@@ -348,6 +349,84 @@ class GameControllerTest {
         assertEquals(2, sessionController.state.value.displayedActionIndex)
         assertEquals(2, sessionController.state.value.lastViewedActionIndex)
         assertFalse(replayStates.any { it is ReplayState.Ready })
+    }
+
+    @Test
+    fun `session can inspect history and skip back to latest`() = runTest {
+        val initialState = testGameState(startingResources = 0)
+        val attackState = initialState.copy(phase = TurnPhase.Attack)
+        val fortifyState = initialState.copy(phase = TurnPhase.Fortify)
+        val sessionController = PlayerSessionControllerImpl(
+            playerId = 0,
+            mapConfig = testMapConfig(),
+            initialSteps = listOf(
+                step(initialStartGame(initialState), initialState, 0),
+                step(GameAction.EndDraft(actionIndex = 1), attackState, 0),
+                step(GameAction.EndAttack(actionIndex = 2), fortifyState, 0),
+            ),
+            requiresReadyHandoff = false,
+            gameController = FakeGameController(),
+            scope = backgroundScope,
+        )
+
+        sessionController.attach()
+        sessionController.showAction(1)
+
+        assertEquals(1, sessionController.state.value.displayedActionIndex)
+        assertEquals(2, sessionController.state.value.lastViewedActionIndex)
+        assertTrue(sessionController.state.value.replayState is ReplayState.ViewingHistory)
+
+        sessionController.skipToLatest()
+
+        assertEquals(2, sessionController.state.value.displayedActionIndex)
+        assertEquals(2, sessionController.state.value.lastViewedActionIndex)
+        assertEquals(ReplayState.Idle, sessionController.state.value.replayState)
+    }
+
+    @Test
+    fun `session replays from selected history point`() = runTest {
+        val initialState = testGameState(startingResources = 0)
+        val attackState = initialState.copy(phase = TurnPhase.Attack)
+        val fortifyState = initialState.copy(phase = TurnPhase.Fortify)
+        val nextDraftState = initialState.copy(
+            currentPlayerId = 1,
+            phase = TurnPhase.Draft,
+        )
+        val sessionController = PlayerSessionControllerImpl(
+            playerId = 0,
+            mapConfig = testMapConfig(),
+            initialSteps = listOf(
+                step(initialStartGame(initialState), initialState, 0),
+                step(GameAction.EndDraft(actionIndex = 1), attackState, 0),
+                step(GameAction.EndAttack(actionIndex = 2), fortifyState, 0),
+                step(GameAction.EndTurn(actionIndex = 3, nextPlayerId = 1), nextDraftState, 0),
+            ),
+            requiresReadyHandoff = false,
+            gameController = FakeGameController(),
+            scope = this,
+        )
+
+        sessionController.attach()
+        sessionController.setPlaybackSpeed(PlaybackSpeed.Fast)
+        sessionController.showAction(1)
+        sessionController.replayToLatest()
+
+        assertTrue(sessionController.state.value.replayState is ReplayState.Replaying)
+        assertEquals(1, sessionController.state.value.displayedActionIndex)
+
+        advanceTimeBy(499.milliseconds)
+        runCurrent()
+        assertEquals(1, sessionController.state.value.displayedActionIndex)
+
+        advanceTimeBy(1.milliseconds)
+        runCurrent()
+        assertEquals(2, sessionController.state.value.displayedActionIndex)
+
+        advanceUntilIdle()
+
+        assertEquals(3, sessionController.state.value.displayedActionIndex)
+        assertEquals(3, sessionController.state.value.lastViewedActionIndex)
+        assertEquals(ReplayState.Idle, sessionController.state.value.replayState)
     }
 }
 

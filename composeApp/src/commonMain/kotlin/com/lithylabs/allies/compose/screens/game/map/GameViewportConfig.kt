@@ -6,5 +6,6 @@ object GameViewportConfig {
     const val MINIMUM_SCALE_FACTOR = 0.05f
     const val MAXIMUM_SCALE_FACTOR = 40f
     const val INITIAL_FIT_SCALE_FACTOR = 0.88f
+    const val MINIMUM_USER_SCALE_FACTOR = 0.75f
     const val INITIAL_CAMERA_X_OFFSET_FRACTION = 0.06f
 }

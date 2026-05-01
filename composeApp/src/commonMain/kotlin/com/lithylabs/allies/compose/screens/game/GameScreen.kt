@@ -52,6 +52,9 @@ fun GameScreen(
     var outcomeOverlay by remember(worldMap, gameView.players) {
         mutableStateOf<GameOutcomeOverlayState?>(null)
     }
+    var minimumUserScaleFactor by remember(worldMap) {
+        mutableFloatStateOf(GameViewportConfig.MINIMUM_SCALE_FACTOR)
+    }
     val textMeasurer = rememberTextMeasurer()
     val worldMapScene = remember(worldMap, textMeasurer) {
         WorldMapScene(
@@ -66,6 +69,7 @@ fun GameScreen(
             worldMapScene = worldMapScene,
             mapController = mapController,
             isInputEnabled = { sessionController.state.value.inputEnabled },
+            minimumScaleFactor = { minimumUserScaleFactor },
         )
     }
     SideEffect {
@@ -106,7 +110,9 @@ fun GameScreen(
                 viewportSize.width / worldMap.width.toFloat(),
                 viewportSize.height / worldMap.height.toFloat(),
             )
-            viewportManager.setScaleFactor(fitScale * GameViewportConfig.INITIAL_FIT_SCALE_FACTOR)
+            val initialScaleFactor = fitScale * GameViewportConfig.INITIAL_FIT_SCALE_FACTOR
+            minimumUserScaleFactor = initialScaleFactor * GameViewportConfig.MINIMUM_USER_SCALE_FACTOR
+            viewportManager.setScaleFactor(initialScaleFactor)
             viewportManager.setCameraPosition(
                 SceneOffset(
                     Offset(
@@ -195,7 +201,7 @@ fun GameScreen(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(12.dp)
-                .widthIn(min = 260.dp, max = 420.dp),
+                .widthIn(min = 260.dp, max = 300.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PlaybackSpeedHeader(
@@ -205,10 +211,16 @@ fun GameScreen(
             )
             ActionLogOverlay(
                 steps = sessionState.allStepsReference,
+                displayedActionIndex = sessionState.displayedActionIndex,
+                latestActionIndex = sessionState.latestActionIndex,
                 lastViewedActionIndex = sessionState.lastViewedActionIndex,
                 resetActionIndex = sessionState.resetActionIndex,
                 mapConfig = worldMap,
                 modifier = Modifier.fillMaxWidth(),
+                onBack = sessionController::showPreviousAction,
+                onReplayLatest = sessionController::replayToLatest,
+                onSkipLatest = sessionController::skipToLatest,
+                onActionSelected = sessionController::showAction,
             )
         }
         PlayerSummaryOverlay(
@@ -224,7 +236,15 @@ fun GameScreen(
         }
         ZoomControls(
             onZoomIn = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_IN_FACTOR) },
-            onZoomOut = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_OUT_FACTOR) },
+            onZoomOut = {
+                val currentScaleFactor = viewportManager.scaleFactor.value.horizontal
+                viewportManager.setScaleFactor(
+                    max(
+                        currentScaleFactor * GameViewportConfig.ZOOM_OUT_FACTOR,
+                        minimumUserScaleFactor,
+                    )
+                )
+            },
         )
         if (inputEnabled) hudState.troopSlider?.let {
             TroopSliderOverlay(
