@@ -42,11 +42,14 @@ fun GameScreen(
     val hudState by hudController.state.collectAsState()
     val gameView = sessionState.gameView
     val currentState = sessionState.currentState
+    val displayedActions = sessionState.allActionSteps
+        .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
+        .map(GameViewStep::action)
     val localPlayerId = sessionState.playerId
     val displayState = currentState
-        .withPendingConqueredTroopMovePreview(sessionState.actions, mapState)
+        .withPendingConqueredTroopMovePreview(displayedActions, mapState)
         .withPendingFortifyPreview(mapState)
-    val draftedTroopsByCountry = GameLogic.currentDraftTroopsByCountry(sessionState.actions, currentState)
+    val draftedTroopsByCountry = GameLogic.currentDraftTroopsByCountry(displayedActions, currentState)
     var previousActivePlayerIds by remember(worldMap, gameView.players) {
         mutableStateOf(activePlayerIds(currentState.map))
     }
@@ -97,7 +100,7 @@ fun GameScreen(
             playbackSpeed = playbackSpeed,
             worldMapScene = worldMapScene,
             actorManager = actorManager,
-            initialActionCount = sessionState.actions.size,
+            initialActionCount = displayedActions.size,
         )
     }
 
@@ -124,12 +127,12 @@ fun GameScreen(
         onDispose { kubriko.dispose() }
     }
 
-    LaunchedEffect(sessionState.actions, animationCoordinator) {
-        animationCoordinator.update(gameView, sessionState.actions)
+    LaunchedEffect(displayedActions, animationCoordinator) {
+        animationCoordinator.update(gameView, displayedActions)
     }
 
-    LaunchedEffect(mapState, sessionState.actions, animationCoordinator) {
-        animationCoordinator.updateUiState(mapState, sessionState.actions)
+    LaunchedEffect(mapState, displayedActions, animationCoordinator) {
+        animationCoordinator.updateUiState(mapState, displayedActions)
     }
 
     LaunchedEffect(currentState.map, localPlayerId) {
@@ -205,7 +208,7 @@ fun GameScreen(
                 onPlaybackSpeedChange = onPlaybackSpeedChange,
             )
             ActionLogOverlay(
-                actions = recentActionDescriptions(sessionState.actions, worldMap),
+                actions = recentActionDescriptions(displayedActions, worldMap),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -250,7 +253,7 @@ fun GameScreen(
                 SwitchOverlay(
                     switchOverlayState = switchOverlayState,
                     modifier = Modifier.fillMaxSize(),
-                    onReady = hudController::startReplay,
+                    onReady = sessionController::ready,
                 )
             }
         }

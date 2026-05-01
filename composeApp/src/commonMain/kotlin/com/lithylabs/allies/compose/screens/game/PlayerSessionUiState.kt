@@ -7,18 +7,19 @@ data class PlayerSessionUiState(
     val playerId: Int,
     val gameView: GameView,
     val currentState: GameView,
-    val steps: List<GameViewStep>,
-    val isActive: Boolean,
+    val allActionSteps: List<GameViewStep>,
+    val displayedStep: GameViewStep,
+    val displayedActionIndex: Int,
+    val lastViewedActionIndex: Int,
+    val isStepAnimating: Boolean,
+    val isAttached: Boolean,
     val mode: ClientMode,
     val replayState: ReplayState = ReplayState.Idle,
     val isActionPending: Boolean = false,
 ) {
-    val actions: List<GameAction>
-        get() = steps.map(GameViewStep::action)
-
     val inputEnabled: Boolean =
             !isActionPending &&
-            isActive &&
+            isAttached &&
             replayState == ReplayState.Idle &&
             gameView.playerById.getValue(currentState.playerId).controller.isHuman() &&
             mode == ClientMode.Playing

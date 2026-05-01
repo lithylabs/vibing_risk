@@ -3,6 +3,7 @@ package com.lithylabs.allies
 import com.lithylabs.allies.compose.screens.app.*
 import com.lithylabs.allies.compose.screens.game.*
 import com.lithylabs.allies.compose.screens.game.hud.*
+import com.lithylabs.allies.compose.screens.game.map.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
@@ -14,7 +15,7 @@ class GameControllerTest {
 
     @Test
     fun `controller shows ready after player changes`() {
-        val controller = GameController(
+        val controller = GameControllerImpl(
             clientGameService = handoffClientGameService(),
             gameId = "test",
             playerIds = listOf(0, 1),
@@ -61,23 +62,21 @@ class GameControllerTest {
             updateListener.update(1, listOf(step(action, draftState, 1)))
             null
         }
-        val controller = GameController(
+        val controller = GameControllerImpl(
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0, 1),
             navController = AppNavController(),
         )
 
-        var resolvedAction: GameAction? = null
         controller.submitAction(
             GameAction.AdjustDraftTroops(
                 actionIndex = 1,
                 country = "a",
                 numberTroops = 1,
             )
-        ) { resolvedAction = it }
+        )
 
-        assertNull(resolvedAction)
         assertEquals(4, controller.sessionController.state.value.gameView.map.getValue("a").troopCount)
         assertEquals(2, controller.sessionController.state.value.currentState.resources)
     }
@@ -117,7 +116,7 @@ class GameControllerTest {
             )
             null
         }
-        val controller = GameController(
+        val controller = GameControllerImpl(
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0),
@@ -146,7 +145,7 @@ class GameControllerTest {
             }
             null
         }
-        val controller = GameController(
+        val controller = GameControllerImpl(
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0),
@@ -183,7 +182,7 @@ class GameControllerTest {
                 step(attack, initialState, 0),
             ),
         )
-        val controller = GameController(
+        val controller = GameControllerImpl(
             clientGameService = FakeClientGameService(joinedState) { _, _ -> null },
             gameId = "test",
             playerIds = listOf(0),
@@ -215,7 +214,7 @@ class GameControllerTest {
             updateListener.reset(0, listOf(step(action, resetState, 0)))
             action
         }
-        val controller = GameController(
+        val controller = GameControllerImpl(
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0),
@@ -225,9 +224,7 @@ class GameControllerTest {
         controller.mapController.clickCountry("a", isDoubleClick = false)
         assertEquals("a", controller.mapController.state.value.selectedCountry)
 
-        controller.submitAction(
-            GameAction.EndAttack(actionIndex = 1)
-        ) { }
+        controller.submitAction(GameAction.EndAttack(actionIndex = 1))
 
         assertNull(controller.mapController.state.value.selectedCountry)
         assertEquals(5, controller.sessionController.state.value.gameView.map.getValue("a").troopCount)
@@ -269,7 +266,7 @@ class GameControllerTest {
                 error("unsupported")
             }
         }
-        val controller = GameController(
+        val controller = GameControllerImpl(
             clientGameService = clientGameService,
             gameId = "test",
             playerIds = listOf(0),
@@ -281,7 +278,7 @@ class GameControllerTest {
 
         val sessionState = controller.sessionController.state.value
         val displayState = sessionState.currentState.withPendingConqueredTroopMovePreview(
-            actions = sessionState.actions,
+            actions = sessionState.allActionSteps.map(GameViewStep::action),
             mapState = controller.mapController.state.value,
         )
         assertEquals(1, displayState.map.getValue("a").troopCount)
@@ -312,14 +309,11 @@ class GameControllerTest {
         val sessionController = PlayerSessionControllerImpl(
             playerId = 0,
             initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
+            requiresReadyHandoff = false,
+            gameController = FakeGameController(),
             scope = this,
         )
-        sessionController.bindCoordinator(object : PlayerSessionController.Coordinator {
-            override val requiresReadyHandoff: Boolean = false
-            override val playbackSpeed: PlaybackSpeed = PlaybackSpeed.Normal
-            override fun submitAction(action: GameAction, onSuccess: (GameAction?) -> Unit) = Unit
-        })
-        sessionController.activate()
+        sessionController.attach()
 
         sessionController.update(
             playerId = 0,
@@ -331,12 +325,40 @@ class GameControllerTest {
         runCurrent()
 
         val replayState = sessionController.state.value.replayState
-        assertEquals(1, sessionController.visibleActionIndex)
+        assertEquals(1, sessionController.displayedActionIndex)
+        assertEquals(1, sessionController.lastViewedActionIndex)
         assertEquals(2, sessionController.latestActionIndex)
         assertTrue(replayState is ReplayState.Replaying)
         assertEquals(1, replayState.currentActionIndex)
         advanceUntilIdle()
+        assertEquals(2, sessionController.displayedActionIndex)
+        assertEquals(2, sessionController.lastViewedActionIndex)
     }
+}
+
+private class FakeGameController : GameController {
+    override val playbackSpeedState = kotlinx.coroutines.flow.MutableStateFlow(PlaybackSpeed.Normal)
+    override val isReadyState = kotlinx.coroutines.flow.MutableStateFlow(true)
+    override val joinErrorState = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    override val notificationMessageState = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    override val worldMap: MapConfig
+        get() = testMapConfig()
+    override val sessionControllerState = kotlinx.coroutines.flow.MutableStateFlow<PlayerSessionController?>(null)
+    override val sessionController: PlayerSessionController
+        get() = error("Not used")
+    override val mapController: MapController
+        get() = error("Not used")
+    override val hudController: HudController
+        get() = error("Not used")
+    override val requiresReadyHandoff: Boolean = false
+
+    override fun dispose() = Unit
+    override fun exit() = Unit
+    override fun setPlaybackSpeed(playbackSpeed: PlaybackSpeed) {
+        playbackSpeedState.value = playbackSpeed
+    }
+    override fun dismissNotificationMessage() = Unit
+    override fun submitAction(action: GameAction) = Unit
 }
 
 private fun handoffClientGameService(): ClientGameService {

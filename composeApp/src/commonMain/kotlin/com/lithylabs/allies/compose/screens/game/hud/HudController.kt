@@ -13,9 +13,8 @@ class HudController(
     private var sessionController: PlayerSessionController,
     private val mapController: MapController,
     private val mapConfig: MapConfig,
-    private val onReady: () -> Unit,
 ) : ViewModel() {
-    private var switchOverlayState: SwitchOverlayState? = null
+    private var playerPlayingOverlayState: SwitchOverlayState.PlayerPlaying? = null
     private var isActionListMinimized = false
     private val _state = MutableStateFlow(buildHudState())
     val state: StateFlow<HudUiState> = _state.asStateFlow()
@@ -28,25 +27,22 @@ class HudController(
             return
         }
 
-        val actionIndex = GameLogic.nextActionIndex(sessionState.actions)
+        val actionIndex = GameLogic.nextActionIndex(allActions(sessionState))
         val action = when (sessionState.currentState.phase) {
             TurnPhase.Draft -> GameAction.EndDraft(actionIndex)
             TurnPhase.Attack -> GameAction.EndAttack(actionIndex)
             TurnPhase.Fortify -> {
                 if (mapController.pendingFortifyTarget(sessionState) != null) {
-                    submitPendingFortify(sessionState) {
-                        sessionController.submitAction(GameAction.EndTurn(GameLogic.nextActionIndex(sessionController.state.value.actions))) {
-                            mapController.reset()
-                        }
-                    }
+                    submitPendingFortify(sessionState, actionIndex)
+                    sessionController.submitAction(GameAction.EndTurn(actionIndex + 1))
+                    mapController.reset()
                     return
                 }
-                GameAction.EndTurn(GameLogic.nextActionIndex(sessionController.state.value.actions))
+                GameAction.EndTurn(GameLogic.nextActionIndex(allActions(sessionController.state.value)))
             }
         }
-        sessionController.submitAction(action) {
-            mapController.reset()
-        }
+        sessionController.submitAction(action)
+        mapController.reset()
     }
 
     fun tradeCards(cards: List<RiskCard>) {
@@ -57,12 +53,11 @@ class HudController(
 
         sessionController.submitAction(
             GameAction.TradeCards(
-                actionIndex = GameLogic.nextActionIndex(sessionState.actions),
+                actionIndex = GameLogic.nextActionIndex(allActions(sessionState)),
                 cardIds = cards.map { it.id },
             )
-        ) {
-            mapController.setTroopSliderValue(1)
-        }
+        )
+        mapController.setTroopSliderValue(1)
     }
 
     fun changeTroopSlider(value: Int) {
@@ -77,7 +72,7 @@ class HudController(
             val movedTroops = value.coerceIn(1, movableTroops - 1)
             sessionController.submitAction(
                 GameAction.AdjustAttackMove(
-                    actionIndex = GameLogic.nextActionIndex(sessionState.actions),
+                    actionIndex = GameLogic.nextActionIndex(allActions(sessionState)),
                     attackerCountry = latestAttack.attackerCountry,
                     defenderCountry = latestAttack.defenderCountry,
                     remainingTroops = movableTroops - movedTroops,
@@ -92,7 +87,7 @@ class HudController(
                 sessionState.currentState.map[selectedCountry]?.ownerId == sessionState.currentState.playerId
             ) {
                 val draftedTroops = GameLogic.currentDraftTroopsByCountry(
-                    actions = sessionState.actions,
+                    actions = displayedActions(sessionState),
                     currentState = sessionState.currentState,
                 )[selectedCountry] ?: 0
                 val maxTroops = draftedTroops + sessionState.currentState.resources
@@ -101,7 +96,7 @@ class HudController(
                 if (delta != 0) {
                     sessionController.submitAction(
                         GameAction.AdjustDraftTroops(
-                            actionIndex = GameLogic.nextActionIndex(sessionState.actions),
+                            actionIndex = GameLogic.nextActionIndex(allActions(sessionState)),
                             country = selectedCountry,
                             numberTroops = delta,
                         )
@@ -133,11 +128,10 @@ class HudController(
         if (mapController.pendingFortifyTarget(sessionState) == null) {
             return
         }
-        submitPendingFortify(sessionState) {
-            sessionController.submitAction(GameAction.EndTurn(GameLogic.nextActionIndex(sessionController.state.value.actions))) {
-                mapController.reset()
-            }
-        }
+        val actionIndex = GameLogic.nextActionIndex(allActions(sessionState))
+        submitPendingFortify(sessionState, actionIndex)
+        sessionController.submitAction(GameAction.EndTurn(actionIndex + 1))
+        mapController.reset()
     }
 
     fun cancelFortify() {
@@ -147,22 +141,14 @@ class HudController(
         }
 
         if (mapController.pendingFortifyTarget(sessionState) != null) {
-            sessionController.submitAction(GameAction.CancelFortify(GameLogic.nextActionIndex(sessionState.actions)))
+            sessionController.submitAction(GameAction.CancelFortify(GameLogic.nextActionIndex(allActions(sessionState))))
         }
         mapController.clearSelection()
     }
 
-    fun startReplay() {
-        onReady()
-    }
-
-    fun setSwitchOverlayState(switchOverlayState: SwitchOverlayState?) {
-        this.switchOverlayState = switchOverlayState
+    fun setPlayerPlayingOverlay(playerId: Int?) {
+        playerPlayingOverlayState = playerId?.let(SwitchOverlayState::PlayerPlaying)
         refreshHudState()
-    }
-
-    fun clearSwitchOverlay() {
-        setSwitchOverlayState(null)
     }
 
     fun attachSession(sessionController: PlayerSessionController) {
@@ -190,11 +176,17 @@ class HudController(
 
     private fun buildHudState(sessionState: PlayerSessionUiState = sessionController.state.value): HudUiState =
         HudUiState(
-            switchOverlayState = switchOverlayState,
+            switchOverlayState = switchOverlayStateFor(sessionState),
             troopSlider = troopSliderFor(sessionState),
             combatOverlay = combatOverlayFor(sessionState),
             isActionListMinimized = isActionListMinimized,
         )
+
+    private fun switchOverlayStateFor(sessionState: PlayerSessionUiState): SwitchOverlayState? =
+        playerPlayingOverlayState ?: when (val replayState = sessionState.replayState) {
+            is ReplayState.Ready -> SwitchOverlayState.Ready(replayState.playerId)
+            else -> null
+        }
 
     private fun combatOverlayFor(sessionState: PlayerSessionUiState): CombatOverlayState? {
         val currentState = sessionState.currentState
@@ -202,7 +194,7 @@ class HudController(
             return null
         }
 
-        val latestAction = sessionState.actions.lastOrNull()
+        val latestAction = displayedActions(sessionState).lastOrNull()
         if (latestAction is GameAction.AttackCountry) {
             return CombatOverlayState.Result(
                 attackerCountryName = countryLabel(latestAction.attackerCountry),
@@ -264,7 +256,7 @@ class HudController(
             val selectedCountry = mapState.selectedCountry
             if (selectedCountry != null && currentState.map[selectedCountry]?.ownerId == currentState.playerId) {
                 val draftedTroops = GameLogic.currentDraftTroopsByCountry(
-                    actions = sessionState.actions,
+                    actions = displayedActions(sessionState),
                     currentState = currentState,
                 )[selectedCountry] ?: 0
                 val maxTroops = draftedTroops + currentState.resources
@@ -316,7 +308,7 @@ class HudController(
 
     private fun submitPendingFortify(
         sessionState: PlayerSessionUiState,
-        onSuccess: (GameAction?) -> Unit = {},
+        actionIndex: Int = GameLogic.nextActionIndex(allActions(sessionState)),
     ): Boolean {
         if (!sessionState.inputEnabled || sessionState.currentState.phase != TurnPhase.Fortify) {
             return false
@@ -329,12 +321,11 @@ class HudController(
         }
         sessionController.submitAction(
             GameAction.FortifyCountry(
-                actionIndex = GameLogic.nextActionIndex(sessionState.actions),
+                actionIndex = actionIndex,
                 sourceCountry = pendingTarget.first,
                 targetCountry = pendingTarget.second,
                 numberTroops = mapController.mapStateValue.troopSliderValue.coerceIn(1, maxTroops),
-            ),
-            onSuccess = onSuccess,
+            )
         )
         return true
     }
@@ -343,7 +334,7 @@ class HudController(
         mapConfig.countries.firstOrNull { it.id == countryId }?.name ?: countryId.replace('_', ' ')
 
     private fun latestConqueredAttack(sessionState: PlayerSessionUiState): GameAction.AttackCountry? {
-        val latestAttack = sessionState.actions
+        val latestAttack = displayedActions(sessionState)
             .filterIsInstance<GameAction.AttackCountry>()
             .lastOrNull()
         return latestAttack
@@ -355,10 +346,18 @@ class HudController(
     private fun latestConqueredTroopMove(
         sessionState: PlayerSessionUiState,
         attack: GameAction.AttackCountry,
-    ): GameAction.AdjustAttackMove? = sessionState.actions
+    ): GameAction.AdjustAttackMove? = displayedActions(sessionState)
         .filterIsInstance<GameAction.AdjustAttackMove>()
         .lastOrNull { action ->
             action.attackerCountry == attack.attackerCountry &&
                 action.defenderCountry == attack.defenderCountry
         }
+
+    private fun allActions(sessionState: PlayerSessionUiState): List<GameAction> =
+        sessionState.allActionSteps.map(GameViewStep::action)
+
+    private fun displayedActions(sessionState: PlayerSessionUiState): List<GameAction> =
+        sessionState.allActionSteps
+            .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
+            .map(GameViewStep::action)
 }

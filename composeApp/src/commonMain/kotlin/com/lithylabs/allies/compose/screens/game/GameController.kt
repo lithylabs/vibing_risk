@@ -11,26 +11,42 @@ import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-class GameController(
+interface GameController {
+    val playbackSpeedState: StateFlow<PlaybackSpeed>
+    val isReadyState: StateFlow<Boolean>
+    val joinErrorState: StateFlow<String?>
+    val notificationMessageState: StateFlow<String?>
+    val worldMap: MapConfig
+    val sessionControllerState: StateFlow<PlayerSessionController?>
+    val sessionController: PlayerSessionController
+    val mapController: MapController
+    val hudController: HudController
+    val requiresReadyHandoff: Boolean
+
+    fun dispose()
+    fun exit()
+    fun setPlaybackSpeed(playbackSpeed: PlaybackSpeed)
+    fun dismissNotificationMessage()
+    fun submitAction(action: GameAction)
+}
+
+class GameControllerImpl(
     private val clientGameService: ClientGameService,
     private val gameId: String,
     private val playerIds: List<Int>,
     private val navController: AppNavController,
-) : ViewModel(), PlayerSessionController.Coordinator {
+) : ViewModel(), GameController {
     private val _playbackSpeed = MutableStateFlow(PlaybackSpeed.Normal)
-    val playbackSpeedState: StateFlow<PlaybackSpeed> = _playbackSpeed.asStateFlow()
+    override val playbackSpeedState: StateFlow<PlaybackSpeed> = _playbackSpeed.asStateFlow()
     private val _isReady = MutableStateFlow(false)
-    val isReadyState: StateFlow<Boolean> = _isReady.asStateFlow()
+    override val isReadyState: StateFlow<Boolean> = _isReady.asStateFlow()
     private val _joinError = MutableStateFlow<String?>(null)
-    val joinErrorState: StateFlow<String?> = _joinError.asStateFlow()
+    override val joinErrorState: StateFlow<String?> = _joinError.asStateFlow()
     private val _notificationMessage = MutableStateFlow<String?>(null)
-    val notificationMessageState: StateFlow<String?> = _notificationMessage.asStateFlow()
+    override val notificationMessageState: StateFlow<String?> = _notificationMessage.asStateFlow()
     private var isDisposed = false
     private var joinJob: Job? = null
     private var turnSubscription: EventSubscription? = null
-
-    override val playbackSpeed: PlaybackSpeed
-        get() = playbackSpeedState.value
 
     private val updateListener = object : PlayerUpdateListener {
         override fun update(
@@ -61,19 +77,19 @@ class GameController(
         }
     }
     private var worldMapValue: MapConfig? = null
-    val worldMap: MapConfig
+    override val worldMap: MapConfig
         get() = worldMapValue ?: error("GameController is not ready")
     private val sessionsByPlayerId = mutableMapOf<Int, PlayerSessionController>()
     private val _sessionController = MutableStateFlow<PlayerSessionController?>(null)
-    val sessionControllerState: StateFlow<PlayerSessionController?> = _sessionController.asStateFlow()
+    override val sessionControllerState: StateFlow<PlayerSessionController?> = _sessionController.asStateFlow()
     private var attachedSessionController: PlayerSessionController? = null
-    val sessionController: PlayerSessionController
+    override val sessionController: PlayerSessionController
         get() = attachedSessionController ?: error("GameController is not ready")
     private var mapControllerValue: MapController? = null
-    val mapController: MapController
+    override val mapController: MapController
         get() = mapControllerValue ?: error("GameController is not ready")
     private var hudControllerValue: HudController? = null
-    val hudController: HudController
+    override val hudController: HudController
         get() = hudControllerValue ?: error("GameController is not ready")
 
     override val requiresReadyHandoff: Boolean
@@ -98,12 +114,15 @@ class GameController(
         val firstJoinedState = joinedStatesByPlayerId.values.firstOrNull()
             ?: error("No players joined game $gameId")
         worldMapValue = firstJoinedState.mapConfig
+        val requiresReadyHandoff = joinedStatesByPlayerId.size > 1
         sessionsByPlayerId.clear()
         sessionsByPlayerId.putAll(joinedStatesByPlayerId.mapValues { (playerId, joinedState) ->
             val steps = joinedState.initialSteps
             PlayerSessionControllerImpl(
                 playerId = playerId,
                 initialSteps = steps,
+                requiresReadyHandoff = requiresReadyHandoff,
+                gameController = this,
                 scope = viewModelScope,
             )
         })
@@ -114,20 +133,21 @@ class GameController(
             ?: sessionsByPlayerId.getValue(playerIds.first())
         this.attachedSessionController = attachedSessionController
         _sessionController.value = attachedSessionController
+        sessionsByPlayerId.values.forEach { sessionController ->
+            sessionController.setPlaybackSpeed(playbackSpeedState.value)
+        }
         val mapController = MapController(attachedSessionController, firstJoinedState.mapConfig)
         mapControllerValue = mapController
         hudControllerValue = HudController(
             sessionController = attachedSessionController,
             mapController = mapController,
             mapConfig = firstJoinedState.mapConfig,
-            onReady = ::handleReady,
         )
-        sessionsByPlayerId.values.forEach(::bindSession)
-        attachedSessionController.activate()
+        attachedSessionController.attach()
         _isReady.value = true
     }
 
-    fun dispose() {
+    override fun dispose() {
         if (isDisposed) {
             return
         }
@@ -145,7 +165,7 @@ class GameController(
         hudControllerValue?.dispose()
     }
 
-    fun exit() {
+    override fun exit() {
         dispose()
         navController.navHome()
     }
@@ -154,66 +174,46 @@ class GameController(
         dispose()
     }
 
-    fun setPlaybackSpeed(playbackSpeed: PlaybackSpeed) {
+    override fun setPlaybackSpeed(playbackSpeed: PlaybackSpeed) {
         _playbackSpeed.value = playbackSpeed
-    }
-
-    fun dismissNotificationMessage() {
-        _notificationMessage.value = null
-    }
-
-    override fun submitAction(
-        action: GameAction,
-        onSuccess: (GameAction?) -> Unit,
-    ) {
-        check(_isReady.value) { "Game is not ready" }
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            onSuccess(clientGameService.submitAction(gameId, action))
+        sessionsByPlayerId.values.forEach { sessionController ->
+            sessionController.setPlaybackSpeed(playbackSpeed)
         }
     }
 
-    private fun bindSession(sessionController: PlayerSessionController) {
-        sessionController.bindCoordinator(this)
+    override fun dismissNotificationMessage() {
+        _notificationMessage.value = null
+    }
+
+    override fun submitAction(action: GameAction) {
+        check(_isReady.value) { "Game is not ready" }
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            clientGameService.submitAction(gameId, action)
+        }
     }
 
     private fun handleStartTurn(playerId: Int) {
         val attachedSessionController = attachedSessionController ?: return
         if (attachedSessionController.playerId != playerId) {
-            attachedSessionController.deactivate()
+            attachedSessionController.detach()
         }
         val nextSession = sessionsByPlayerId[playerId]
         if (nextSession == null) {
             if (requiresReadyHandoff) {
-                hudControllerValue?.setSwitchOverlayState(SwitchOverlayState.PlayerPlaying(playerId))
+                hudControllerValue?.setPlayerPlayingOverlay(playerId)
             }
             return
         }
+        hudControllerValue?.setPlayerPlayingOverlay(null)
 
         if (attachedSessionController !== nextSession) {
-            attachedSessionController.deactivate()
+            attachedSessionController.detach()
             this.attachedSessionController = nextSession
             _sessionController.value = nextSession
             mapControllerValue?.attachSession(nextSession)
             hudControllerValue?.attachSession(nextSession)
         }
-        nextSession.activate()
-        if (requiresReadyHandoff) {
-            hudControllerValue?.setSwitchOverlayState(SwitchOverlayState.Ready(playerId))
-        }
-    }
-
-    private fun handleReady() {
-        val attachedSessionController = attachedSessionController ?: return
-        val hudController = hudControllerValue ?: return
-        if (hudController.state.value.switchOverlayState is SwitchOverlayState.Mismatch) {
-            hudController.clearSwitchOverlay()
-            return
-        }
-        hudController.setSwitchOverlayState(null)
-        attachedSessionController.startReplay()
-        if (attachedSessionController.state.value.replayState == ReplayState.Idle) {
-            attachedSessionController.showLatest(markViewed = true)
-        }
+        nextSession.attach()
     }
 
     private companion object {

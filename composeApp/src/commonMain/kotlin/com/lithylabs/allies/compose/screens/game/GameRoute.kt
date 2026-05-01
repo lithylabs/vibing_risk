@@ -16,7 +16,7 @@ internal fun GameRoute(
 ) {
     val appContext = LocalAppContext.current
     val gameController = viewModel(key = "game:$gameId:${playerIds.joinToString(",")}") {
-        GameController(
+        GameControllerImpl(
             clientGameService = clientGameService,
             gameId = gameId,
             playerIds = playerIds,

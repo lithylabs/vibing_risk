@@ -16,6 +16,7 @@ class MapController(
     private val listeners = mutableSetOf<(MapUiState) -> Unit>()
     private val _state = MutableStateFlow(mapState)
     val state: StateFlow<MapUiState> = _state.asStateFlow()
+    private var unsubscribeSession = sessionController.addStateListener(::handleSessionState)
 
     val mapStateValue: MapUiState
         get() = mapState
@@ -41,7 +42,7 @@ class MapController(
             currentState = sessionState.currentState,
             mapConfig = mapConfig,
             country = countryId,
-            actionIndex = GameLogic.nextActionIndex(sessionState.actions),
+            actionIndex = GameLogic.nextActionIndex(allActions(sessionState)),
             isDoubleClick = isDoubleClick,
         )
         val nextMapState = result.uiState.toMapUiState()
@@ -54,7 +55,7 @@ class MapController(
         emitMapState()
 
         result.action?.let { action ->
-            sessionController.submitAction(action, ::handleActionResult)
+            sessionController.submitAction(action)
         }
     }
 
@@ -92,11 +93,14 @@ class MapController(
         if (this.sessionController === sessionController) {
             return
         }
+        unsubscribeSession()
         this.sessionController = sessionController
+        unsubscribeSession = sessionController.addStateListener(::handleSessionState)
         reset()
     }
 
     fun dispose() {
+        unsubscribeSession()
         listeners.clear()
     }
 
@@ -109,9 +113,15 @@ class MapController(
         listeners.forEach { listener -> listener(mapState) }
     }
 
-    private fun handleActionResult(resolvedAction: GameAction?) {
-        val action = resolvedAction ?: sessionController.state.value.actions.lastOrNull()
+    private fun handleSessionState(sessionState: PlayerSessionUiState) {
+        val action = displayedActions(sessionState).lastOrNull()
         if (action is GameAction.AttackCountry && action.conquered) {
+            if (mapState.targetCountry != action.defenderCountry) {
+                return
+            }
+            if (mapState.selectedCountry == action.defenderCountry && mapState.targetCountry == null) {
+                return
+            }
             mapState = mapState.copy(
                 selectedCountry = action.defenderCountry,
                 targetCountry = null,
@@ -128,6 +138,14 @@ class MapController(
         if (mapState.selectedCountry != null && mapState.targetCountry != null) {
             mapState.selectedCountry!! to mapState.targetCountry!!
         } else {
-            GameLogic.pendingFortifyTarget(sessionState.actions)
+            GameLogic.pendingFortifyTarget(displayedActions(sessionState))
         }
+
+    private fun allActions(sessionState: PlayerSessionUiState): List<GameAction> =
+        sessionState.allActionSteps.map(GameViewStep::action)
+
+    private fun displayedActions(sessionState: PlayerSessionUiState): List<GameAction> =
+        sessionState.allActionSteps
+            .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
+            .map(GameViewStep::action)
 }
