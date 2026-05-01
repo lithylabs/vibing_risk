@@ -112,7 +112,6 @@ class GameControllerImpl(
                 initialSteps = steps,
                 requiresReadyHandoff = requiresReadyHandoff,
                 gameController = this,
-                eventBus = clientGameService.eventBus,
                 scope = viewModelScope,
             )
         })

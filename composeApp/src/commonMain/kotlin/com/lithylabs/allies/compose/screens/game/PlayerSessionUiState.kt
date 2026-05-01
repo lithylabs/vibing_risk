@@ -9,10 +9,19 @@ data class PlayerSessionUiState(
     val mapConfig: MapConfig,
     val gameView: GameView,
     val currentState: GameView,
-    val allActionSteps: List<GameViewStep>,
+    /**
+     * Stable read-only reference to the session-owned action timeline.
+     *
+     * The backing list is mutable and owned by [PlayerSessionController]. UI code must treat this
+     * as read-only. The reference is intentionally reused so long histories are not copied into
+     * every state emission; timeline changes are published through [latestActionIndex] and
+     * [resetActionIndex].
+     */
+    val allStepsReference: List<GameViewStep>,
     val displayedStep: GameViewStep,
-    val displayedActionIndex: Int,
+    val latestActionIndex: Int,
     val lastViewedActionIndex: Int,
+    val resetActionIndex: Int? = null,
     val isStepAnimating: Boolean,
     val isAttached: Boolean,
     val playbackSpeed: PlaybackSpeed,
@@ -20,6 +29,9 @@ data class PlayerSessionUiState(
     val replayState: ReplayState = ReplayState.Idle,
     val isActionPending: Boolean = false,
 ) {
+    val displayedActionIndex: Int =
+        displayedStep.action.actionIndex
+
     val inputEnabled: Boolean =
             !isActionPending &&
             isAttached &&

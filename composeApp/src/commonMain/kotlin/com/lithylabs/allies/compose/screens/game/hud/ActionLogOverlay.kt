@@ -1,6 +1,7 @@
 package com.lithylabs.allies.compose.screens.game.hud
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -10,10 +11,14 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 @Composable
 internal fun ActionLogOverlay(
-    actions: List<String>,
+    steps: List<GameViewStep>,
+    latestActionIndex: Int,
+    resetActionIndex: Int?,
+    mapConfig: MapConfig,
     modifier: Modifier = Modifier,
 ) {
-    if (actions.isEmpty()) {
+    val stepCount = remember(latestActionIndex, resetActionIndex) { steps.size }
+    if (stepCount == 0) {
         return
     }
 
@@ -33,29 +38,31 @@ internal fun ActionLogOverlay(
                 text = "Action log",
                 style = MaterialTheme.typography.titleSmall,
             )
-            actions.forEach { action ->
-                Text(
-                    text = action,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(
+                    count = stepCount,
+                    key = { rowIndex ->
+                        steps[stepCount - 1 - rowIndex].action.actionIndex
+                    },
+                ) { rowIndex ->
+                    val action = steps[stepCount - 1 - rowIndex].action
+                    Text(
+                        text = describeAction(
+                            playerLabel = "Player ${action.playerId + 1}",
+                            action = action,
+                            mapConfig = mapConfig,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
     }
-}
-
-internal fun recentActionDescriptions(
-    actions: List<GameAction>,
-    mapConfig: MapConfig,
-    limit: Int = 6,
-): List<String> {
-    return actions.map { action ->
-        describeAction(
-            playerLabel = "Player ${action.playerId + 1}",
-            action = action,
-            mapConfig = mapConfig,
-        )
-    }
-    .takeLast(limit)
 }
 
 private fun describeAction(

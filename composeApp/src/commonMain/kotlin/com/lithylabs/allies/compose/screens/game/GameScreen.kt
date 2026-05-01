@@ -38,7 +38,7 @@ fun GameScreen(
     val currentState = sessionState.currentState
     val worldMap = sessionState.mapConfig
     val playbackSpeed = sessionState.playbackSpeed
-    val displayedActions = sessionState.allActionSteps
+    val displayedActions = sessionState.allStepsReference
         .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
         .map(GameViewStep::action)
     val localPlayerId = sessionState.playerId
@@ -204,7 +204,10 @@ fun GameScreen(
                 onPlaybackSpeedChange = sessionController::setPlaybackSpeed,
             )
             ActionLogOverlay(
-                actions = recentActionDescriptions(displayedActions, worldMap),
+                steps = sessionState.allStepsReference,
+                latestActionIndex = sessionState.latestActionIndex,
+                resetActionIndex = sessionState.resetActionIndex,
+                mapConfig = worldMap,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

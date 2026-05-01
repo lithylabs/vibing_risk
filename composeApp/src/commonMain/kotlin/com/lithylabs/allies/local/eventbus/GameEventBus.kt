@@ -14,7 +14,6 @@ class GameEventBus {
             when (event) {
                 is PlayerUpdateEvent -> (listener as? PlayerUpdateEventListener)?.onPlayerUpdate(event)
                 is ResetEvent -> (listener as? ResetEventListener)?.onReset(event)
-                is SessionUiStateEvent -> (listener as? SessionUiStateListener)?.onSessionUiState(event)
                 is TurnChangedEvent -> (listener as? TurnChangedEventListener)?.onTurnChanged(event)
             }
         }

@@ -14,7 +14,7 @@ class MapController(
     private var sessionController: PlayerSessionController,
     private val mapConfig: MapConfig,
     eventBus: GameEventBus,
-) : ViewModel(), ResetEventListener, SessionUiStateListener {
+) : ViewModel(), ResetEventListener {
     private var mapState = MapUiState()
     private val listeners = mutableSetOf<(MapUiState) -> Unit>()
     private val _state = MutableStateFlow(mapState)
@@ -22,6 +22,7 @@ class MapController(
     private val eventBusJob = viewModelScope.launch(context = Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
         eventBus.subscribe(this@MapController)
     }
+    private var sessionStateJob = observeSession(sessionController)
 
     val mapStateValue: MapUiState
         get() = mapState
@@ -47,7 +48,7 @@ class MapController(
             currentState = sessionState.currentState,
             mapConfig = mapConfig,
             country = countryId,
-            actionIndex = GameLogic.nextActionIndex(allActions(sessionState)),
+            actionIndex = sessionState.latestActionIndex + 1,
             isDoubleClick = isDoubleClick,
         )
         val nextMapState = result.uiState.toMapUiState()
@@ -93,12 +94,6 @@ class MapController(
         reset()
     }
 
-    override fun onSessionUiState(event: SessionUiStateEvent) {
-        if (event.playerId == sessionController.playerId) {
-            handleSessionState(event.state)
-        }
-    }
-
     fun setTroopSliderValue(value: Int) {
         mapState = mapState.copy(troopSliderValue = value)
         emitMapState()
@@ -108,13 +103,16 @@ class MapController(
         if (this.sessionController === sessionController) {
             return
         }
+        sessionStateJob.cancel()
         this.sessionController = sessionController
+        sessionStateJob = observeSession(sessionController)
         handleSessionState(sessionController.state.value)
         reset()
     }
 
     fun dispose() {
         eventBusJob.cancel()
+        sessionStateJob.cancel()
         listeners.clear()
     }
 
@@ -126,6 +124,13 @@ class MapController(
         _state.value = mapState
         listeners.forEach { listener -> listener(mapState) }
     }
+
+    private fun observeSession(sessionController: PlayerSessionController): Job =
+        viewModelScope.launch(context = Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            sessionController.state.collect { sessionState ->
+                handleSessionState(sessionState)
+            }
+        }
 
     private fun handleSessionState(sessionState: PlayerSessionUiState) {
         val action = displayedActions(sessionState).lastOrNull()
@@ -155,11 +160,8 @@ class MapController(
             GameLogic.pendingFortifyTarget(displayedActions(sessionState))
         }
 
-    private fun allActions(sessionState: PlayerSessionUiState): List<GameAction> =
-        sessionState.allActionSteps.map(GameViewStep::action)
-
     private fun displayedActions(sessionState: PlayerSessionUiState): List<GameAction> =
-        sessionState.allActionSteps
+        sessionState.allStepsReference
             .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
             .map(GameViewStep::action)
 }

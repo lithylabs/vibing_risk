@@ -16,13 +16,14 @@ class HudController(
     private val mapController: MapController,
     private val mapConfig: MapConfig,
     eventBus: GameEventBus,
-) : ViewModel(), ResetEventListener, SessionUiStateListener {
+) : ViewModel(), ResetEventListener {
     private var isActionListMinimized = false
     private var notificationMessage: String? = null
     private val _state = MutableStateFlow(buildHudState())
     val state: StateFlow<HudUiState> = _state.asStateFlow()
     private var unsubscribeMap = mapController.addStateListener { refreshHudState() }
     private val eventBusJob = eventBus.subscribeInViewModel()
+    private var sessionStateJob = observeSession(sessionController)
 
     fun endPhase() {
         val sessionState = sessionController.state.value
@@ -30,7 +31,7 @@ class HudController(
             return
         }
 
-        val actionIndex = GameLogic.nextActionIndex(allActions(sessionState))
+        val actionIndex = sessionState.latestActionIndex + 1
         val action = when (sessionState.currentState.phase) {
             TurnPhase.Draft -> GameAction.EndDraft(actionIndex)
             TurnPhase.Attack -> GameAction.EndAttack(actionIndex)
@@ -41,7 +42,7 @@ class HudController(
                     mapController.reset()
                     return
                 }
-                GameAction.EndTurn(GameLogic.nextActionIndex(allActions(sessionController.state.value)))
+                GameAction.EndTurn(sessionController.state.value.latestActionIndex + 1)
             }
         }
         sessionController.submitAction(action)
@@ -56,7 +57,7 @@ class HudController(
 
         sessionController.submitAction(
             GameAction.TradeCards(
-                actionIndex = GameLogic.nextActionIndex(allActions(sessionState)),
+                actionIndex = sessionState.latestActionIndex + 1,
                 cardIds = cards.map { it.id },
             )
         )
@@ -75,7 +76,7 @@ class HudController(
             val movedTroops = value.coerceIn(1, movableTroops - 1)
             sessionController.submitAction(
                 GameAction.AdjustAttackMove(
-                    actionIndex = GameLogic.nextActionIndex(allActions(sessionState)),
+                    actionIndex = sessionState.latestActionIndex + 1,
                     attackerCountry = latestAttack.attackerCountry,
                     defenderCountry = latestAttack.defenderCountry,
                     remainingTroops = movableTroops - movedTroops,
@@ -99,7 +100,7 @@ class HudController(
                 if (delta != 0) {
                     sessionController.submitAction(
                         GameAction.AdjustDraftTroops(
-                            actionIndex = GameLogic.nextActionIndex(allActions(sessionState)),
+                            actionIndex = sessionState.latestActionIndex + 1,
                             country = selectedCountry,
                             numberTroops = delta,
                         )
@@ -131,7 +132,7 @@ class HudController(
         if (mapController.pendingFortifyTarget(sessionState) == null) {
             return
         }
-        val actionIndex = GameLogic.nextActionIndex(allActions(sessionState))
+        val actionIndex = sessionState.latestActionIndex + 1
         submitPendingFortify(sessionState, actionIndex)
         sessionController.submitAction(GameAction.EndTurn(actionIndex + 1))
         mapController.reset()
@@ -144,7 +145,7 @@ class HudController(
         }
 
         if (mapController.pendingFortifyTarget(sessionState) != null) {
-            sessionController.submitAction(GameAction.CancelFortify(GameLogic.nextActionIndex(allActions(sessionState))))
+            sessionController.submitAction(GameAction.CancelFortify(sessionState.latestActionIndex + 1))
         }
         mapController.clearSelection()
     }
@@ -163,12 +164,6 @@ class HudController(
         showStateResetNotification()
     }
 
-    override fun onSessionUiState(event: SessionUiStateEvent) {
-        if (event.playerId == sessionController.playerId) {
-            refreshHudState(event.state)
-        }
-    }
-
     fun dismissNotification() {
         notificationMessage = null
         refreshHudState()
@@ -178,12 +173,15 @@ class HudController(
         if (this.sessionController === sessionController) {
             return
         }
+        sessionStateJob.cancel()
         this.sessionController = sessionController
+        sessionStateJob = observeSession(sessionController)
         refreshHudState(sessionController.state.value)
     }
 
     fun dispose() {
         eventBusJob.cancel()
+        sessionStateJob.cancel()
         unsubscribeMap()
     }
 
@@ -194,6 +192,13 @@ class HudController(
     private fun refreshHudState(sessionState: PlayerSessionUiState = sessionController.state.value) {
         _state.value = buildHudState(sessionState)
     }
+
+    private fun observeSession(sessionController: PlayerSessionController): Job =
+        viewModelScope.launch(context = Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            sessionController.state.collect { sessionState ->
+                refreshHudState(sessionState)
+            }
+        }
 
     private fun buildHudState(sessionState: PlayerSessionUiState = sessionController.state.value): HudUiState =
         HudUiState(
@@ -330,7 +335,7 @@ class HudController(
 
     private fun submitPendingFortify(
         sessionState: PlayerSessionUiState,
-        actionIndex: Int = GameLogic.nextActionIndex(allActions(sessionState)),
+        actionIndex: Int = sessionState.latestActionIndex + 1,
     ): Boolean {
         if (!sessionState.inputEnabled || sessionState.currentState.phase != TurnPhase.Fortify) {
             return false
@@ -375,11 +380,8 @@ class HudController(
                 action.defenderCountry == attack.defenderCountry
         }
 
-    private fun allActions(sessionState: PlayerSessionUiState): List<GameAction> =
-        sessionState.allActionSteps.map(GameViewStep::action)
-
     private fun displayedActions(sessionState: PlayerSessionUiState): List<GameAction> =
-        sessionState.allActionSteps
+        sessionState.allStepsReference
             .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
             .map(GameViewStep::action)
 

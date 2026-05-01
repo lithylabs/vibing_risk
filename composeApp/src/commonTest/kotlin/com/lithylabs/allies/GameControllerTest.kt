@@ -70,6 +70,7 @@ class GameControllerTest {
             gameId = "test",
             playerIds = listOf(0, 1),
         )
+        val initialStepsReference = harness.sessionController.state.value.allStepsReference
 
         harness.controller.submitAction(
             GameAction.AdjustDraftTroops(
@@ -82,6 +83,8 @@ class GameControllerTest {
 
         assertEquals(4, harness.sessionController.state.value.gameView.map.getValue("a").troopCount)
         assertEquals(2, harness.sessionController.state.value.currentState.resources)
+        assertSame(initialStepsReference, harness.sessionController.state.value.allStepsReference)
+        assertEquals(1, harness.sessionController.state.value.latestActionIndex)
     }
 
     @Test
@@ -220,6 +223,7 @@ class GameControllerTest {
             gameId = "test",
             playerIds = listOf(0),
         )
+        val initialStepsReference = harness.sessionController.state.value.allStepsReference
         runCurrent()
 
         harness.mapController.clickCountry("a", isDoubleClick = false)
@@ -230,6 +234,8 @@ class GameControllerTest {
 
         assertNull(harness.mapController.state.value.selectedCountry)
         assertEquals(5, harness.sessionController.state.value.gameView.map.getValue("a").troopCount)
+        assertSame(initialStepsReference, harness.sessionController.state.value.allStepsReference)
+        assertEquals(1, harness.sessionController.state.value.resetActionIndex)
         assertNotNull(harness.hudController.state.value.notificationMessage)
     }
 
@@ -279,7 +285,7 @@ class GameControllerTest {
 
         val sessionState = harness.sessionController.state.value
         val displayState = sessionState.currentState.withPendingConqueredTroopMovePreview(
-            actions = sessionState.allActionSteps.map(GameViewStep::action),
+            actions = sessionState.allStepsReference.map(GameViewStep::action),
             mapState = harness.mapController.state.value,
         )
         assertEquals(1, displayState.map.getValue("a").troopCount)
@@ -306,24 +312,20 @@ class GameControllerTest {
             currentPlayerId = 0,
             phase = TurnPhase.Draft,
         )
-        val eventBus = GameEventBus()
         val sessionController = PlayerSessionControllerImpl(
             playerId = 0,
             mapConfig = testMapConfig(),
             initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
             requiresReadyHandoff = false,
             gameController = FakeGameController(),
-            eventBus = eventBus,
             scope = this,
         )
         sessionController.attach()
         val replayStates = mutableListOf<ReplayState>()
         backgroundScope.launch {
-            eventBus.subscribe(object : SessionUiStateListener {
-                override fun onSessionUiState(event: SessionUiStateEvent) {
-                    replayStates += event.state.replayState
-                }
-            })
+            sessionController.state.collect { state ->
+                replayStates += state.replayState
+            }
         }
         runCurrent()
 
@@ -337,14 +339,14 @@ class GameControllerTest {
         runCurrent()
 
         val replayState = sessionController.state.value.replayState
-        assertEquals(1, sessionController.displayedActionIndex)
-        assertEquals(1, sessionController.lastViewedActionIndex)
-        assertEquals(2, sessionController.latestActionIndex)
+        assertEquals(1, sessionController.state.value.displayedActionIndex)
+        assertEquals(1, sessionController.state.value.lastViewedActionIndex)
+        assertEquals(2, sessionController.state.value.latestActionIndex)
         assertTrue(replayState is ReplayState.Replaying)
         assertEquals(1, replayState.currentActionIndex)
         advanceUntilIdle()
-        assertEquals(2, sessionController.displayedActionIndex)
-        assertEquals(2, sessionController.lastViewedActionIndex)
+        assertEquals(2, sessionController.state.value.displayedActionIndex)
+        assertEquals(2, sessionController.state.value.lastViewedActionIndex)
         assertFalse(replayStates.any { it is ReplayState.Ready })
     }
 }
