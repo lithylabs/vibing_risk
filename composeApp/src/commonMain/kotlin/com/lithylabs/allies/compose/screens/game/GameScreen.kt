@@ -205,7 +205,7 @@ fun GameScreen(
             )
             ActionLogOverlay(
                 steps = sessionState.allStepsReference,
-                latestActionIndex = sessionState.latestActionIndex,
+                lastViewedActionIndex = sessionState.lastViewedActionIndex,
                 resetActionIndex = sessionState.resetActionIndex,
                 mapConfig = worldMap,
                 modifier = Modifier.fillMaxWidth(),

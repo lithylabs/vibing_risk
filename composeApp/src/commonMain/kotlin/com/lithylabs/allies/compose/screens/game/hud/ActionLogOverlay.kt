@@ -12,14 +12,20 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 @Composable
 internal fun ActionLogOverlay(
     steps: List<GameViewStep>,
-    latestActionIndex: Int,
+    lastViewedActionIndex: Int,
     resetActionIndex: Int?,
     mapConfig: MapConfig,
     modifier: Modifier = Modifier,
 ) {
-    val stepCount = remember(latestActionIndex, resetActionIndex) { steps.size }
-    if (stepCount == 0) {
+    val viewedStepCount = remember(lastViewedActionIndex, resetActionIndex) {
+        steps.indexOfLast { step -> step.action.actionIndex <= lastViewedActionIndex } + 1
+    }
+    if (viewedStepCount == 0) {
         return
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(lastViewedActionIndex) {
+        listState.scrollToItem(0)
     }
 
     Surface(
@@ -42,15 +48,16 @@ internal fun ActionLogOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 260.dp),
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(
-                    count = stepCount,
+                    count = viewedStepCount,
                     key = { rowIndex ->
-                        steps[stepCount - 1 - rowIndex].action.actionIndex
+                        steps[viewedStepCount - 1 - rowIndex].action.actionIndex
                     },
                 ) { rowIndex ->
-                    val action = steps[stepCount - 1 - rowIndex].action
+                    val action = steps[viewedStepCount - 1 - rowIndex].action
                     Text(
                         text = describeAction(
                             playerLabel = "Player ${action.playerId + 1}",
