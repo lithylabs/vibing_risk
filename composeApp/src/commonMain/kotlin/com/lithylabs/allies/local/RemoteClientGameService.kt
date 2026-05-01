@@ -116,7 +116,7 @@ class RemoteClientGameService(
             null
         }
         if (optimisticStep != null) {
-            joinedGame.updateListener.update(joinedGame.playerId, listOf(optimisticStep))
+            joinedGame.updateListener.onUpdate(joinedGame.playerId, listOf(optimisticStep))
         }
         val completion = CompletableDeferred<GameAction?>()
         val queuedSubmit = QueuedSubmit(
@@ -185,7 +185,7 @@ class RemoteClientGameService(
         val filteredUpdate = update.copy(steps = newSteps)
         replaceClientAuthoritativeStepsFrom(newSteps.first().action.actionIndex, newSteps)
         notifyTurnChanges(newSteps.map(GameViewStep::action))
-        updateListener.update(filteredUpdate.playerId, filteredUpdate.steps)
+        updateListener.onUpdate(filteredUpdate.playerId, filteredUpdate.steps)
     }
 
     private suspend fun drainSubmitQueue(
@@ -239,7 +239,7 @@ class RemoteClientGameService(
                 actionIndex = authoritativeStep.action.actionIndex,
                 newSteps = listOf(authoritativeStep),
             )
-            joinedGame.updateListener.update(joinedGame.playerId, authoritativeSteps)
+            joinedGame.updateListener.onUpdate(joinedGame.playerId, authoritativeSteps)
             queuedSubmit.completion.complete(authoritativeStep.action)
             flushBufferedUpdates(
                 gameId = gameId,
@@ -319,7 +319,7 @@ class RemoteClientGameService(
         playerId: Int,
         steps: List<GameViewStep>,
     ) {
-        updateListener.reset(playerId, steps)
+        updateListener.onReset(playerId, steps)
     }
 
     private fun notifyTurnChanges(actions: List<GameAction>) {

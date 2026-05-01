@@ -134,7 +134,7 @@ class LocalClientGameService(
             steps = steps,
             playerIds = playerIds,
         ).forEach { update ->
-            updateListener.update(update.playerId, update.steps)
+            updateListener.onUpdate(update.playerId, update.steps)
         }
     }
 

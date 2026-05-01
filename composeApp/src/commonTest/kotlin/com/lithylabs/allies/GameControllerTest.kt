@@ -58,8 +58,8 @@ class GameControllerTest {
             if (action !is GameAction.AdjustDraftTroops) {
                 error("unsupported")
             }
-            updateListener.update(0, listOf(step(action, draftState, 0)))
-            updateListener.update(1, listOf(step(action, draftState, 1)))
+            updateListener.onUpdate(0, listOf(step(action, draftState, 0)))
+            updateListener.onUpdate(1, listOf(step(action, draftState, 1)))
             null
         }
         val harness = GameControllerHarness(
@@ -97,7 +97,7 @@ class GameControllerTest {
             if (action !is GameAction.AttackCountry) {
                 error("unsupported")
             }
-            updateListener.update(
+            updateListener.onUpdate(
                 0,
                 listOf(
                     step(
@@ -208,7 +208,7 @@ class GameControllerTest {
             initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
         )
         val clientGameService = FakeClientGameService(joinedState) { action, updateListener ->
-            updateListener.reset(0, listOf(step(action, resetState, 0)))
+            updateListener.onReset(0, listOf(step(action, resetState, 0)))
             action
         }
         val harness = GameControllerHarness(
@@ -320,7 +320,7 @@ class GameControllerTest {
             replayStates += state.replayState
         }
 
-        sessionController.update(
+        sessionController.onUpdate(
             playerId = 0,
             steps = listOf(
                 step(GameAction.EndTurn(actionIndex = 1, playerId = 0, nextPlayerId = 1), aiTurnState, 0),
@@ -345,10 +345,8 @@ class GameControllerTest {
 
 private class FakeGameController : GameController {
     override val joinErrorState = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    override val sessionControllerState = kotlinx.coroutines.flow.MutableStateFlow<PlayerSessionController?>(null)
+    override val activeSessionState = kotlinx.coroutines.flow.MutableStateFlow<PlayerSessionController?>(null)
     override val events = kotlinx.coroutines.flow.MutableSharedFlow<GameControllerEvent>()
-    override val sessionController: PlayerSessionController
-        get() = error("Not used")
 
     override fun dispose() = Unit
     override fun exit() = Unit
@@ -366,11 +364,11 @@ private class GameControllerHarness(
         playerIds = playerIds,
         navController = AppNavController(),
     )
-    val mapController = MapController(controller.sessionController, controller.sessionController.state.value.mapConfig)
-    val hudController = HudController(controller.sessionController, mapController, controller.sessionController.state.value.mapConfig)
+    val mapController = MapController(activeSession(), activeSession().state.value.mapConfig)
+    val hudController = HudController(activeSession(), mapController, activeSession().state.value.mapConfig)
 
     val sessionController: PlayerSessionController
-        get() = controller.sessionController
+        get() = activeSession()
 
     fun endPhase() {
         hudController.endPhase()
@@ -378,10 +376,13 @@ private class GameControllerHarness(
     }
 
     fun attachActiveSession() {
-        val activeSession = controller.sessionController
+        val activeSession = activeSession()
         mapController.attachSession(activeSession)
         hudController.attachSession(activeSession)
     }
+
+    private fun activeSession(): PlayerSessionController =
+        controller.activeSessionState.value ?: error("GameController is not ready")
 
     fun handleEvent(event: GameControllerEvent) {
         when (event) {
@@ -421,24 +422,24 @@ private fun handoffClientGameService(): ClientGameService {
     ) { action, updateListener ->
         when (action) {
             is GameAction.EndDraft -> {
-                updateListener.update(0, listOf(step(action, playerZeroAttack, 0)))
-                updateListener.update(1, listOf(step(action, playerZeroAttack, 1)))
+                updateListener.onUpdate(0, listOf(step(action, playerZeroAttack, 0)))
+                updateListener.onUpdate(1, listOf(step(action, playerZeroAttack, 1)))
                 null
             }
 
             is GameAction.EndAttack -> {
-                updateListener.update(0, listOf(step(action, playerZeroFortify, 0)))
-                updateListener.update(1, listOf(step(action, playerZeroFortify, 1)))
+                updateListener.onUpdate(0, listOf(step(action, playerZeroFortify, 0)))
+                updateListener.onUpdate(1, listOf(step(action, playerZeroFortify, 1)))
                 null
             }
 
             is GameAction.EndTurn -> {
                 val resolvedEndTurn = action.copy(nextPlayerId = 1)
-                updateListener.update(
+                updateListener.onUpdate(
                     0,
                     listOf(step(resolvedEndTurn, playerOneDraft, 0)),
                 )
-                updateListener.update(
+                updateListener.onUpdate(
                     1,
                     listOf(
                         step(GameAction.EndDraft(actionIndex = 1), playerZeroAttack, 1),
@@ -482,11 +483,11 @@ private class FakeClientGameService(
         updateListener: PlayerUpdateListener,
     ): JoinedGameState {
         this.updateListener = object : PlayerUpdateListener {
-            override fun update(
+            override fun onUpdate(
                 playerId: Int,
                 steps: List<GameViewStep>,
             ) {
-                updateListener.update(playerId, steps)
+                updateListener.onUpdate(playerId, steps)
                 steps
                     .map(GameViewStep::action)
                     .filterIsInstance<GameAction.EndTurn>()
@@ -498,11 +499,11 @@ private class FakeClientGameService(
                     }
             }
 
-            override fun reset(
+            override fun onReset(
                 playerId: Int,
                 steps: List<GameViewStep>,
             ) {
-                updateListener.reset(playerId, steps)
+                updateListener.onReset(playerId, steps)
             }
         }
         return joinedStatesByPlayerId.getValue(playerId)

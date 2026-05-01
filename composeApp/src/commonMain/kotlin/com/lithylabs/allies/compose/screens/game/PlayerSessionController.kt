@@ -180,7 +180,7 @@ class PlayerSessionControllerImpl(
     override fun hasUnseenActions(): Boolean =
         lastViewedActionIndex < latestActionIndex
 
-    override fun update(
+    override fun onUpdate(
         playerId: Int,
         steps: List<GameViewStep>,
     ) {
@@ -224,7 +224,7 @@ class PlayerSessionControllerImpl(
         publishState()
     }
 
-    override fun reset(
+    override fun onReset(
         playerId: Int,
         steps: List<GameViewStep>,
     ) {

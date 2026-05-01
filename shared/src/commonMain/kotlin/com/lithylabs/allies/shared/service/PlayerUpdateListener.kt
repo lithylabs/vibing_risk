@@ -3,15 +3,15 @@ package com.lithylabs.allies.shared.service
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 
 fun interface PlayerUpdateListener {
-    fun update(
+    fun onUpdate(
         playerId: Int,
         steps: List<GameViewStep>,
     )
 
-    fun reset(
+    fun onReset(
         playerId: Int,
         steps: List<GameViewStep>,
     ) {
-        update(playerId, steps)
+        onUpdate(playerId, steps)
     }
 }

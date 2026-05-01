@@ -26,7 +26,7 @@ internal fun GameRoute(
         )
     }
     val joinError by gameController.joinErrorState.collectAsState()
-    val sessionController by gameController.sessionControllerState.collectAsState()
+    val sessionController by gameController.activeSessionState.collectAsState()
     if (joinError != null) {
         Box(
             modifier = Modifier.fillMaxSize(),
