@@ -3,6 +3,7 @@ package com.lithylabs.allies.compose.screens.game
 import androidx.lifecycle.*
 import com.lithylabs.allies.*
 import com.lithylabs.allies.compose.screens.app.*
+import com.lithylabs.allies.local.eventbus.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.*
@@ -29,12 +30,6 @@ interface GameController {
     val activeSessionState: StateFlow<PlayerSessionController?>
 
     /**
-     * One-off game-level events that the route must apply to shared UI
-     * controllers.
-     */
-    val events: SharedFlow<GameControllerEvent>
-
-    /**
      * Leaves the game, detaches subscriptions, and disposes all player sessions.
      */
     fun dispose()
@@ -51,21 +46,6 @@ interface GameController {
 }
 
 /**
- * One-off events emitted by [GameController] for route-level coordination.
- */
-sealed interface GameControllerEvent {
-    /**
-     * Indicates that the service reset a player's state.
-     *
-     * When [resetActiveSession] is true, the route should also reset shared UI
-     * controllers that are currently attached to that session.
-     */
-    data class StateReset(
-        val resetActiveSession: Boolean,
-    ) : GameControllerEvent
-}
-
-/**
  * Default [GameController] implementation backed by [ClientGameService].
  *
  * This class listens for player updates and turn changes, creates one
@@ -77,25 +57,25 @@ class GameControllerImpl(
     private val gameId: String,
     private val playerIds: List<Int>,
     private val navController: AppNavController,
-) : ViewModel(), GameController, PlayerUpdateListener, PlayerTurnListener {
+) : ViewModel(), GameController, PlayerUpdateEventListener, ResetEventListener, TurnChangedEventListener {
     private val _joinError = MutableStateFlow<String?>(null)
     override val joinErrorState: StateFlow<String?> = _joinError.asStateFlow()
-    private val _events = MutableSharedFlow<GameControllerEvent>(extraBufferCapacity = 16)
-    override val events: SharedFlow<GameControllerEvent> = _events.asSharedFlow()
     private var isDisposed = false
     private var joinJob: Job? = null
-    private var turnSubscription: EventSubscription? = null
+    private var eventBusJob: Job? = null
 
     private val sessionsByPlayerId = mutableMapOf<Int, PlayerSessionController>()
     private val _activeSession = MutableStateFlow<PlayerSessionController?>(null)
     override val activeSessionState: StateFlow<PlayerSessionController?> = _activeSession.asStateFlow()
 
     init {
-        turnSubscription = clientGameService.addPlayerTurnListener(this)
+        eventBusJob = viewModelScope.launch(context = Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            clientGameService.eventBus.subscribe(this@GameControllerImpl)
+        }
         joinJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching {
                 playerIds.associateWith { playerId ->
-                    clientGameService.joinGame(gameId, playerId, this@GameControllerImpl)
+                    clientGameService.joinGame(gameId, playerId)
                 }
             }.onSuccess(::initializeGame).onFailure { error ->
                 _joinError.value = error.message ?: "Failed to join game"
@@ -103,31 +83,18 @@ class GameControllerImpl(
         }
     }
 
-    override fun onUpdate(
-        playerId: Int,
-        steps: List<GameViewStep>,
-    ) {
-        val sessionController = sessionsByPlayerId[playerId] ?: return
-        steps
-            .sortedBy { it.action.actionIndex }
-            .forEach { step ->
-                sessionController.onUpdate(playerId, listOf(step))
-            }
+    override fun onPlayerUpdate(event: PlayerUpdateEvent) {
+        val sessionController = sessionsByPlayerId[event.playerId] ?: return
+        event.steps
+            .sortedBy { step -> step.action.actionIndex }
+            .forEach { step -> sessionController.onUpdate(event.playerId, listOf(step)) }
     }
 
-    override fun onReset(
-        playerId: Int,
-        steps: List<GameViewStep>,
-    ) {
-        val sessionController = sessionsByPlayerId[playerId] ?: return
+    override fun onReset(event: ResetEvent) {
+        val sessionController = sessionsByPlayerId[event.playerId] ?: return
         sessionController.onReset(
-            playerId = playerId,
-            steps = steps.sortedBy { step -> step.action.actionIndex },
-        )
-        _events.tryEmit(
-            GameControllerEvent.StateReset(
-                resetActiveSession = _activeSession.value === sessionController,
-            )
+            playerId = event.playerId,
+            steps = event.steps.sortedBy { step -> step.action.actionIndex },
         )
     }
 
@@ -145,6 +112,7 @@ class GameControllerImpl(
                 initialSteps = steps,
                 requiresReadyHandoff = requiresReadyHandoff,
                 gameController = this,
+                eventBus = clientGameService.eventBus,
                 scope = viewModelScope,
             )
         })
@@ -163,13 +131,13 @@ class GameControllerImpl(
         }
         isDisposed = true
         joinJob?.cancel()
+        eventBusJob?.cancel()
         if (sessionsByPlayerId.isNotEmpty()) {
             viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 clientGameService.leaveGame(gameId, playerIds)
             }
         }
-        turnSubscription?.unsubscribe()
-        turnSubscription = null
+        eventBusJob = null
         sessionsByPlayerId.values.forEach(PlayerSessionController::dispose)
     }
 
@@ -189,8 +157,8 @@ class GameControllerImpl(
         }
     }
 
-    override fun onTurnChanged(playerId: Int) {
-        val nextSession = sessionsByPlayerId[playerId] ?: return
+    override fun onTurnChanged(event: TurnChangedEvent) {
+        val nextSession = sessionsByPlayerId[event.playerId] ?: return
         val activeSession = _activeSession.value
 
         if (activeSession !== nextSession) {

@@ -2,21 +2,26 @@ package com.lithylabs.allies.compose.screens.game.map
 
 import androidx.lifecycle.*
 import com.lithylabs.allies.compose.screens.game.*
+import com.lithylabs.allies.local.eventbus.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.ui.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class MapController(
     private var sessionController: PlayerSessionController,
     private val mapConfig: MapConfig,
-) : ViewModel() {
+    eventBus: GameEventBus,
+) : ViewModel(), ResetEventListener, SessionUiStateListener {
     private var mapState = MapUiState()
     private val listeners = mutableSetOf<(MapUiState) -> Unit>()
     private val _state = MutableStateFlow(mapState)
     val state: StateFlow<MapUiState> = _state.asStateFlow()
-    private var unsubscribeSession = sessionController.addStateListener(::handleSessionState)
+    private val eventBusJob = viewModelScope.launch(context = Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+        eventBus.subscribe(this@MapController)
+    }
 
     val mapStateValue: MapUiState
         get() = mapState
@@ -84,6 +89,16 @@ class MapController(
         emitMapState()
     }
 
+    override fun onReset(event: ResetEvent) {
+        reset()
+    }
+
+    override fun onSessionUiState(event: SessionUiStateEvent) {
+        if (event.playerId == sessionController.playerId) {
+            handleSessionState(event.state)
+        }
+    }
+
     fun setTroopSliderValue(value: Int) {
         mapState = mapState.copy(troopSliderValue = value)
         emitMapState()
@@ -93,14 +108,13 @@ class MapController(
         if (this.sessionController === sessionController) {
             return
         }
-        unsubscribeSession()
         this.sessionController = sessionController
-        unsubscribeSession = sessionController.addStateListener(::handleSessionState)
+        handleSessionState(sessionController.state.value)
         reset()
     }
 
     fun dispose() {
-        unsubscribeSession()
+        eventBusJob.cancel()
         listeners.clear()
     }
 

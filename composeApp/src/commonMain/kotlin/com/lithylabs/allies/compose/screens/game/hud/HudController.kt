@@ -3,23 +3,26 @@ package com.lithylabs.allies.compose.screens.game.hud
 import androidx.lifecycle.*
 import com.lithylabs.allies.compose.screens.game.*
 import com.lithylabs.allies.compose.screens.game.map.*
+import com.lithylabs.allies.local.eventbus.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class HudController(
     private var sessionController: PlayerSessionController,
     private val mapController: MapController,
     private val mapConfig: MapConfig,
-) : ViewModel() {
+    eventBus: GameEventBus,
+) : ViewModel(), ResetEventListener, SessionUiStateListener {
     private var isActionListMinimized = false
     private var notificationMessage: String? = null
     private val _state = MutableStateFlow(buildHudState())
     val state: StateFlow<HudUiState> = _state.asStateFlow()
-    private var unsubscribe = sessionController.addStateListener { refreshHudState(it) }
     private var unsubscribeMap = mapController.addStateListener { refreshHudState() }
+    private val eventBusJob = eventBus.subscribeInViewModel()
 
     fun endPhase() {
         val sessionState = sessionController.state.value
@@ -155,6 +158,17 @@ class HudController(
         showNotification(STATE_RESET_NOTIFICATION)
     }
 
+    override fun onReset(event: ResetEvent) {
+        isActionListMinimized = false
+        showStateResetNotification()
+    }
+
+    override fun onSessionUiState(event: SessionUiStateEvent) {
+        if (event.playerId == sessionController.playerId) {
+            refreshHudState(event.state)
+        }
+    }
+
     fun dismissNotification() {
         notificationMessage = null
         refreshHudState()
@@ -164,14 +178,12 @@ class HudController(
         if (this.sessionController === sessionController) {
             return
         }
-        unsubscribe()
         this.sessionController = sessionController
-        refreshHudState()
-        unsubscribe = sessionController.addStateListener { refreshHudState(it) }
+        refreshHudState(sessionController.state.value)
     }
 
     fun dispose() {
-        unsubscribe()
+        eventBusJob.cancel()
         unsubscribeMap()
     }
 
@@ -375,4 +387,9 @@ class HudController(
         const val STATE_RESET_NOTIFICATION =
             "State was reset because the server returned a different result. Pending local actions were discarded."
     }
+
+    private fun GameEventBus.subscribeInViewModel(): Job =
+        viewModelScope.launch(context = Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            subscribe(this@HudController)
+        }
 }

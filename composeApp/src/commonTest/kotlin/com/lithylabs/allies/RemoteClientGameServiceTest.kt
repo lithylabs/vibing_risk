@@ -1,13 +1,16 @@
 package com.lithylabs.allies
 
 import com.lithylabs.allies.local.*
+import com.lithylabs.allies.local.eventbus.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import kotlin.test.*
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class RemoteClientGameServiceTest {
     @Test
     fun `optimistic submit uses latest client authoritative view`() = runTest {
@@ -41,15 +44,21 @@ class RemoteClientGameServiceTest {
             gameApi = gameApi,
         )
         val receivedUpdates = mutableListOf<PlayerGameUpdate>()
+        backgroundScope.launch {
+            service.eventBus.subscribe(object : PlayerUpdateEventListener {
+                override fun onPlayerUpdate(event: PlayerUpdateEvent) {
+                    receivedUpdates += PlayerGameUpdate(event.playerId, event.steps)
+                }
+            })
+        }
+        runCurrent()
 
         service.joinGame(
             gameId = "remote-test",
             playerId = 0,
-            updateListener = { playerId, steps ->
-                receivedUpdates += PlayerGameUpdate(playerId, steps)
-            },
         )
         eventBus.emit(PlayerGameUpdate(playerId = 0, steps = listOf(updateStep)))
+        runCurrent()
 
         service.submitAction(
             gameId = "remote-test",
@@ -60,6 +69,7 @@ class RemoteClientGameServiceTest {
                 playerId = 0,
             ),
         )
+        runCurrent()
 
         val optimisticStep = receivedUpdates
             .flatMap(PlayerGameUpdate::steps)
@@ -98,13 +108,11 @@ class RemoteClientGameServiceTest {
         service.joinGame(
             gameId = "remote-test",
             playerId = 0,
-            updateListener = { _, _ -> },
         )
         val error = assertFailsWith<IllegalStateException> {
             service.joinGame(
                 gameId = "remote-test",
                 playerId = 0,
-                updateListener = { _, _ -> },
             )
         }
 

@@ -48,33 +48,16 @@ internal fun GameRoute(
     val activeSession = sessionController ?: return
     val sessionState by activeSession.state.collectAsState()
     val mapConfig = sessionState.mapConfig
-    val mapController = remember(mapConfig) {
-        MapController(activeSession, mapConfig)
+    val controllerKey = "game:$gameId:${playerIds.joinToString(",")}"
+    val mapController = viewModel(key = "$controllerKey:map") {
+        MapController(activeSession, mapConfig, clientGameService.eventBus)
     }
-    val hudController = remember(mapController, mapConfig) {
-        HudController(activeSession, mapController, mapConfig)
-    }
-    DisposableEffect(mapController, hudController) {
-        onDispose {
-            mapController.dispose()
-            hudController.dispose()
-        }
+    val hudController = viewModel(key = "$controllerKey:hud") {
+        HudController(activeSession, mapController, mapConfig, clientGameService.eventBus)
     }
     LaunchedEffect(activeSession, mapController, hudController) {
         mapController.attachSession(activeSession)
         hudController.attachSession(activeSession)
-    }
-    LaunchedEffect(gameController, mapController, hudController) {
-        gameController.events.collect { event ->
-            when (event) {
-                is GameControllerEvent.StateReset -> {
-                    if (event.resetActiveSession) {
-                        mapController.reset()
-                    }
-                    hudController.showStateResetNotification()
-                }
-            }
-        }
     }
     GameScreen(
         sessionController = activeSession,

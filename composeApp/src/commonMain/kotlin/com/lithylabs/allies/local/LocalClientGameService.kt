@@ -1,6 +1,7 @@
 package com.lithylabs.allies.local
 
 import com.lithylabs.allies.*
+import com.lithylabs.allies.local.eventbus.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
@@ -9,15 +10,10 @@ import kotlin.random.*
 
 class LocalClientGameService(
     override val playerId: Int = -1,
+    override val eventBus: GameEventBus = GameEventBus(),
 ) : ClientGameService {
     private var activeGame: LocalGameHandle? = null
     private var joinedGame: JoinedGameConnection? = null
-    private val playerTurnListeners = linkedSetOf<PlayerTurnListener>()
-
-    override fun addPlayerTurnListener(listener: PlayerTurnListener): EventSubscription {
-        playerTurnListeners += listener
-        return EventSubscription { playerTurnListeners -= listener }
-    }
 
     fun createGame(
         playerId: Int,
@@ -48,18 +44,16 @@ class LocalClientGameService(
     override suspend fun joinGame(
         gameId: String,
         playerId: Int,
-        updateListener: PlayerUpdateListener,
     ): JoinedGameState {
         val game = requireGame(gameId)
         joinedGame = joinedGame
-            ?.takeIf { it.gameId == gameId && it.updateListener === updateListener }
+            ?.takeIf { it.gameId == gameId }
             ?.let { existingConnection ->
                 existingConnection.copy(playerIds = (existingConnection.playerIds + playerId).distinct())
             }
             ?: JoinedGameConnection(
                 gameId = gameId,
                 playerIds = listOf(playerId),
-                updateListener = updateListener,
             )
         return JoinedGameState(
             gameId = gameId,
@@ -91,12 +85,10 @@ class LocalClientGameService(
             val joinedConnection = joinedGame
             if (joinedConnection?.gameId == gameId) {
                 publishSteps(
-                    updateListener = joinedConnection.updateListener,
                     playerIds = joinedConnection.playerIds,
                     steps = listOf(actionStep),
                 )
                 publishSteps(
-                    updateListener = joinedConnection.updateListener,
                     playerIds = joinedConnection.playerIds,
                     steps = aiSteps,
                 )
@@ -115,7 +107,6 @@ class LocalClientGameService(
     private data class JoinedGameConnection(
         val gameId: String,
         val playerIds: List<Int>,
-        val updateListener: PlayerUpdateListener,
     )
 
     private fun requireGame(gameId: String): LocalGameHandle =
@@ -123,7 +114,6 @@ class LocalClientGameService(
             ?: error("Local game $gameId was not found")
 
     private fun publishSteps(
-        updateListener: PlayerUpdateListener,
         playerIds: List<Int>,
         steps: List<GameStep>,
     ) {
@@ -134,7 +124,12 @@ class LocalClientGameService(
             steps = steps,
             playerIds = playerIds,
         ).forEach { update ->
-            updateListener.onUpdate(update.playerId, update.steps)
+            eventBus.publish(
+                PlayerUpdateEvent(
+                    playerId = update.playerId,
+                    steps = update.steps,
+                )
+            )
         }
     }
 
@@ -142,9 +137,7 @@ class LocalClientGameService(
         actions
             .filterIsInstance<GameAction.EndTurn>()
             .forEach { action ->
-                playerTurnListeners.forEach { listener ->
-                    listener.onTurnChanged(action.nextPlayerId)
-                }
+                eventBus.publish(TurnChangedEvent(action.nextPlayerId))
             }
     }
 

@@ -1,13 +1,15 @@
 package com.lithylabs.allies
 
 import com.lithylabs.allies.local.*
+import com.lithylabs.allies.local.eventbus.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.service.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import kotlin.test.*
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LocalClientGameServiceTest {
     @Test
     fun `create and join returns player views for human and ai`() = runTest {
@@ -17,7 +19,6 @@ class LocalClientGameServiceTest {
         val joined = service.joinGame(
             gameId = gameId,
             playerId = 7,
-            updateListener = { _, _ -> },
         )
 
         assertTrue(gameId.matches(Regex("\\d{4}")))
@@ -30,18 +31,21 @@ class LocalClientGameServiceTest {
         val service = LocalClientGameService(playerId = 0)
         val gameId = service.createGame(playerId = 0, numberAis = 1, mapConfig = testMapConfig())
         val receivedUpdates = mutableListOf<PlayerGameUpdate>()
-        val updateListener = PlayerUpdateListener { playerId, steps ->
-            receivedUpdates += PlayerGameUpdate(playerId, steps)
+        backgroundScope.launch {
+            service.eventBus.subscribe(object : PlayerUpdateEventListener {
+                override fun onPlayerUpdate(event: PlayerUpdateEvent) {
+                    receivedUpdates += PlayerGameUpdate(event.playerId, event.steps)
+                }
+            })
         }
+        runCurrent()
         val joined = service.joinGame(
             gameId = gameId,
             playerId = 0,
-            updateListener = updateListener,
         )
         service.joinGame(
             gameId = gameId,
             playerId = 1,
-            updateListener = updateListener,
         )
         val currentView = joined.initialSteps.last().view
         val ownedCountry = currentView.map.entries.first { it.value.ownerId == 0 }.key
@@ -56,6 +60,7 @@ class LocalClientGameServiceTest {
                 playerId = 0,
             ),
         )
+        runCurrent()
 
         assertNull(resolvedAction)
         assertEquals(setOf(0, 1), receivedUpdates.map(PlayerGameUpdate::playerId).toSet())
@@ -75,13 +80,11 @@ class LocalClientGameServiceTest {
             service.joinGame(
                 gameId = firstGameId,
                 playerId = 7,
-                updateListener = { _, _ -> },
             )
         }
         val joined = service.joinGame(
             gameId = secondGameId,
             playerId = 7,
-            updateListener = { _, _ -> },
         )
 
         assertEquals(secondGameId, joined.gameId)
@@ -96,7 +99,6 @@ class LocalClientGameServiceTest {
             service.joinGame(
                 gameId = "local-missing",
                 playerId = 7,
-                updateListener = { _, _ -> },
             )
         }
 
@@ -108,12 +110,17 @@ class LocalClientGameServiceTest {
         val service = LocalClientGameService(playerId = 0)
         val gameId = service.createGame(playerId = 0, numberAis = 1, mapConfig = testMapConfig())
         val receivedUpdates = mutableListOf<PlayerGameUpdate>()
+        backgroundScope.launch {
+            service.eventBus.subscribe(object : PlayerUpdateEventListener {
+                override fun onPlayerUpdate(event: PlayerUpdateEvent) {
+                    receivedUpdates += PlayerGameUpdate(event.playerId, event.steps)
+                }
+            })
+        }
+        runCurrent()
         val joined = service.joinGame(
             gameId = gameId,
             playerId = 0,
-            updateListener = { playerId, steps ->
-                receivedUpdates += PlayerGameUpdate(playerId, steps)
-            },
         )
         val latestView = joined.initialSteps.last().view
         val ownCountry = latestView.map.entries.first { it.value.ownerId == 0 }.key
@@ -149,6 +156,7 @@ class LocalClientGameServiceTest {
                 playerId = 0,
             ),
         )
+        runCurrent()
 
         assertTrue(receivedUpdates.isNotEmpty())
         val allSteps = receivedUpdates.flatMap { it.steps }

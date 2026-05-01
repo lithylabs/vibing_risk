@@ -2,6 +2,7 @@ package com.lithylabs.allies.compose.screens.game
 
 import androidx.lifecycle.*
 import com.lithylabs.allies.*
+import com.lithylabs.allies.local.eventbus.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
@@ -15,7 +16,6 @@ interface PlayerSessionController : PlayerUpdateListener {
     val displayedActionIndex: Int
     val latestActionIndex: Int
 
-    fun addStateListener(listener: (PlayerSessionUiState) -> Unit): () -> Unit
     fun attach()
     fun detach()
     fun ready()
@@ -33,6 +33,7 @@ class PlayerSessionControllerImpl(
     initialSteps: List<GameViewStep>,
     private val requiresReadyHandoff: Boolean,
     private val gameController: GameController,
+    private val eventBus: GameEventBus,
     private val scope: CoroutineScope,
 ) : ViewModel(), PlayerSessionController {
     /**
@@ -69,7 +70,6 @@ class PlayerSessionControllerImpl(
     private var playbackSpeed = PlaybackSpeed.Normal
     private var replayState: ReplayState = ReplayState.Idle
     private var replayJob: Job? = null
-    private val listeners = mutableSetOf<(PlayerSessionUiState) -> Unit>()
 
     private val _state = MutableStateFlow(buildState())
     override val state: StateFlow<PlayerSessionUiState> = _state.asStateFlow()
@@ -78,12 +78,6 @@ class PlayerSessionControllerImpl(
         get() = displayedStep.action.actionIndex
     override val latestActionIndex: Int
         get() = allActionSteps.lastOrNull()?.action?.actionIndex ?: -1
-
-    override fun addStateListener(listener: (PlayerSessionUiState) -> Unit): () -> Unit {
-        listeners += listener
-        listener(state.value)
-        return { listeners -= listener }
-    }
 
     override fun attach() {
         isActionPending = false
@@ -174,7 +168,6 @@ class PlayerSessionControllerImpl(
     override fun dispose() {
         replayJob?.cancel()
         replayJob = null
-        listeners.clear()
     }
 
     override fun hasUnseenActions(): Boolean =
@@ -265,7 +258,12 @@ class PlayerSessionControllerImpl(
     private fun publishState() {
         val updatedState = buildState()
         _state.value = updatedState
-        listeners.forEach { it(updatedState) }
+        eventBus.publish(
+            SessionUiStateEvent(
+                playerId = playerId,
+                state = updatedState,
+            )
+        )
     }
 
     override fun submitAction(action: GameAction) {

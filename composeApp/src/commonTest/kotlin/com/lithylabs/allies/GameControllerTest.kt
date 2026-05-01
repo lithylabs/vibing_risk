@@ -4,6 +4,7 @@ import com.lithylabs.allies.compose.screens.app.*
 import com.lithylabs.allies.compose.screens.game.*
 import com.lithylabs.allies.compose.screens.game.hud.*
 import com.lithylabs.allies.compose.screens.game.map.*
+import com.lithylabs.allies.local.eventbus.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
@@ -12,10 +13,11 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import kotlin.test.*
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class GameControllerTest {
 
     @Test
-    fun `controller shows ready after player changes`() {
+    fun `controller shows ready after player changes`() = runTest {
         val harness = GameControllerHarness(
             clientGameService = handoffClientGameService(),
             gameId = "test",
@@ -25,6 +27,7 @@ class GameControllerTest {
         harness.endPhase()
         harness.endPhase()
         harness.endPhase()
+        runCurrent()
 
         val nextSessionState = harness.sessionController.state.value
         assertEquals(1, nextSessionState.playerId)
@@ -34,7 +37,7 @@ class GameControllerTest {
     }
 
     @Test
-    fun `controller applies updates through joined service state`() {
+    fun `controller applies updates through joined service state`() = runTest {
         val initialState = testGameState(startingResources = 3)
         val draftState = initialState.copy(
             map = initialState.map + ("a" to CountryState(ownerId = 0, troopCount = 4)),
@@ -75,13 +78,14 @@ class GameControllerTest {
                 numberTroops = 1,
             )
         )
+        runCurrent()
 
         assertEquals(4, harness.sessionController.state.value.gameView.map.getValue("a").troopCount)
         assertEquals(2, harness.sessionController.state.value.currentState.resources)
     }
 
     @Test
-    fun `conquer clears stale attack target and selects conquered country`() {
+    fun `conquer clears stale attack target and selects conquered country`() = runTest {
         val initialState = testGameState(startingResources = 0).copy(phase = TurnPhase.Attack)
         val conqueredState = initialState.copy(
             map = initialState.map +
@@ -123,6 +127,7 @@ class GameControllerTest {
 
         harness.mapController.clickCountry("a", isDoubleClick = false)
         harness.mapController.clickCountry("b", isDoubleClick = true)
+        runCurrent()
 
         val mapState = harness.mapController.state.value
         assertEquals("b", mapState.selectedCountry)
@@ -196,7 +201,6 @@ class GameControllerTest {
     }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun `controller reset replaces session state and clears local selection`() = runTest {
         val initialState = testGameState(startingResources = 0).copy(phase = TurnPhase.Fortify)
         val resetState = initialState.copy(
@@ -216,9 +220,6 @@ class GameControllerTest {
             gameId = "test",
             playerIds = listOf(0),
         )
-        backgroundScope.launch {
-            harness.controller.events.collect(harness::handleEvent)
-        }
         runCurrent()
 
         harness.mapController.clickCountry("a", isDoubleClick = false)
@@ -286,7 +287,6 @@ class GameControllerTest {
     }
 
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun `active session replays non local updates instead of jumping to latest`() = runTest {
         val initialState = testGameState(startingResources = 0).copy(
             phase = TurnPhase.Fortify,
@@ -306,19 +306,26 @@ class GameControllerTest {
             currentPlayerId = 0,
             phase = TurnPhase.Draft,
         )
+        val eventBus = GameEventBus()
         val sessionController = PlayerSessionControllerImpl(
             playerId = 0,
             mapConfig = testMapConfig(),
             initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
             requiresReadyHandoff = false,
             gameController = FakeGameController(),
+            eventBus = eventBus,
             scope = this,
         )
         sessionController.attach()
         val replayStates = mutableListOf<ReplayState>()
-        val unsubscribe = sessionController.addStateListener { state ->
-            replayStates += state.replayState
+        backgroundScope.launch {
+            eventBus.subscribe(object : SessionUiStateListener {
+                override fun onSessionUiState(event: SessionUiStateEvent) {
+                    replayStates += event.state.replayState
+                }
+            })
         }
+        runCurrent()
 
         sessionController.onUpdate(
             playerId = 0,
@@ -339,14 +346,12 @@ class GameControllerTest {
         assertEquals(2, sessionController.displayedActionIndex)
         assertEquals(2, sessionController.lastViewedActionIndex)
         assertFalse(replayStates.any { it is ReplayState.Ready })
-        unsubscribe()
     }
 }
 
 private class FakeGameController : GameController {
     override val joinErrorState = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     override val activeSessionState = kotlinx.coroutines.flow.MutableStateFlow<PlayerSessionController?>(null)
-    override val events = kotlinx.coroutines.flow.MutableSharedFlow<GameControllerEvent>()
 
     override fun dispose() = Unit
     override fun exit() = Unit
@@ -364,8 +369,17 @@ private class GameControllerHarness(
         playerIds = playerIds,
         navController = AppNavController(),
     )
-    val mapController = MapController(activeSession(), activeSession().state.value.mapConfig)
-    val hudController = HudController(activeSession(), mapController, activeSession().state.value.mapConfig)
+    val mapController = MapController(
+        activeSession(),
+        activeSession().state.value.mapConfig,
+        clientGameService.eventBus,
+    )
+    val hudController = HudController(
+        activeSession(),
+        mapController,
+        activeSession().state.value.mapConfig,
+        clientGameService.eventBus,
+    )
 
     val sessionController: PlayerSessionController
         get() = activeSession()
@@ -383,17 +397,6 @@ private class GameControllerHarness(
 
     private fun activeSession(): PlayerSessionController =
         controller.activeSessionState.value ?: error("GameController is not ready")
-
-    fun handleEvent(event: GameControllerEvent) {
-        when (event) {
-            is GameControllerEvent.StateReset -> {
-                if (event.resetActiveSession) {
-                    mapController.reset()
-                }
-                hudController.showStateResetNotification()
-            }
-        }
-    }
 }
 
 private fun handoffClientGameService(): ClientGameService {
@@ -457,62 +460,56 @@ private fun handoffClientGameService(): ClientGameService {
 
 private class FakeClientGameService(
     private val joinedStatesByPlayerId: Map<Int, JoinedGameState>,
-    private val submitHandler: (GameAction, PlayerUpdateListener) -> GameAction?,
+    private val submitHandler: (GameAction, TestGameEventSink) -> GameAction?,
 ) : ClientGameService {
     constructor(
         joinedState: JoinedGameState,
-        submitHandler: (GameAction, PlayerUpdateListener) -> GameAction?,
+        submitHandler: (GameAction, TestGameEventSink) -> GameAction?,
     ) : this(
         joinedStatesByPlayerId = mapOf(joinedState.initialSteps.last().view.currentPlayerId to joinedState),
         submitHandler = submitHandler,
     )
 
     override val playerId: Int = joinedStatesByPlayerId.keys.first()
-    private val playerTurnListeners = linkedSetOf<PlayerTurnListener>()
+    override val eventBus: GameEventBus = GameEventBus()
     private val notifiedTurnActionIndices = mutableSetOf<Int>()
-    private var updateListener: PlayerUpdateListener? = null
-
-    override fun addPlayerTurnListener(listener: PlayerTurnListener): EventSubscription {
-        playerTurnListeners += listener
-        return EventSubscription { playerTurnListeners -= listener }
-    }
+    private val eventSink = TestGameEventSink(eventBus, notifiedTurnActionIndices)
 
     override suspend fun joinGame(
         gameId: String,
         playerId: Int,
-        updateListener: PlayerUpdateListener,
-    ): JoinedGameState {
-        this.updateListener = object : PlayerUpdateListener {
-            override fun onUpdate(
-                playerId: Int,
-                steps: List<GameViewStep>,
-            ) {
-                updateListener.onUpdate(playerId, steps)
-                steps
-                    .map(GameViewStep::action)
-                    .filterIsInstance<GameAction.EndTurn>()
-                    .filter { action -> notifiedTurnActionIndices.add(action.actionIndex) }
-                    .forEach { action ->
-                        playerTurnListeners.forEach { listener ->
-                            listener.onTurnChanged(action.nextPlayerId)
-                        }
-                    }
-            }
-
-            override fun onReset(
-                playerId: Int,
-                steps: List<GameViewStep>,
-            ) {
-                updateListener.onReset(playerId, steps)
-            }
-        }
-        return joinedStatesByPlayerId.getValue(playerId)
-    }
+    ): JoinedGameState = joinedStatesByPlayerId.getValue(playerId)
 
     override suspend fun leaveGame(gameId: String, playerIds: List<Int>) = Unit
 
     override suspend fun submitAction(gameId: String, action: GameAction): GameAction? =
-        submitHandler(action, updateListener ?: error("Missing update listener"))
+        submitHandler(action, eventSink)
+}
+
+private class TestGameEventSink(
+    private val eventBus: GameEventBus,
+    private val notifiedTurnActionIndices: MutableSet<Int>,
+) {
+    fun onUpdate(
+        playerId: Int,
+        steps: List<GameViewStep>,
+    ) {
+        eventBus.publish(PlayerUpdateEvent(playerId, steps))
+        steps
+            .map(GameViewStep::action)
+            .filterIsInstance<GameAction.EndTurn>()
+            .filter { action -> notifiedTurnActionIndices.add(action.actionIndex) }
+            .forEach { action ->
+                eventBus.publish(TurnChangedEvent(action.nextPlayerId))
+            }
+    }
+
+    fun onReset(
+        playerId: Int,
+        steps: List<GameViewStep>,
+    ) {
+        eventBus.publish(ResetEvent(playerId, steps))
+    }
 }
 
 private fun initialStartGame(initialState: GameState) = GameAction.StartGame(
