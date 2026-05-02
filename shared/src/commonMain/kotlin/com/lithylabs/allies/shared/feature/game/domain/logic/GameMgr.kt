@@ -9,7 +9,7 @@ import kotlin.random.*
 object GameMgr {
     fun convertToView(
         gameState: GameState,
-        viewerPlayerId: Int,
+        viewerPlayerId: String,
     ): GameView =
         GameView(
             players = gameState.players.map { player ->
@@ -43,7 +43,7 @@ object GameMgr {
 
     fun toViewSteps(
         steps: List<GameStep>,
-        viewerPlayerId: Int,
+        viewerPlayerId: String,
     ): List<GameViewStep> =
         steps.map { step ->
             GameViewStep(
@@ -54,7 +54,7 @@ object GameMgr {
 
     fun toPlayerUpdates(
         steps: List<GameStep>,
-        playerIds: List<Int>,
+        playerIds: List<String>,
     ): List<PlayerGameUpdate> =
         playerIds.map { playerId ->
             PlayerGameUpdate(
@@ -236,7 +236,7 @@ object GameMgr {
         return activePlayerCount > 1 && gameState.player(currentState.currentPlayerId).controller.isAi()
     }
 
-    private fun turnPlayerIdFor(action: GameAction, currentTurnPlayerId: Int): Int =
+    private fun turnPlayerIdFor(action: GameAction, currentTurnPlayerId: String): String =
         when (action) {
             is GameAction.StartGame -> action.playerId
             else -> currentTurnPlayerId

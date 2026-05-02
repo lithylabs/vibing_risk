@@ -8,7 +8,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class LocalSetupViewModel(
-    private val localPlayerId: Int,
+    private val localPlayerId: String,
     private val navController: AppNavController,
     private val localClientGameService: LocalClientGameService,
 ) : ViewModel() {

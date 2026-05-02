@@ -36,7 +36,7 @@ fun App(
         }
         val appContext = remember(appServices, navController, playerViewModel, remoteClientGameService) {
             AppContext(
-                localPlayerId = 0,
+                localPlayerId = "0",
                 navController = navController,
                 playerViewModel = playerViewModel,
                 localClientGameService = LocalClientGameService(),

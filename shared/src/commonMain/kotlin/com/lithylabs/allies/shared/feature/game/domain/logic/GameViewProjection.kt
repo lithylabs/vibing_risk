@@ -5,7 +5,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 fun GameView.toOptimisticGameState(
-    viewerPlayerId: Int = currentPlayerId,
+    viewerPlayerId: String = currentPlayerId,
 ): GameState =
     GameState(
         players = players.map { player ->

@@ -2,7 +2,7 @@ package com.lithylabs.allies.compose.screens.game.hud
 
 sealed interface SwitchOverlayState {
     data class Ready(
-        val playerId: Int,
+        val playerId: String,
     ) : SwitchOverlayState
 
     data class Mismatch(

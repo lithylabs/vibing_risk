@@ -24,6 +24,7 @@ enum class ErrorCode(
     GAME_SETUP_NOT_FOUND(User, "Game setup {setupId} was not found."),
     STEP_GAME_MISMATCH(Server, "Step gameId {stepGameId} does not match {gameId}."),
     AWS_REGION_MISSING(Server, "AWS_REGION must be configured."),
+    DYNAMODB_CREDENTIALS_INVALID(Server, "DynamoDB credentials are invalid. For local development, set DYNAMODB_ENDPOINT; for AWS, refresh or replace the AWS credentials."),
     GAME_TABLE_MISSING(Server, "GAME_TABLE_NAME must be configured."),
     GAME_STEP_TABLE_MISSING(Server, "GAME_STEP_TABLE_NAME must be configured."),
     GAME_SETUP_TABLE_MISSING(Server, "GAME_SETUP_TABLE_NAME must be configured."),

@@ -107,7 +107,7 @@ internal fun ActionLogOverlay(
                     val isDisplayed = action.actionIndex == displayedActionIndex
                     Text(
                         text = describeAction(
-                            playerLabel = "Player ${action.playerId + 1}",
+                            playerLabel = playerLabel(action.playerId),
                             action = action,
                             mapConfig = mapConfig,
                         ),
@@ -146,7 +146,7 @@ private fun describeAction(
         is GameAction.AttackCountry -> when {
             action.killedPlayerId != null -> {
                 val killedPlayerId = action.killedPlayerId ?: error("Missing killedPlayerId")
-                "$playerLabel eliminated Player ${killedPlayerId + 1} at ${countryName(action.defenderCountry)}"
+                "$playerLabel eliminated ${playerLabel(killedPlayerId)} at ${countryName(action.defenderCountry)}"
             }
             action.resumedDraft ->
                 "$playerLabel conquered ${countryName(action.defenderCountry)} and resumed draft"
@@ -169,3 +169,5 @@ private fun describeAction(
         }
     }
 }
+
+private fun playerLabel(playerId: String): String = "Player $playerId"

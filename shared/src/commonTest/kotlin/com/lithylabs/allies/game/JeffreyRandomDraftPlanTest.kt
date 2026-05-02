@@ -14,12 +14,12 @@ class JeffreyRandomDraftPlanTest {
             candidateCountries = listOf("a", "b", "c", "d"),
         )
         val session = JeffreyAiSession(
-            memory = JeffreyMemory(playerId = 0),
+            memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
                 phase = TurnPhase.Draft,
                 nextActionIndex = 0,
                 draftTroopsRemaining = 20,
-                ownedCountriesByPlayer = mutableMapOf(0 to mutableListOf("a", "b", "c", "d")),
+                ownedCountriesByPlayer = mutableMapOf("0" to mutableListOf("a", "b", "c", "d")),
             ),
         )
         val placements = mutableMapOf<String, Int>()
@@ -43,12 +43,12 @@ class JeffreyRandomDraftPlanTest {
             candidateCountries = listOf("a", "b", "c", "d"),
         )
         val session = JeffreyAiSession(
-            memory = JeffreyMemory(playerId = 0),
+            memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
                 phase = TurnPhase.Draft,
                 nextActionIndex = 0,
                 draftTroopsRemaining = 4,
-                ownedCountriesByPlayer = mutableMapOf(0 to mutableListOf("a", "b", "c", "d")),
+                ownedCountriesByPlayer = mutableMapOf("0" to mutableListOf("a", "b", "c", "d")),
             ),
         )
         val placements = mutableMapOf<String, Int>()
@@ -74,12 +74,12 @@ class JeffreyRandomDraftPlanTest {
 
         (3 downTo 1).forEachIndexed { index, remainingTroops ->
             val session = JeffreyAiSession(
-                memory = JeffreyMemory(playerId = 0),
+                memory = JeffreyMemory(playerId = "0"),
                 context = JeffreyAiContext(
                     phase = TurnPhase.Draft,
                     nextActionIndex = index,
                     draftTroopsRemaining = remainingTroops,
-                    ownedCountriesByPlayer = mutableMapOf(0 to mutableListOf("a", "b")),
+                    ownedCountriesByPlayer = mutableMapOf("0" to mutableListOf("a", "b")),
                 ),
             )
 
@@ -88,12 +88,12 @@ class JeffreyRandomDraftPlanTest {
         }
 
         val completedSession = JeffreyAiSession(
-            memory = JeffreyMemory(playerId = 0),
+            memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
                 phase = TurnPhase.Draft,
                 nextActionIndex = 3,
                 draftTroopsRemaining = 0,
-                ownedCountriesByPlayer = mutableMapOf(0 to mutableListOf("a", "b")),
+                ownedCountriesByPlayer = mutableMapOf("0" to mutableListOf("a", "b")),
             ),
         )
         assertFalse(plan.isFeasible(completedSession))

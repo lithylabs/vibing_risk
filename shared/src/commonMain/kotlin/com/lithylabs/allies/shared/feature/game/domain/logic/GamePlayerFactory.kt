@@ -7,7 +7,7 @@ object GamePlayerFactory {
     private val playerColorPaletteIndexes = (0 until GameLogic.MAX_PLAYERS).toList()
 
     fun createPlayers(
-        humanIds: List<Int> = GameLogic.DEFAULT_PLAYER_IDS,
+        humanIds: List<String> = GameLogic.DEFAULT_PLAYER_IDS,
         aiControllers: List<PlayerController> = emptyList(),
         random: Random = Random.Default,
     ): List<PlayerState> {
@@ -37,17 +37,19 @@ object GamePlayerFactory {
     }
 
     private fun generateAiPlayerIds(
-        occupiedPlayerIds: Set<Int>,
+        occupiedPlayerIds: Set<String>,
         aiCount: Int,
-    ): List<Int> {
+    ): List<String> {
         require(aiCount >= 0) { "AI count must be non-negative." }
-        return GameLogic.DEFAULT_PLAYER_IDS
-            .filterNot { it in occupiedPlayerIds }
+        return generateSequence(0) { it + 1 }
+            .map { index -> "Ai$index" }
+            .filterNot { playerId -> playerId in occupiedPlayerIds }
             .take(aiCount)
+            .toList()
     }
 
     private fun createPlayer(
-        playerId: Int,
+        playerId: String,
         colorPaletteIndex: Int,
         controller: PlayerController,
     ): PlayerState =

@@ -5,5 +5,5 @@ import com.lithylabs.allies.*
 data class GameNavigationState(
     val clientGameService: ClientGameService,
     val gameId: String,
-    val playerIds: List<Int>,
+    val playerIds: List<String>,
 )

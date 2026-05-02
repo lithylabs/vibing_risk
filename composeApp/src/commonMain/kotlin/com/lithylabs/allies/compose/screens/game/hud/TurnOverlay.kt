@@ -42,7 +42,7 @@ internal fun TurnOverlay(
                     .background(playerColor, MaterialTheme.shapes.extraSmall),
             )
             Text(
-                text = "Player ${currentState.playerId + 1}",
+                text = currentState.playerById.getValue(currentState.playerId).name,
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(

@@ -25,11 +25,11 @@ object PlayerNames {
     )
 
     fun nameFor(
-        playerId: Int,
+        playerId: String,
         colorPaletteIndex: Int,
         controller: PlayerController,
     ): String = when (controller) {
-        PlayerController.Human -> "Player ${playerId + 1}"
+        PlayerController.Human -> "Player $playerId"
         PlayerController.RandomAi,
         PlayerController.ContinentAi -> "General ${generalNames[colorPaletteIndex % generalNames.size]} (${controller.displayName})"
     }

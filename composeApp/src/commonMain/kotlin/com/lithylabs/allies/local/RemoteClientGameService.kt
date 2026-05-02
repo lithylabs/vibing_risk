@@ -14,7 +14,7 @@ class RemoteClientGameService(
     private val gameApi: GameApi,
     override val eventBus: GameEventBus = GameEventBus(),
 ) : ClientGameService {
-    override val playerId: Int = -1
+    override val playerId: String = ""
 
     private var joinedGame: JoinedGameConnection? = null
     private var clientAuthoritativeSteps = mutableListOf<GameViewStep>()
@@ -41,7 +41,7 @@ class RemoteClientGameService(
 
     override suspend fun joinGame(
         gameId: String,
-        playerId: Int,
+        playerId: String,
     ): JoinedGameState {
         if (joinedGame?.gameId == gameId) {
             error("Remote joinGame can only be called once per remote game $gameId")
@@ -76,7 +76,7 @@ class RemoteClientGameService(
         return joinedState
     }
 
-    override suspend fun leaveGame(gameId: String, playerIds: List<Int>) {
+    override suspend fun leaveGame(gameId: String, playerIds: List<String>) {
         try {
             gameApi.leaveGame(
                 gameId = gameId,
@@ -147,7 +147,7 @@ class RemoteClientGameService(
 
     private data class JoinedGameConnection(
         val gameId: String,
-        val playerId: Int,
+        val playerId: String,
         val subscription: EventSubscription,
     )
 
@@ -313,7 +313,7 @@ class RemoteClientGameService(
     }
 
     private fun resetSubmittedPlayer(
-        playerId: Int,
+        playerId: String,
         steps: List<GameViewStep>,
     ) {
         eventBus.publish(
@@ -347,7 +347,7 @@ class RemoteClientGameService(
         val map: Map<String, CountryView>,
         val turnIndex: Int,
         val roundNumber: Int,
-        val currentPlayerId: Int,
+        val currentPlayerId: String,
         val phase: TurnPhase,
         val resources: Int,
         val resourceGain: Int,
@@ -379,7 +379,7 @@ class RemoteClientGameService(
 
     private fun submitOptimisticAction(
         gameId: String,
-        playerId: Int,
+        playerId: String,
         action: GameAction,
     ): GameViewStep {
         val latestViewStep = clientAuthoritativeSteps.lastOrNull()

@@ -90,9 +90,9 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
      * Converts continent presence into a 0-100 claim signal.
      */
     private fun claimStrength(
-        playerId: Int,
+        playerId: String,
         isOwned: Boolean,
-        playerTroops: Map<Int, ClaimTroops>,
+        playerTroops: Map<String, ClaimTroops>,
     ): Int {
         if (isOwned) {
             return OWNED_CLAIM_STRENGTH

@@ -34,7 +34,7 @@ class SetupMgrTest {
         )
 
         assertTrue(cancelResult.setupDeleted)
-        assertFailsWith<IllegalStateException> {
+        assertFailsWith<ErrorCodeException> {
             fixture.gameSetupStore.getSetup(setup.id)
         }
     }
@@ -53,8 +53,9 @@ private class TestClock(
 )
 
 private fun setupMgrFixture(): SetupMgrFixture {
+    val playerStore = InMemoryPlayerStore()
     val loginMgr = LoginMgr(
-        playerStore = InMemoryPlayerStore(),
+        playerStore = playerStore,
         newPlayerId = { "player-1" },
     )
     val gameSetupStore = InMemoryGameSetupStore()
@@ -68,7 +69,9 @@ private fun setupMgrFixture(): SetupMgrFixture {
             gameSetupStore = gameSetupStore,
             loginMgr = loginMgr,
             gameService = GameService(
+                playerStore = playerStore,
                 gameStore = gameStore,
+                gameSetupStore = gameSetupStore,
             ),
             defaultMapConfig = testMapConfig(),
             currentTimeMillis = { clock.now },

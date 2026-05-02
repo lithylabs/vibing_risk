@@ -10,7 +10,7 @@ data class GameView(
     val map: Map<String, CountryView>,
     val turnIndex: Int,
     val roundNumber: Int,
-    val currentPlayerId: Int,
+    val currentPlayerId: String,
     val phase: TurnPhase,
     val resources: Int,
     val resourceGain: Int,
@@ -20,9 +20,9 @@ data class GameView(
     val hasFortifiedThisTurn: Boolean = false,
     val conqueredCountryThisTurn: Boolean = false,
 ) {
-    val playerId: Int
+    val playerId: String
         get() = currentPlayerId
 
-    val playerById: Map<Int, PlayerView>
+    val playerById: Map<String, PlayerView>
         get() = players.associateBy(PlayerView::id)
 }

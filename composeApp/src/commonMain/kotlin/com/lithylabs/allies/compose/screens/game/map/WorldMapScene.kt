@@ -72,7 +72,7 @@ class WorldMapScene(
     }
 
     fun createPlayerStartActor(
-        playerId: Int,
+        playerId: String,
         isLocalPlayer: Boolean,
         animationDurationMillis: Float,
         onFinished: (PlayerStartActor) -> Unit,
@@ -83,7 +83,7 @@ class WorldMapScene(
             geometry = geometry,
             worldWidth = worldMap.width.toFloat(),
             worldHeight = worldMap.height.toFloat(),
-            playerLabel = if (isLocalPlayer) "Your turn" else "Player ${playerId + 1}",
+            playerLabel = if (isLocalPlayer) "Your turn" else player.name,
             playerColor = Color(playerColors.baseArgb),
             textColor = Color(playerColors.textArgb),
             animationDurationMillis = animationDurationMillis,
@@ -219,7 +219,7 @@ class WorldMapScene(
 
     fun countryIdAt(sceneOffset: SceneOffset): String? = geometry.countryIdAt(sceneOffset)
 
-    fun darkColorForPlayer(playerId: Int): Color? =
+    fun darkColorForPlayer(playerId: String): Color? =
         playerById[playerId]?.let { player -> Color(PlayerColorPalettes.colorsFor(player).darkArgb) }
 
     private fun shortestOwnedRoute(

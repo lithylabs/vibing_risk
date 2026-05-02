@@ -9,7 +9,6 @@ data class GameSetup(
     val players: List<GameSetupPlayer>,
     val createdAtEpochMillis: Long,
     val startedGameId: String? = null,
-    val gamePlayerAssignments: Map<String, Int> = emptyMap(),
 )
 
 @Serializable

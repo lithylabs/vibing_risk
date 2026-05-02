@@ -4,12 +4,12 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 
 fun interface PlayerUpdateListener {
     fun onUpdate(
-        playerId: Int,
+        playerId: String,
         steps: List<GameViewStep>,
     )
 
     fun onReset(
-        playerId: Int,
+        playerId: String,
         steps: List<GameViewStep>,
     ) {
         onUpdate(playerId, steps)

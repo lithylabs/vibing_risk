@@ -13,19 +13,19 @@ class JeffreyContinentGoalTest {
         val mapConfig = continentMapConfig()
         val gameState = continentGameState(
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = 0, troopCount = 4),
-                "b" to CountryState(ownerId = 0, troopCount = 4),
-                "c" to CountryState(ownerId = 1, troopCount = 3),
-                "d" to CountryState(ownerId = 2, troopCount = 3),
-                "e" to CountryState(ownerId = 0, troopCount = 0),
-                "f" to CountryState(ownerId = 0, troopCount = 0),
+                "a" to CountryState(ownerId = "0", troopCount = 4),
+                "b" to CountryState(ownerId = "0", troopCount = 4),
+                "c" to CountryState(ownerId = "1", troopCount = 3),
+                "d" to CountryState(ownerId = "2", troopCount = 3),
+                "e" to CountryState(ownerId = "0", troopCount = 0),
+                "f" to CountryState(ownerId = "0", troopCount = 0),
             ),
         )
 
         JeffreyContinentGoal.analyze(
             session = session,
             step = GameStep(
-                action = GameAction.StartGame(actionIndex = 0, playerId = 0),
+                action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
                 gameState = gameState,
             ),
             mapConfig = mapConfig,
@@ -35,7 +35,7 @@ class JeffreyContinentGoalTest {
             listOf(
                 JeffreyContinentClaim(
                     continentId = "north",
-                    playerId = 0,
+                    playerId = "0",
                     insideTroops = 8,
                     nearbyTroops = 0,
                     strength = 73,
@@ -53,19 +53,19 @@ class JeffreyContinentGoalTest {
         val mapConfig = continentMapConfig()
         val gameState = continentGameState(
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = 0, troopCount = 1),
-                "b" to CountryState(ownerId = 0, troopCount = 1),
-                "c" to CountryState(ownerId = 0, troopCount = 1),
-                "d" to CountryState(ownerId = 0, troopCount = 1),
-                "e" to CountryState(ownerId = 1, troopCount = 20),
-                "f" to CountryState(ownerId = 2, troopCount = 20),
+                "a" to CountryState(ownerId = "0", troopCount = 1),
+                "b" to CountryState(ownerId = "0", troopCount = 1),
+                "c" to CountryState(ownerId = "0", troopCount = 1),
+                "d" to CountryState(ownerId = "0", troopCount = 1),
+                "e" to CountryState(ownerId = "1", troopCount = 20),
+                "f" to CountryState(ownerId = "2", troopCount = 20),
             ),
         )
 
         JeffreyContinentGoal.analyze(
             session = session,
             step = GameStep(
-                action = GameAction.StartGame(actionIndex = 0, playerId = 0),
+                action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
                 gameState = gameState,
             ),
             mapConfig = mapConfig,
@@ -81,26 +81,26 @@ class JeffreyContinentGoalTest {
         val mapConfig = continentMapConfig()
         val gameState = continentGameState(
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = 1, troopCount = 1),
-                "b" to CountryState(ownerId = 1, troopCount = 1),
-                "c" to CountryState(ownerId = 1, troopCount = 1),
-                "d" to CountryState(ownerId = 1, troopCount = 1),
-                "e" to CountryState(ownerId = 0, troopCount = 20),
-                "f" to CountryState(ownerId = 2, troopCount = 1),
+                "a" to CountryState(ownerId = "1", troopCount = 1),
+                "b" to CountryState(ownerId = "1", troopCount = 1),
+                "c" to CountryState(ownerId = "1", troopCount = 1),
+                "d" to CountryState(ownerId = "1", troopCount = 1),
+                "e" to CountryState(ownerId = "0", troopCount = 20),
+                "f" to CountryState(ownerId = "2", troopCount = 1),
             ),
         )
 
         JeffreyContinentGoal.analyze(
             session = session,
             step = GameStep(
-                action = GameAction.StartGame(actionIndex = 0, playerId = 0),
+                action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
                 gameState = gameState,
             ),
             mapConfig = mapConfig,
         )
 
         assertNull(session.context.pickedContinentClaim)
-        assertTrue(session.context.continentClaims.none { claim -> claim.playerId == 0 })
+        assertTrue(session.context.continentClaims.none { claim -> claim.playerId == "0" })
     }
 
     @Test
@@ -112,7 +112,7 @@ class JeffreyContinentGoalTest {
 
     private fun testJeffreySession(): JeffreyAiSession =
         JeffreyAiSession(
-            memory = JeffreyMemory(playerId = 0),
+            memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
                 phase = TurnPhase.Draft,
                 nextActionIndex = 0,
@@ -124,14 +124,14 @@ class JeffreyContinentGoalTest {
     ): GameState =
         GameState(
             players = listOf(
-                PlayerState(id = 0, colorPaletteIndex = 0),
-                PlayerState(id = 1, colorPaletteIndex = 1),
-                PlayerState(id = 2, colorPaletteIndex = 2),
+                PlayerState(id = "0", colorPaletteIndex = 0),
+                PlayerState(id = "1", colorPaletteIndex = 1),
+                PlayerState(id = "2", colorPaletteIndex = 2),
             ),
             map = countries,
             turnIndex = 0,
             roundNumber = 1,
-            currentPlayerId = 0,
+            currentPlayerId = "0",
             phase = TurnPhase.Draft,
             playerResources = 0,
             playerResourceGain = 3,

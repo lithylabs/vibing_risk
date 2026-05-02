@@ -14,7 +14,7 @@ class MapHelper(
     /**
      * Groups currently owned countries by player.
      */
-    fun ownedCountriesByPlayer(): Map<Int, List<String>> =
+    fun ownedCountriesByPlayer(): Map<String, List<String>> =
         gameState.map
             .entries
             .groupBy(
@@ -52,7 +52,7 @@ class MapHelper(
      */
     fun troopCountOwnedByPlayer(
         countryIds: Iterable<String>,
-        playerId: Int,
+        playerId: String,
     ): Int =
         countryIds.sumOf { countryId ->
             val country = gameState.map[countryId] ?: return@sumOf 0
@@ -64,7 +64,7 @@ class MapHelper(
      */
     fun areAllOwnedBy(
         countryIds: Iterable<String>,
-        playerId: Int,
+        playerId: String,
     ): Boolean =
         countryIds.any() &&
             countryIds.all { countryId -> gameState.map[countryId]?.ownerId == playerId }

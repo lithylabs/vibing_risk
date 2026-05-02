@@ -4,7 +4,7 @@ import kotlinx.serialization.*
 
 @Serializable
 data class CountryState(
-    override val ownerId: Int,
+    override val ownerId: String,
     override val troopCount: Int,
     val draftedTroops: Int = 0,
 ) : CountryData

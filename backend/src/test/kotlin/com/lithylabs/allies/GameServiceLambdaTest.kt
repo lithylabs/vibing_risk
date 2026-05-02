@@ -6,6 +6,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
 import kotlinx.serialization.builtins.*
 import kotlinx.serialization.json.*
+import java.util.*
 import kotlin.test.*
 
 class GameServiceLambdaTest {
@@ -13,12 +14,7 @@ class GameServiceLambdaTest {
 
     @Test
     fun `login returns same player id for same username`() {
-        val handler = GameServiceLambda(
-            playerStore = InMemoryPlayerStore(),
-            newPlayerId = { "player-jeff" },
-            gameStore = InMemoryGameStore(),
-            gameSetupStore = InMemoryGameSetupStore(),
-        )
+        val handler = GameServiceLambda(gameService = testGameService())
         val firstResult = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
                 json.encodeToString(
@@ -43,52 +39,55 @@ class GameServiceLambdaTest {
         assertTrue(firstLogin is GameServiceResponse.Login)
         assertTrue(secondLogin is GameServiceResponse.Login)
         assertEquals(firstLogin.playerId, secondLogin.playerId)
-        assertEquals("player-jeff", firstLogin.playerId)
+        assertIsUuid(firstLogin.playerId)
     }
 
     @Test
     fun `play remote join and submit action requests return real responses`() {
-        var now = 0L
-        val handler = GameServiceLambda(
-            currentTimeMillis = { now },
-            playerStore = InMemoryPlayerStore(),
-            newPlayerId = { "player-remote" },
-            gameStore = InMemoryGameStore(),
-            gameSetupStore = InMemoryGameSetupStore(),
-        )
-        val loginResult = handler.handleRequest(
-            input = APIGatewayProxyRequestEvent().withBody(
-                json.encodeToString(
-                    GameServiceRequest.serializer(),
-                    GameServiceRequest.Login(username = "remote-player"),
-                )
-            ),
-            context = GameServiceTestContext(),
-        )
-        val loginResponse = json.decodeFromString(GameServiceResponse.serializer(), loginResult.body ?: "")
-        assertTrue(loginResponse is GameServiceResponse.Login)
+        val handler = GameServiceLambda(gameService = testGameService())
+        val loginResponses = (1..6).map { playerNumber ->
+            val loginResult = handler.handleRequest(
+                input = APIGatewayProxyRequestEvent().withBody(
+                    json.encodeToString(
+                        GameServiceRequest.serializer(),
+                        GameServiceRequest.Login(username = "remote-player-$playerNumber"),
+                    )
+                ),
+                context = GameServiceTestContext(),
+            )
+            assertEquals(200, loginResult.statusCode)
+            json.decodeFromString(GameServiceResponse.serializer(), loginResult.body ?: "").also { response ->
+                assertTrue(response is GameServiceResponse.Login)
+                assertIsUuid(response.playerId)
+            } as GameServiceResponse.Login
+        }
+        val loginResponse = loginResponses.first()
 
-        val playRemoteResult = handler.handleRequest(
-            input = APIGatewayProxyRequestEvent().withBody(
-                json.encodeToString(
-                    GameServiceRequest.serializer(),
-                    GameServiceRequest.PlayRemote(
-                        playerId = loginResponse.playerId,
-                    ),
-                )
-            ),
-            context = GameServiceTestContext(),
-        )
-        val playRemoteResponse = json.decodeFromString(GameServiceResponse.serializer(), playRemoteResult.body ?: "")
-        assertTrue(playRemoteResponse is GameServiceResponse.PlayRemote)
+        val playRemoteResponses = loginResponses.map { response ->
+            val playRemoteResult = handler.handleRequest(
+                input = APIGatewayProxyRequestEvent().withBody(
+                    json.encodeToString(
+                        GameServiceRequest.serializer(),
+                        GameServiceRequest.PlayRemote(
+                            playerId = response.playerId,
+                        ),
+                    )
+                ),
+                context = GameServiceTestContext(),
+            )
+            assertEquals(200, playRemoteResult.statusCode)
+            json.decodeFromString(GameServiceResponse.serializer(), playRemoteResult.body ?: "").also {
+                assertTrue(it is GameServiceResponse.PlayRemote)
+                assertIsUuid(it.setup.id)
+            } as GameServiceResponse.PlayRemote
+        }
 
-        now = 61_000L
         val checkResult = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
                 json.encodeToString(
                     GameServiceRequest.serializer(),
                     GameServiceRequest.CheckRemotePlayStatus(
-                        setupId = playRemoteResponse.setup.id,
+                        setupId = playRemoteResponses.first().setup.id,
                         playerId = loginResponse.playerId,
                     ),
                 )
@@ -98,7 +97,8 @@ class GameServiceLambdaTest {
         val checkResponse = json.decodeFromString(GameServiceResponse.serializer(), checkResult.body ?: "")
         assertTrue(checkResponse is GameServiceResponse.CheckRemotePlayStatus)
         val gameId = checkResponse.setup.startedGameId ?: error("Expected remote setup to start")
-        val gamePlayerId = checkResponse.setup.gamePlayerAssignments.getValue(loginResponse.playerId)
+        assertIsUuid(gameId)
+        val gamePlayerId = loginResponse.playerId
 
         val joinResult = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
@@ -155,8 +155,6 @@ class GameServiceLambdaTest {
         val eventsResponse = json.decodeFromString(GameServiceResponse.serializer(), eventsResult.body ?: "")
         assertTrue(eventsResponse is GameServiceResponse.GetEvents)
 
-        assertEquals(200, loginResult.statusCode)
-        assertEquals(200, playRemoteResult.statusCode)
         assertEquals(200, checkResult.statusCode)
         assertEquals(200, joinResult.statusCode)
         assertEquals(200, submitResult.statusCode)
@@ -168,12 +166,7 @@ class GameServiceLambdaTest {
 
     @Test
     fun `returns structured user error when request type is missing`() {
-        val handler = GameServiceLambda(
-            playerStore = InMemoryPlayerStore(),
-            newPlayerId = { "player-any" },
-            gameStore = InMemoryGameStore(),
-            gameSetupStore = InMemoryGameSetupStore(),
-        )
+        val handler = GameServiceLambda(gameService = testGameService())
         val result = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody("""{"username":"jeffrey"}"""),
             context = GameServiceTestContext(),
@@ -191,12 +184,7 @@ class GameServiceLambdaTest {
 
     @Test
     fun `returns structured app error when username is blank`() {
-        val handler = GameServiceLambda(
-            playerStore = InMemoryPlayerStore(),
-            newPlayerId = { "player-any" },
-            gameStore = InMemoryGameStore(),
-            gameSetupStore = InMemoryGameSetupStore(),
-        )
+        val handler = GameServiceLambda(gameService = testGameService())
         val logs = mutableListOf<String>()
         val result = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
@@ -235,6 +223,17 @@ class GameServiceLambdaTest {
         assertFalse((result.body ?: "").contains("boom"))
         assertTrue(logs.any { log -> "Unhandled request error" in log && "boom" in log && "GameServiceThrowingLambda" in log })
     }
+}
+
+private fun testGameService(): GameService =
+    GameService(
+        playerStore = InMemoryPlayerStore(),
+        gameStore = InMemoryGameStore(),
+        gameSetupStore = InMemoryGameSetupStore(),
+    )
+
+private fun assertIsUuid(value: String) {
+    UUID.fromString(value)
 }
 
 private class GameServiceThrowingLambda : SerializableLambda<HelloWorldRequest?, HelloWorldResponse>(

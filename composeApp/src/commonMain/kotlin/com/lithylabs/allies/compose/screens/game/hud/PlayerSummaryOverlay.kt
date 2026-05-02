@@ -10,7 +10,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 @Composable
 internal fun PlayerSummaryOverlay(
     summaries: List<PlayerSummary>,
-    currentPlayerId: Int,
+    currentPlayerId: String,
     modifier: Modifier = Modifier,
 ) {
     Surface(

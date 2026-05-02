@@ -1,12 +1,18 @@
 package com.lithylabs.allies
 
+import com.lithylabs.allies.shared.service.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
+import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class ApplicationTest {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        classDiscriminator = "type"
+    }
 
     @Test
     fun testRoot() = testApplication {
@@ -16,5 +22,37 @@ class ApplicationTest {
         val response = client.get("/")
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals("Allies server", response.bodyAsText())
+    }
+
+    @Test
+    fun gameRouteHandlesLoginRequest() = testApplication {
+        application {
+            module(
+                GameServiceKtorHandler(
+                    gameService = GameService(
+                        playerStore = InMemoryPlayerStore(),
+                        gameStore = InMemoryGameStore(),
+                        gameSetupStore = InMemoryGameSetupStore(),
+                    )
+                )
+            )
+        }
+
+        val response = client.post("/game") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                json.encodeToString(
+                    GameServiceRequest.serializer(),
+                    GameServiceRequest.Login(username = "Jeffrey"),
+                )
+            )
+        }
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        val loginResponse = json.decodeFromString(
+            GameServiceResponse.serializer(),
+            response.bodyAsText(),
+        ) as GameServiceResponse.Login
+        assertTrue(loginResponse.playerId.isNotBlank())
     }
 }

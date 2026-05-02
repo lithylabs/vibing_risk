@@ -15,12 +15,12 @@ data class GameState(
     val turnIndex: Int,
     val roundNumber: Int,
     val phase: TurnPhase,
-    val currentPlayerId: Int,
+    val currentPlayerId: String,
     val playerResources: Int,
     val playerResourceGain: Int,
     val playerConquered: Boolean = false,
     val playerFortified: Boolean = false,
 ) {
-    fun player(playerId: Int): PlayerState =
+    fun player(playerId: String): PlayerState =
         players.first { it.id == playerId }
 }

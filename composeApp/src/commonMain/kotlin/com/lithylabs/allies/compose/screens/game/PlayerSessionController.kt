@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.*
 import kotlin.time.*
 
 interface PlayerSessionController : PlayerUpdateListener {
-    val playerId: Int
+    val playerId: String
     val state: StateFlow<PlayerSessionUiState>
 
     fun attach()
@@ -26,7 +26,7 @@ interface PlayerSessionController : PlayerUpdateListener {
 }
 
 class PlayerSessionControllerImpl(
-    override val playerId: Int,
+    override val playerId: String,
     private val mapConfig: MapConfig,
     initialSteps: List<GameViewStep>,
     private val requiresReadyHandoff: Boolean,
@@ -205,7 +205,7 @@ class PlayerSessionControllerImpl(
         state.value.lastViewedActionIndex < state.value.latestActionIndex
 
     override fun onUpdate(
-        playerId: Int,
+        playerId: String,
         steps: List<GameViewStep>,
     ) {
         if (playerId != this.playerId || steps.isEmpty()) {
@@ -258,7 +258,7 @@ class PlayerSessionControllerImpl(
     }
 
     override fun onReset(
-        playerId: Int,
+        playerId: String,
         steps: List<GameViewStep>,
     ) {
         if (playerId != this.playerId || steps.isEmpty()) {

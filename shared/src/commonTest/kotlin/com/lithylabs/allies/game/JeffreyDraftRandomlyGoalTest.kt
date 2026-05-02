@@ -10,12 +10,12 @@ class JeffreyDraftRandomlyGoalTest {
     @Test
     fun `analyzer creates goal during draft when troops and owned countries are available`() {
         val session = JeffreyAiSession(
-            memory = JeffreyMemory(playerId = 0),
+            memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
                 phase = TurnPhase.Draft,
                 nextActionIndex = 0,
                 draftTroopsRemaining = 2,
-                ownedCountriesByPlayer = mutableMapOf(0 to mutableListOf("a")),
+                ownedCountriesByPlayer = mutableMapOf("0" to mutableListOf("a")),
             ),
         )
 
@@ -27,12 +27,12 @@ class JeffreyDraftRandomlyGoalTest {
     @Test
     fun `does not create plan when no draft troops remain`() {
         val session = JeffreyAiSession(
-            memory = JeffreyMemory(playerId = 0),
+            memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
                 phase = TurnPhase.Draft,
                 nextActionIndex = 0,
                 draftTroopsRemaining = 0,
-                ownedCountriesByPlayer = mutableMapOf(0 to mutableListOf("a", "b")),
+                ownedCountriesByPlayer = mutableMapOf("0" to mutableListOf("a", "b")),
             ),
         )
 

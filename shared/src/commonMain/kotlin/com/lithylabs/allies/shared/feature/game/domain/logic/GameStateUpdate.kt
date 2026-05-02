@@ -9,7 +9,7 @@ data class GameStateUpdate(
     val map: Map<String, CountryState>? = null,
     val turnIndex: Int? = null,
     val roundNumber: Int? = null,
-    val currentPlayerId: Int? = null,
+    val currentPlayerId: String? = null,
     val phase: TurnPhase? = null,
     val resources: Int? = null,
     val resourceGain: Int? = null,

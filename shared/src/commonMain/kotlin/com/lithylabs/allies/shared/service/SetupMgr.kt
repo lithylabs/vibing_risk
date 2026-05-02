@@ -91,10 +91,7 @@ class SetupMgr(
     }
 
     private fun startSetup(setup: GameSetup): GameSetup {
-        val gamePlayerAssignments = setup.players.mapIndexed { index, player ->
-            player.id to index
-        }.toMap()
-        val humanGamePlayerIds = gamePlayerAssignments.values.toList()
+        val humanGamePlayerIds = setup.players.map(GameSetupPlayer::id)
         val aiCount = when {
             humanGamePlayerIds.size >= REMOTE_PLAYER_TARGET -> 0
             humanGamePlayerIds.size >= 4 -> 0
@@ -114,7 +111,6 @@ class SetupMgr(
         return setup.copy(
             status = GameSetupStatus.Started,
             startedGameId = gameId,
-            gamePlayerAssignments = gamePlayerAssignments,
         ).also(gameSetupStore::storeSetup)
     }
 

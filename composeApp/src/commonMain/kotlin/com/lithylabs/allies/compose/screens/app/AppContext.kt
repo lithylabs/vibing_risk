@@ -4,7 +4,7 @@ import androidx.compose.runtime.*
 import com.lithylabs.allies.local.*
 
 data class AppContext(
-    val localPlayerId: Int,
+    val localPlayerId: String,
     val navController: AppNavController,
     val playerViewModel: PlayerViewModel,
     val localClientGameService: LocalClientGameService,

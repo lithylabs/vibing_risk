@@ -13,7 +13,7 @@ class PollingClientEventBus(
 ) : ClientEventBus {
     override fun subscribeToGame(
         gameId: String,
-        playerId: Int,
+        playerId: String,
         afterActionIndex: Int,
         listener: PlayerGameUpdateListener,
     ): EventSubscription {

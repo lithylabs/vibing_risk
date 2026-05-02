@@ -13,10 +13,10 @@ class KillPathCreator {
      */
     fun createPaths(
         startingCountries: List<String>,
-        countriesForCompletion: Map<Int, Set<String>>,
+        countriesForCompletion: Map<String, Set<String>>,
         countries: Map<String, CountryState>,
         mapConfig: MapConfig,
-        blockedOwnerId: Int,
+        blockedOwnerId: String,
     ): Map<String, List<JeffreyKillPath>> =
         startingCountries.associateWith { startCountryId ->
             createPathsForStartCountry(
@@ -33,10 +33,10 @@ class KillPathCreator {
      */
     private fun createPathsForStartCountry(
         startCountryId: String,
-        countriesForCompletion: Map<Int, Set<String>>,
+        countriesForCompletion: Map<String, Set<String>>,
         countries: Map<String, CountryState>,
         mapConfig: MapConfig,
-        blockedOwnerId: Int,
+        blockedOwnerId: String,
     ): List<JeffreyKillPath> {
         val openPaths = initialPaths(
             startCountryId = startCountryId,
@@ -45,7 +45,7 @@ class KillPathCreator {
             blockedOwnerId = blockedOwnerId,
         ).toMutableList()
         val createdPaths = openPaths.toMutableList()
-        val completedIds = mutableSetOf<Int>()
+        val completedIds = mutableSetOf<String>()
         val bestCostByState = openPaths.associate { path -> path.stateKey() to path.totalCost }
             .toMutableMap()
 
@@ -89,7 +89,7 @@ class KillPathCreator {
         startCountryId: String,
         countries: Map<String, CountryState>,
         mapConfig: MapConfig,
-        blockedOwnerId: Int,
+        blockedOwnerId: String,
     ): List<JeffreyKillPath> =
         MapLogic.adjacentCountryIds(mapConfig, startCountryId)
             .mapNotNull { attackedCountryId ->
@@ -115,7 +115,7 @@ class KillPathCreator {
         path: JeffreyKillPath,
         countries: Map<String, CountryState>,
         mapConfig: MapConfig,
-        blockedOwnerId: Int,
+        blockedOwnerId: String,
     ): List<JeffreyKillPath> =
         MapLogic.adjacentCountryIds(mapConfig, path.currentCountryId)
             .mapNotNull { nextCountryId ->
@@ -141,9 +141,9 @@ class KillPathCreator {
     }
 
     private fun JeffreyKillPath.firstNewCompletionId(
-        countriesForCompletion: Map<Int, Set<String>>,
-        completedIds: Set<Int>,
-    ): Int? =
+        countriesForCompletion: Map<String, Set<String>>,
+        completedIds: Set<String>,
+    ): String? =
         countriesForCompletion
             .filterKeys { completionId -> completionId !in completedIds }
             .entries

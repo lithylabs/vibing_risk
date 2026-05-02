@@ -39,7 +39,7 @@ data object JeffreyBasicAnalyzer : AiAnalyzer<JeffreyAiSession> {
      */
     private fun cardResourceGain(
         gameState: GameState,
-        playerId: Int,
+        playerId: String,
     ): Int =
         if (GameLogic.firstTradeableSet(gameState.player(playerId).cards) != null) {
             gameState.nextCardTradeBonus

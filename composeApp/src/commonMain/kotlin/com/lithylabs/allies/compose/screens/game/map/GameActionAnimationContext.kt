@@ -7,7 +7,7 @@ import com.pandulapeter.kubriko.manager.*
 
 data class GameActionAnimationContext(
     val actions: List<GameAction>,
-    val localPlayerId: Int,
+    val localPlayerId: String,
     val playbackSpeed: PlaybackSpeed,
     val previousGameView: GameView?,
     val currentGameView: GameView,
@@ -17,10 +17,10 @@ data class GameActionAnimationContext(
     val animationDurationMillis: Float
         get() = playbackSpeed.aiActionDelay.inWholeMilliseconds.toFloat()
 
-    fun previousOwnerId(countryId: String): Int? = previousGameView?.map?.get(countryId)?.ownerId
+    fun previousOwnerId(countryId: String): String? = previousGameView?.map?.get(countryId)?.ownerId
 
     fun defenderBorderColorForConquer(action: GameAction.AttackCountry): Color? =
         previousOwnerId(action.defenderCountry)?.let(worldMapScene::darkColorForPlayer)
 
-    fun playerIdForAction(action: GameAction): Int = action.playerId
+    fun playerIdForAction(action: GameAction): String = action.playerId
 }

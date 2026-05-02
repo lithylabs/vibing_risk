@@ -4,7 +4,7 @@ sealed interface ReplayState {
     data object Idle : ReplayState
 
     data class Ready(
-        val playerId: Int,
+        val playerId: String,
         val fromActionIndex: Int,
         val toActionIndex: Int,
     ) : ReplayState

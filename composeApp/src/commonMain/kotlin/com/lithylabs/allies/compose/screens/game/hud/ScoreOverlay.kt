@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.*
 @Composable
 fun BoxScope.GameInfoOverlay(
     gameId: String,
-    playerId: Int,
+    playerId: String,
     latestActionIndex: Int,
     modifier: Modifier = Modifier,
 ) {

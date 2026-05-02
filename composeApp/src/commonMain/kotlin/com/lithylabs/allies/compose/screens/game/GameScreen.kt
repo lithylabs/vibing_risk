@@ -293,7 +293,7 @@ fun GameScreen(
     }
 }
 
-private fun activePlayerIds(countries: Map<String, CountryView>): Set<Int> =
+private fun activePlayerIds(countries: Map<String, CountryView>): Set<String> =
     countries.values.map { it.ownerId }.toSet()
 
 @Composable
@@ -406,4 +406,4 @@ internal fun GameView.withPendingFortifyPreview(mapState: MapUiState): GameView 
     )
 }
 
-private fun playerLabel(playerId: Int): String = "Player ${playerId + 1}"
+private fun playerLabel(playerId: String): String = "Player $playerId"

@@ -24,7 +24,7 @@ class GameLogicTest {
             },
         )
 
-        val playerIds = listOf(0, 1, 2)
+        val playerIds = listOf("0", "1", "2")
         val players = GamePlayerFactory.createPlayers(
             humanIds = playerIds,
             random = Random(1234),
@@ -122,7 +122,7 @@ class GameLogicTest {
     @Test
     fun `initializeBoard applies provided player controllers`() {
         val players = GamePlayerFactory.createPlayers(
-            humanIds = listOf(0),
+            humanIds = listOf("0"),
             aiControllers = listOf(PlayerController.RandomAi),
             random = Random(1),
         )
@@ -132,11 +132,11 @@ class GameLogicTest {
             random = Random(1),
         )
 
-        assertEquals(PlayerController.Human, gameState.player(0).controller)
-        assertEquals(PlayerController.RandomAi, gameState.player(1).controller)
-        assertEquals("Player 1", gameState.player(0).name)
-        assertTrue(gameState.player(1).name.startsWith("General "))
-        assertTrue(gameState.player(1).name.endsWith(" (Random AI)"))
+        assertEquals(PlayerController.Human, gameState.player("0").controller)
+        assertEquals(PlayerController.RandomAi, gameState.player("Ai0").controller)
+        assertEquals("Player 0", gameState.player("0").name)
+        assertTrue(gameState.player("Ai0").name.startsWith("General "))
+        assertTrue(gameState.player("Ai0").name.endsWith(" (Random AI)"))
     }
 
     @Test
@@ -217,7 +217,7 @@ class GameLogicTest {
         assertEquals(TurnPhase.Attack, GameLogic.projectCurrentState(attackState).phase)
         assertEquals(TurnPhase.Fortify, GameLogic.projectCurrentState(fortifyState).phase)
         val currentState = GameLogic.projectCurrentState(nextPlayerState)
-        assertEquals(1, currentState.currentPlayerId)
+        assertEquals("1", currentState.currentPlayerId)
         assertEquals(1, currentState.turnIndex)
         assertEquals(1, currentState.roundNumber)
         assertEquals(TurnPhase.Draft, currentState.phase)
@@ -230,12 +230,12 @@ class GameLogicTest {
         val gameState = testGameState(startingResources = 1).copy(
             players = listOf(
                 PlayerState(
-                    id = 0,
+                    id = "0",
                     colorPaletteIndex = 0,
                     controller = PlayerController.RandomAi,
                 ),
                 PlayerState(
-                    id = 1,
+                    id = "1",
                     colorPaletteIndex = 1,
                 ),
             ),
@@ -251,7 +251,7 @@ class GameLogicTest {
         )
         val currentState = GameLogic.projectCurrentState(updatedState)
 
-        assertEquals(1, currentState.currentPlayerId)
+        assertEquals("1", currentState.currentPlayerId)
         assertEquals(TurnPhase.Draft, currentState.phase)
     }
 
@@ -260,12 +260,12 @@ class GameLogicTest {
         val gameState = testGameState(startingResources = 1).copy(
             players = listOf(
                 PlayerState(
-                    id = 0,
+                    id = "0",
                     colorPaletteIndex = 0,
                     controller = PlayerController.ContinentAi,
                 ),
                 PlayerState(
-                    id = 1,
+                    id = "1",
                     colorPaletteIndex = 1,
                 ),
             ),
@@ -281,7 +281,7 @@ class GameLogicTest {
         )
         val currentState = GameLogic.projectCurrentState(updatedState)
 
-        assertEquals(1, currentState.currentPlayerId)
+        assertEquals("1", currentState.currentPlayerId)
         assertEquals(TurnPhase.Draft, currentState.phase)
     }
 
@@ -321,7 +321,7 @@ class GameLogicTest {
             )
         )
 
-        assertEquals(3, GameLogic.calculateResourceGain(mapConfig, testCountries(), playerId = 0))
+        assertEquals(3, GameLogic.calculateResourceGain(mapConfig, testCountries(), playerId = "0"))
     }
 
     @Test
@@ -353,7 +353,7 @@ class GameLogicTest {
         assertEquals(0.76, attackAction.winProbability, absoluteTolerance = 0.01)
         assertEquals(1, attackAction.defenderLosses)
         assertEquals(2, attackAction.attackerLosses + attackAction.movedTroops)
-        assertEquals(0, currentState.map.getValue("b").ownerId)
+        assertEquals("0", currentState.map.getValue("b").ownerId)
         assertTrue(currentState.map.getValue("b").troopCount in 1..2)
         assertEquals(1, currentState.map.getValue("a").troopCount)
     }
@@ -361,9 +361,9 @@ class GameLogicTest {
     @Test
     fun `attack uses all available troops as combat troops`() {
         val countries = linkedMapOf(
-            "a" to CountryState(ownerId = 0, troopCount = 201),
-            "b" to CountryState(ownerId = 1, troopCount = 10),
-            "c" to CountryState(ownerId = 0, troopCount = 1),
+            "a" to CountryState(ownerId = "0", troopCount = 201),
+            "b" to CountryState(ownerId = "1", troopCount = 10),
+            "c" to CountryState(ownerId = "0", troopCount = 1),
         )
         val gameState = testGameState(
             countries = countries,
@@ -486,13 +486,13 @@ class GameLogicTest {
         )
         val nextPlayerState = ended.gameState
 
-        assertEquals(listOf(card), nextPlayerState.player(0).cards)
+        assertEquals(listOf(card), nextPlayerState.player("0").cards)
         assertTrue(nextPlayerState.cardDeck.isEmpty())
         assertEquals(
             GameAction.EndTurn(
                 actionIndex = 3,
-                playerId = 0,
-                nextPlayerId = 0,
+                playerId = "0",
+                nextPlayerId = "0",
                 awardedCardId = card.id,
             ),
             ended.actions.single(),
@@ -526,12 +526,12 @@ class GameLogicTest {
         )
         val updatedState = applied.gameState
 
-        assertEquals(listOf(attackerCard) + defenderCards, updatedState.player(0).cards)
-        assertTrue(updatedState.player(1).cards.isEmpty())
+        assertEquals(listOf(attackerCard) + defenderCards, updatedState.player("0").cards)
+        assertTrue(updatedState.player("1").cards.isEmpty())
         assertEquals(1, applied.actions.size)
         val resolvedAttack = applied.actions.single() as GameAction.AttackCountry
         assertTrue(resolvedAttack.conquered)
-        assertEquals(1, resolvedAttack.killedPlayerId)
+        assertEquals("1", resolvedAttack.killedPlayerId)
         assertEquals(defenderCards.map { it.id }, resolvedAttack.conquestCards)
         assertFalse(resolvedAttack.resumedDraft)
     }
@@ -568,10 +568,10 @@ class GameLogicTest {
         val resolvedAttack = applied.actions.single() as GameAction.AttackCountry
         assertTrue(resolvedAttack.resumedDraft)
         assertEquals(defenderCards.map { it.id }, resolvedAttack.conquestCards)
-        assertEquals(1, resolvedAttack.killedPlayerId)
+        assertEquals("1", resolvedAttack.killedPlayerId)
         assertEquals(TurnPhase.Draft, currentState.phase)
-        assertEquals(attackerCards + defenderCards, updatedState.player(0).cards)
-        assertTrue(updatedState.player(1).cards.isEmpty())
+        assertEquals(attackerCards + defenderCards, updatedState.player("0").cards)
+        assertTrue(updatedState.player("1").cards.isEmpty())
     }
 
     @Test
@@ -597,7 +597,7 @@ class GameLogicTest {
 
         assertEquals(4, tradeAction.troopBonus)
         assertEquals(7, currentState.playerResources)
-        assertTrue(updatedState.player(0).cards.isEmpty())
+        assertTrue(updatedState.player("0").cards.isEmpty())
         assertEquals(cards, updatedState.cardDiscards)
         assertEquals(6, updatedState.nextCardTradeBonus)
     }
@@ -620,9 +620,9 @@ class GameLogicTest {
     fun `fortify allows countries connected through ownership`() {
         val gameState = testGameState(
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = 0, troopCount = 3),
-                "b" to CountryState(ownerId = 0, troopCount = 1),
-                "c" to CountryState(ownerId = 0, troopCount = 1),
+                "a" to CountryState(ownerId = "0", troopCount = 3),
+                "b" to CountryState(ownerId = "0", troopCount = 1),
+                "c" to CountryState(ownerId = "0", troopCount = 1),
             ),
             actions = listOf(
                 GameAction.EndDraft(actionIndex = 0),
@@ -663,13 +663,13 @@ class GameLogicTest {
 private fun testPlayers(vararg playerIds: Int): List<PlayerState> =
     playerIds.mapIndexed { index, playerId ->
         PlayerState(
-            id = playerId,
+            id = playerId.toString(),
             colorPaletteIndex = index,
         )
     }
 
 private fun GameState.withPlayerCards(vararg cardsByPlayerId: Pair<Int, List<RiskCard>>): GameState {
-    val cardsByPlayerIdMap = cardsByPlayerId.toMap()
+    val cardsByPlayerIdMap = cardsByPlayerId.associate { (playerId, cards) -> playerId.toString() to cards }
     return copy(
         players = players.map { player ->
             cardsByPlayerIdMap[player.id]?.let { cards -> player.copy(cards = cards) } ?: player

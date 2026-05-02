@@ -16,16 +16,16 @@ class RemoteClientGameServiceTest {
     fun `optimistic submit uses latest client authoritative view`() = runTest {
         val mapConfig = remoteTestMapConfig()
         val initialView = remoteGameView(
-            ownerOfA = 1,
+            ownerOfA = "1",
             nextActionIndex = 1,
         )
         val updatedView = remoteGameView(
-            ownerOfA = 0,
+            ownerOfA = "0",
             resources = 3,
             nextActionIndex = 2,
         )
         val updateStep = GameViewStep(
-            action = GameAction.EndTurn(actionIndex = 1, playerId = 1, nextPlayerId = 0),
+            action = GameAction.EndTurn(actionIndex = 1, playerId = "1", nextPlayerId = "0"),
             view = updatedView,
         )
         val eventBus = CapturingClientEventBus()
@@ -55,9 +55,9 @@ class RemoteClientGameServiceTest {
 
         service.joinGame(
             gameId = "remote-test",
-            playerId = 0,
+            playerId = "0",
         )
-        eventBus.emit(PlayerGameUpdate(playerId = 0, steps = listOf(updateStep)))
+        eventBus.emit(PlayerGameUpdate(playerId = "0", steps = listOf(updateStep)))
         runCurrent()
 
         service.submitAction(
@@ -66,7 +66,7 @@ class RemoteClientGameServiceTest {
                 actionIndex = 2,
                 country = "a",
                 numberTroops = 1,
-                playerId = 0,
+                playerId = "0",
             ),
         )
         runCurrent()
@@ -75,7 +75,7 @@ class RemoteClientGameServiceTest {
             .flatMap(PlayerGameUpdate::steps)
             .last()
         assertTrue(optimisticStep.action is GameAction.AdjustDraftTroops)
-        assertEquals(0, optimisticStep.view.map.getValue("a").ownerId)
+        assertEquals("0", optimisticStep.view.map.getValue("a").ownerId)
         assertEquals(2, optimisticStep.view.map.getValue("a").troopCount)
         assertEquals(2, optimisticStep.view.resources)
     }
@@ -90,7 +90,7 @@ class RemoteClientGameServiceTest {
                     GameViewStep(
                         action = GameAction.StartGame(actionIndex = 0),
                         view = remoteGameView(
-                            ownerOfA = 0,
+                            ownerOfA = "0",
                             nextActionIndex = 1,
                         ),
                     )
@@ -98,7 +98,7 @@ class RemoteClientGameServiceTest {
                 authoritativeBaseStep = GameViewStep(
                     action = GameAction.StartGame(actionIndex = 0),
                     view = remoteGameView(
-                        ownerOfA = 0,
+                        ownerOfA = "0",
                         nextActionIndex = 1,
                     ),
                 ),
@@ -107,12 +107,12 @@ class RemoteClientGameServiceTest {
 
         service.joinGame(
             gameId = "remote-test",
-            playerId = 0,
+            playerId = "0",
         )
         val error = assertFailsWith<IllegalStateException> {
             service.joinGame(
                 gameId = "remote-test",
-                playerId = 0,
+                playerId = "0",
             )
         }
 
@@ -125,7 +125,7 @@ private class CapturingClientEventBus : ClientEventBus {
 
     override fun subscribeToGame(
         gameId: String,
-        playerId: Int,
+        playerId: String,
         afterActionIndex: Int,
         listener: PlayerGameUpdateListener,
     ): EventSubscription {
@@ -160,7 +160,7 @@ private class FakeRemoteGameApi(
 
     override suspend fun joinGame(
         gameId: String,
-        playerId: Int,
+        playerId: String,
     ): JoinedGameState =
         JoinedGameState(
             gameId = gameId,
@@ -170,12 +170,12 @@ private class FakeRemoteGameApi(
 
     override suspend fun leaveGame(
         gameId: String,
-        playerIds: List<Int>,
+        playerIds: List<String>,
     ) = Unit
 
     override suspend fun submitAction(
         gameId: String,
-        viewerPlayerId: Int,
+        viewerPlayerId: String,
         action: GameAction,
     ): GameViewStep {
         val serverStep = GameStep(
@@ -193,28 +193,28 @@ private class FakeRemoteGameApi(
 
     override suspend fun getEvents(
         gameId: String,
-        playerId: Int,
+        playerId: String,
         afterActionIndex: Int,
     ): List<GameViewStep> = emptyList()
 }
 
 private fun remoteGameView(
-    ownerOfA: Int,
+    ownerOfA: String,
     resources: Int = 0,
     nextActionIndex: Int,
 ): GameView =
     GameView(
         players = listOf(
-            PlayerView(id = 0, colorPaletteIndex = 0, controller = PlayerController.Human, cardCount = 0),
-            PlayerView(id = 1, colorPaletteIndex = 1, controller = PlayerController.Human, cardCount = 0),
+            PlayerView(id = "0", colorPaletteIndex = 0, controller = PlayerController.Human, cardCount = 0),
+            PlayerView(id = "1", colorPaletteIndex = 1, controller = PlayerController.Human, cardCount = 0),
         ),
         map = mapOf(
             "a" to CountryView(ownerId = ownerOfA, troopCount = 1),
-            "b" to CountryView(ownerId = 1, troopCount = 1),
+            "b" to CountryView(ownerId = "1", troopCount = 1),
         ),
         turnIndex = 0,
         roundNumber = 1,
-        currentPlayerId = 0,
+        currentPlayerId = "0",
         phase = TurnPhase.Draft,
         resources = resources,
         resourceGain = 3,

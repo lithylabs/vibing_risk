@@ -6,7 +6,7 @@ object MapLogic {
     fun controlledContinents(
         mapConfig: MapConfig,
         countries: Map<String, CountryState>,
-        playerId: Int,
+        playerId: String,
     ): List<ContinentConfig> = mapConfig.continents.filter { continent ->
         continent.countryIds.isNotEmpty() &&
             continent.countryIds.all { countryId -> countries[countryId]?.ownerId == playerId }
@@ -15,7 +15,7 @@ object MapLogic {
     fun continentBonus(
         mapConfig: MapConfig,
         countries: Map<String, CountryState>,
-        playerId: Int,
+        playerId: String,
     ): Int = controlledContinents(mapConfig, countries, playerId).sumOf { it.troopBonus }
 
     fun areAdjacent(
@@ -40,7 +40,7 @@ object MapLogic {
     private fun connectedOwnedCountryIds(
         mapConfig: MapConfig,
         sourceCountry: String,
-        ownerIdFor: (String) -> Int?,
+        ownerIdFor: (String) -> String?,
     ): Set<String> {
         val ownerId = ownerIdFor(sourceCountry) ?: return emptySet()
         val visited = mutableSetOf<String>()

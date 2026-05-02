@@ -7,7 +7,7 @@ import com.lithylabs.allies.shared.service.*
 import kotlin.random.*
 
 object GameLogic {
-    val DEFAULT_PLAYER_IDS: List<Int> = (0..5).toList()
+    val DEFAULT_PLAYER_IDS: List<String> = (0..5).map(Int::toString)
     const val MIN_PLAYERS = 2
     const val MAX_PLAYERS = 6
     const val DEFAULT_RESOURCE_GAIN = 3
@@ -332,13 +332,13 @@ object GameLogic {
 
     fun calculateResourceGain(
         countries: Map<String, CountryState>,
-        playerId: Int,
+        playerId: String,
     ): Int = maxOf(DEFAULT_RESOURCE_GAIN, countries.values.count { it.ownerId == playerId } / 3)
 
     fun calculateResourceGain(
         mapConfig: MapConfig,
         countries: Map<String, CountryState>,
-        playerId: Int,
+        playerId: String,
     ): Int = calculateResourceGain(countries, playerId) + MapLogic.continentBonus(mapConfig, countries, playerId)
 
     fun nextActionIndex(actionHistory: List<GameAction> = emptyList()): Int = actionHistory.size
@@ -642,7 +642,7 @@ object GameLogic {
 
     private fun applyTradeToCardState(
         gameState: GameState,
-        playerId: Int,
+        playerId: String,
         action: GameAction.TradeCards,
     ): GameState {
         val tradedCardIds = action.cardIds.toSet()
@@ -658,8 +658,8 @@ object GameLogic {
     }
 
     private data class EliminatedPlayerCardTransfer(
-        val attackerPlayerId: Int,
-        val defenderPlayerId: Int,
+        val attackerPlayerId: String,
+        val defenderPlayerId: String,
         val transferredCardIds: List<String>,
         val shouldResumeDraft: Boolean,
     )
@@ -747,7 +747,7 @@ object GameLogic {
 
     private fun drawCardForPlayer(
         gameState: GameState,
-        playerId: Int,
+        playerId: String,
         random: Random,
     ): CardAward? {
         val deck = if (gameState.cardDeck.isNotEmpty()) {
@@ -774,7 +774,7 @@ object GameLogic {
     }
 
     private fun List<PlayerState>.updatePlayer(
-        playerId: Int,
+        playerId: String,
         update: (PlayerState) -> PlayerState,
     ): List<PlayerState> =
         map { player ->
@@ -827,10 +827,10 @@ object GameLogic {
     }
 
     private fun nextPlayerTurn(
-        playerIds: List<Int>,
-        currentPlayerId: Int,
+        playerIds: List<String>,
+        currentPlayerId: String,
         map: Map<String, CountryState>,
-    ): Pair<Int, Boolean> {
+    ): Pair<String, Boolean> {
         val activePlayerIds = playerIds.filter { playerId ->
             map.values.any { it.ownerId == playerId }
         }

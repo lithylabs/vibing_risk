@@ -79,7 +79,7 @@ class UiLogicTest {
     @Test
     fun `fortify targets country after selecting two owned countries`() {
         val gameState = testGameState(
-            countries = testCountries() + ("b" to CountryState(ownerId = 0, troopCount = 1)),
+            countries = testCountries() + ("b" to CountryState(ownerId = "0", troopCount = 1)),
             actions = listOf(
                 GameAction.EndDraft(actionIndex = 0),
                 GameAction.EndAttack(actionIndex = 1),
@@ -111,9 +111,9 @@ class UiLogicTest {
     fun `fortify allows countries connected through ownership`() {
         val gameState = testGameState(
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = 0, troopCount = 3),
-                "b" to CountryState(ownerId = 0, troopCount = 1),
-                "c" to CountryState(ownerId = 0, troopCount = 1),
+                "a" to CountryState(ownerId = "0", troopCount = 3),
+                "b" to CountryState(ownerId = "0", troopCount = 1),
+                "c" to CountryState(ownerId = "0", troopCount = 1),
             ),
             actions = listOf(
                 GameAction.EndDraft(actionIndex = 0),

@@ -46,7 +46,7 @@ fun main(args: Array<String>) {
 private data class GetEventsConfig(
     val baseUrl: String,
     val gameId: String,
-    val playerId: Int,
+    val playerId: String,
     val afterActionIndex: Int,
 ) {
     companion object {
@@ -56,7 +56,7 @@ private data class GetEventsConfig(
             }
             return GetEventsConfig(
                 gameId = args[0],
-                playerId = args[1].toInt(),
+                playerId = args[1],
                 afterActionIndex = args[2].toInt(),
                 baseUrl = args.getOrNull(3) ?: "http://localhost:3000",
             )

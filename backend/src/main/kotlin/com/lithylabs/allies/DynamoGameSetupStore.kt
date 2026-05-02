@@ -40,12 +40,6 @@ class DynamoGameSetupStore(
                             )
                         ),
                         "startedGameId" to nullableAttributeValue(setup.startedGameId),
-                        "gamePlayerAssignmentsJson" to attributeValue(
-                            json.encodeToString(
-                                MapSerializer(String.serializer(), Int.serializer()),
-                                setup.gamePlayerAssignments,
-                            )
-                        ),
                     )
                 )
                 .build()
@@ -92,10 +86,6 @@ class DynamoGameSetupStore(
             ),
             createdAtEpochMillis = getValue("createdAtEpochMillis").n().toLong(),
             startedGameId = get("startedGameId")?.s(),
-            gamePlayerAssignments = json.decodeFromString(
-                MapSerializer(String.serializer(), Int.serializer()),
-                getValue("gamePlayerAssignmentsJson").s(),
-            ),
         )
 
     companion object {

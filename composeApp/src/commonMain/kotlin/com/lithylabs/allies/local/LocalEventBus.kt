@@ -4,11 +4,11 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.service.*
 
 class LocalEventBus : ClientEventBus, ServerEventBus {
-    private val subscriptionsByGameId = mutableMapOf<String, MutableMap<Int, MutableSet<PlayerGameUpdateListener>>>()
+    private val subscriptionsByGameId = mutableMapOf<String, MutableMap<String, MutableSet<PlayerGameUpdateListener>>>()
 
     override fun subscribeToGame(
         gameId: String,
-        playerId: Int,
+        playerId: String,
         afterActionIndex: Int,
         listener: PlayerGameUpdateListener,
     ): EventSubscription {

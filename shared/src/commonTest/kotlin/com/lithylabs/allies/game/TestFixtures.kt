@@ -30,9 +30,9 @@ fun testMapConfig() = MapConfig(
 )
 
 fun testCountries() = linkedMapOf(
-    "a" to CountryState(ownerId = 0, troopCount = 3),
-    "b" to CountryState(ownerId = 1, troopCount = 1),
-    "c" to CountryState(ownerId = 0, troopCount = 1),
+    "a" to CountryState(ownerId = "0", troopCount = 3),
+    "b" to CountryState(ownerId = "1", troopCount = 1),
+    "c" to CountryState(ownerId = "0", troopCount = 1),
 )
 
 fun testGameState(
@@ -42,13 +42,13 @@ fun testGameState(
 ): GameState {
     var gameState = GameState(
         players = listOf(
-            PlayerState(id = 0, colorPaletteIndex = 0),
-            PlayerState(id = 1, colorPaletteIndex = 1),
+            PlayerState(id = "0", colorPaletteIndex = 0),
+            PlayerState(id = "1", colorPaletteIndex = 1),
         ),
         map = countries,
         turnIndex = 0,
         roundNumber = 1,
-        currentPlayerId = 0,
+        currentPlayerId = "0",
         phase = TurnPhase.Draft,
         playerResources = startingResources,
         playerResourceGain = 3,

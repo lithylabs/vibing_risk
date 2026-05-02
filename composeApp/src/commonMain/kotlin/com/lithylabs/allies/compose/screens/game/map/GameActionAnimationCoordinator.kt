@@ -5,7 +5,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.pandulapeter.kubriko.manager.*
 
 class GameActionAnimationCoordinator(
-    private val localPlayerId: Int,
+    private val localPlayerId: String,
     private val playbackSpeed: PlaybackSpeed,
     private val worldMapScene: WorldMapScene,
     private val actorManager: ActorManager,

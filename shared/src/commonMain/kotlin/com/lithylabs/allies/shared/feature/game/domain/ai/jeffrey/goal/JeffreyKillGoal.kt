@@ -44,9 +44,9 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
      * Returns the countries required to eliminate each opponent.
      */
     private fun countriesForCompletion(
-        aiPlayerId: Int,
-        ownedCountriesByPlayer: Map<Int, List<String>>,
-    ): Map<Int, Set<String>> =
+        aiPlayerId: String,
+        ownedCountriesByPlayer: Map<String, List<String>>,
+    ): Map<String, Set<String>> =
         ownedCountriesByPlayer
             .filterKeys { playerId -> playerId != aiPlayerId }
             .filterValues { countryIds -> countryIds.isNotEmpty() }

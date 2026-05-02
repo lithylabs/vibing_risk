@@ -16,20 +16,20 @@ interface GameApi {
     ): PlayCancelResult
     suspend fun joinGame(
         gameId: String,
-        playerId: Int,
+        playerId: String,
     ): JoinedGameState
     suspend fun leaveGame(
         gameId: String,
-        playerIds: List<Int>,
+        playerIds: List<String>,
     )
     suspend fun submitAction(
         gameId: String,
-        viewerPlayerId: Int,
+        viewerPlayerId: String,
         action: GameAction,
     ): GameViewStep
     suspend fun getEvents(
         gameId: String,
-        playerId: Int,
+        playerId: String,
         afterActionIndex: Int,
     ): List<GameViewStep>
 }

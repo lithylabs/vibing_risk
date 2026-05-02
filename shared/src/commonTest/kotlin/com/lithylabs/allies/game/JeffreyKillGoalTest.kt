@@ -14,10 +14,10 @@ class JeffreyKillGoalTest {
         val mapConfig = killPathMapConfig()
         val gameState = killPathGameState(
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = 0, troopCount = 8),
-                "b" to CountryState(ownerId = 1, troopCount = 2),
-                "c" to CountryState(ownerId = 1, troopCount = 1),
-                "d" to CountryState(ownerId = 0, troopCount = 1),
+                "a" to CountryState(ownerId = "0", troopCount = 8),
+                "b" to CountryState(ownerId = "1", troopCount = 2),
+                "c" to CountryState(ownerId = "1", troopCount = 1),
+                "d" to CountryState(ownerId = "0", troopCount = 1),
             ),
         )
         analyze(
@@ -27,16 +27,16 @@ class JeffreyKillGoalTest {
         )
 
         val targetKillPaths = session.context.allKillPaths()
-            .filter { path -> 1 in path.killedPlayerIds }
+            .filter { path -> "1" in path.killedPlayerIds }
 
         assertEquals(5, targetKillPaths.minOf { path -> path.totalCost })
         assertTrue("a" in session.context.killPathsByStartCountry)
         assertTrue(
             session.context.allKillPaths().any { path ->
-                1 in path.killedPlayerIds &&
+                "1" in path.killedPlayerIds &&
                     path.attackedCountries.map { attackedCountry -> attackedCountry.countryId } == listOf("b", "c") &&
                     path.attackedCountries.map { attackedCountry -> attackedCountry.aggregateCost } == listOf(3, 5) &&
-                    path.attackedCountries.last().killedPlayerId == 1
+                    path.attackedCountries.last().killedPlayerId == "1"
             }
         )
         assertEquals(5, session.context.pickedKillPath?.totalCost)
@@ -48,10 +48,10 @@ class JeffreyKillGoalTest {
         val mapConfig = blockedByOwnCountryMapConfig()
         val gameState = killPathGameState(
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = 0, troopCount = 8),
-                "b" to CountryState(ownerId = 1, troopCount = 1),
-                "c" to CountryState(ownerId = 0, troopCount = 8),
-                "d" to CountryState(ownerId = 1, troopCount = 1),
+                "a" to CountryState(ownerId = "0", troopCount = 8),
+                "b" to CountryState(ownerId = "1", troopCount = 1),
+                "c" to CountryState(ownerId = "0", troopCount = 8),
+                "d" to CountryState(ownerId = "1", troopCount = 1),
             ),
         )
         analyze(
@@ -62,7 +62,7 @@ class JeffreyKillGoalTest {
 
         assertFalse(
             session.context.allKillPaths()
-                .any { path -> 1 in path.killedPlayerIds }
+                .any { path -> "1" in path.killedPlayerIds }
         )
     }
 
@@ -72,10 +72,10 @@ class JeffreyKillGoalTest {
         val mapConfig = killPathMapConfig()
         val gameState = killPathGameState(
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = 0, troopCount = 1),
-                "b" to CountryState(ownerId = 1, troopCount = 2),
-                "c" to CountryState(ownerId = 1, troopCount = 1),
-                "d" to CountryState(ownerId = 0, troopCount = 1),
+                "a" to CountryState(ownerId = "0", troopCount = 1),
+                "b" to CountryState(ownerId = "1", troopCount = 2),
+                "c" to CountryState(ownerId = "1", troopCount = 1),
+                "d" to CountryState(ownerId = "0", troopCount = 1),
             ),
         )
         analyze(
@@ -105,10 +105,10 @@ class JeffreyKillGoalTest {
             playerResourceGain = 3,
             nextCardTradeBonus = 4,
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = 0, troopCount = 1),
-                "b" to CountryState(ownerId = 1, troopCount = 2),
-                "c" to CountryState(ownerId = 1, troopCount = 1),
-                "d" to CountryState(ownerId = 0, troopCount = 1),
+                "a" to CountryState(ownerId = "0", troopCount = 1),
+                "b" to CountryState(ownerId = "1", troopCount = 2),
+                "c" to CountryState(ownerId = "1", troopCount = 1),
+                "d" to CountryState(ownerId = "0", troopCount = 1),
             ),
         )
         analyze(
@@ -132,7 +132,7 @@ class JeffreyKillGoalTest {
         mapConfig: MapConfig,
     ) {
         val step = GameStep(
-            action = GameAction.StartGame(actionIndex = 0, playerId = 0),
+            action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
             gameState = gameState,
         )
         JeffreyBasicAnalyzer.analyze(
@@ -149,7 +149,7 @@ class JeffreyKillGoalTest {
 
     private fun testJeffreySession(): JeffreyAiSession =
         JeffreyAiSession(
-            memory = JeffreyMemory(playerId = 0),
+            memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
                 phase = TurnPhase.Draft,
                 nextActionIndex = 0,
@@ -164,14 +164,14 @@ class JeffreyKillGoalTest {
     ): GameState =
         GameState(
             players = listOf(
-                PlayerState(id = 0, colorPaletteIndex = 0, cards = aiCards),
-                PlayerState(id = 1, colorPaletteIndex = 1),
-                PlayerState(id = 2, colorPaletteIndex = 2),
+                PlayerState(id = "0", colorPaletteIndex = 0, cards = aiCards),
+                PlayerState(id = "1", colorPaletteIndex = 1),
+                PlayerState(id = "2", colorPaletteIndex = 2),
             ),
             map = countries,
             turnIndex = 0,
             roundNumber = 1,
-            currentPlayerId = 0,
+            currentPlayerId = "0",
             phase = TurnPhase.Draft,
             playerResources = 0,
             playerResourceGain = playerResourceGain,

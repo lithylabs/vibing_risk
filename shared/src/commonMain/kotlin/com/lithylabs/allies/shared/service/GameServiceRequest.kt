@@ -35,21 +35,21 @@ sealed class GameServiceRequest {
     @SerialName("joinGame")
     data class JoinGame(
         val gameId: String,
-        val playerId: Int,
+        val playerId: String,
     ) : GameServiceRequest()
 
     @Serializable
     @SerialName("leaveGame")
     data class LeaveGame(
         val gameId: String,
-        val playerIds: List<Int>,
+        val playerIds: List<String>,
     ) : GameServiceRequest()
 
     @Serializable
     @SerialName("submitAction")
     data class SubmitAction(
         val gameId: String,
-        val viewerPlayerId: Int,
+        val viewerPlayerId: String,
         val action: GameAction,
     ) : GameServiceRequest()
 
@@ -57,7 +57,7 @@ sealed class GameServiceRequest {
     @SerialName("getEvents")
     data class GetEvents(
         val gameId: String,
-        val playerId: Int,
+        val playerId: String,
         val afterActionIndex: Int,
     ) : GameServiceRequest()
 }

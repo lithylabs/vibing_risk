@@ -5,7 +5,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 data class PlayerSessionUiState(
-    val playerId: Int,
+    val playerId: String,
     val mapConfig: MapConfig,
     val gameView: GameView,
     val currentState: GameView,

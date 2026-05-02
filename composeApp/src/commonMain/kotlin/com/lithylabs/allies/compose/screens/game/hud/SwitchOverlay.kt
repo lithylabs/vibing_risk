@@ -56,7 +56,7 @@ fun SwitchOverlay(
 
                     is SwitchOverlayState.Ready -> {
                         Text(
-                            text = "Player ${switchOverlayState.playerId + 1}",
+                            text = "Player ${switchOverlayState.playerId}",
                             style = MaterialTheme.typography.headlineSmall,
                         )
                         Text(

@@ -32,7 +32,7 @@ object JeffreyLegalAttackGoalAnalyzer : AiAnalyzer<JeffreyAiSession> {
     private fun legalAttacks(
         gameState: GameState,
         mapConfig: MapConfig,
-        playerId: Int,
+        playerId: String,
     ): List<AiLegalAttack> =
         gameState.map
             .filterValues { country -> country.ownerId == playerId && country.troopCount > 1 }

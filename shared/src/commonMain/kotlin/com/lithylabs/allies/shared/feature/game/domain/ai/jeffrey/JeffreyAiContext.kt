@@ -10,7 +10,7 @@ class JeffreyAiContext(
     var nextActionIndex: Int,
     var draftTroopsRemaining: Int = 0,
     var cardResourceGain: Int = 0,
-    val ownedCountriesByPlayer: MutableMap<Int, MutableList<String>> = mutableMapOf(),
+    val ownedCountriesByPlayer: MutableMap<String, MutableList<String>> = mutableMapOf(),
     val legalAttacks: MutableList<AiLegalAttack> = mutableListOf(),
     val continentClaims: MutableList<JeffreyContinentClaim> = mutableListOf(),
     var pickedContinentClaim: JeffreyContinentClaim? = null,
@@ -23,12 +23,12 @@ data class AiLegalAttack(
     val defenderCountry: String,
     val attackerTroops: Int,
     val defenderTroops: Int,
-    val defenderPlayerId: Int,
+    val defenderPlayerId: String,
 )
 
 data class JeffreyContinentClaim(
     val continentId: String,
-    val playerId: Int,
+    val playerId: String,
     val insideTroops: Int,
     val nearbyTroops: Int,
     val strength: Int,
@@ -53,7 +53,7 @@ class JeffreyKillPath(
             "${previousPath.attackedCountryIdsKey},${attackedCountry.countryId}"
         }
 
-    val killedPlayerIds: Set<Int> by lazy {
+    val killedPlayerIds: Set<String> by lazy {
         val killedPlayerIds = previousPath?.killedPlayerIds?.toMutableSet() ?: mutableSetOf()
         attackedCountry.killedPlayerId?.let { killedPlayerId -> killedPlayerIds.add(killedPlayerId) }
         killedPlayerIds
@@ -70,7 +70,7 @@ class JeffreyKillPath(
     fun hasAttacked(countryId: String): Boolean =
         attackedCountry.countryId == countryId || previousPath?.hasAttacked(countryId) == true
 
-    fun markKilledPlayer(playerId: Int) {
+    fun markKilledPlayer(playerId: String) {
         attackedCountry.killedPlayerId = playerId
     }
 }
@@ -79,5 +79,5 @@ class AttackedCountry(
     val countryId: String,
     val cost: Int,
     val aggregateCost: Int,
-    var killedPlayerId: Int? = null,
+    var killedPlayerId: String? = null,
 )

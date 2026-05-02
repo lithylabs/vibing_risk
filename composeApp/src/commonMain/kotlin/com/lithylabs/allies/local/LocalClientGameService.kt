@@ -9,14 +9,14 @@ import com.lithylabs.allies.shared.service.*
 import kotlin.random.*
 
 class LocalClientGameService(
-    override val playerId: Int = -1,
+    override val playerId: String = "",
     override val eventBus: GameEventBus = GameEventBus(),
 ) : ClientGameService {
     private var activeGame: LocalGameHandle? = null
     private var joinedGame: JoinedGameConnection? = null
 
     fun createGame(
-        playerId: Int,
+        playerId: String,
         numberAis: Int,
         mapConfig: MapConfig = DefaultMapConfig.value,
     ): String {
@@ -43,7 +43,7 @@ class LocalClientGameService(
 
     override suspend fun joinGame(
         gameId: String,
-        playerId: Int,
+        playerId: String,
     ): JoinedGameState {
         val game = requireGame(gameId)
         joinedGame = joinedGame
@@ -62,7 +62,7 @@ class LocalClientGameService(
         )
     }
 
-    override suspend fun leaveGame(gameId: String, playerIds: List<Int>) {
+    override suspend fun leaveGame(gameId: String, playerIds: List<String>) {
         if (joinedGame?.gameId == gameId) {
             joinedGame = null
         }
@@ -106,7 +106,7 @@ class LocalClientGameService(
 
     private data class JoinedGameConnection(
         val gameId: String,
-        val playerIds: List<Int>,
+        val playerIds: List<String>,
     )
 
     private fun requireGame(gameId: String): LocalGameHandle =
@@ -114,7 +114,7 @@ class LocalClientGameService(
             ?: error("Local game $gameId was not found")
 
     private fun publishSteps(
-        playerIds: List<Int>,
+        playerIds: List<String>,
         steps: List<GameStep>,
     ) {
         if (steps.isEmpty()) {

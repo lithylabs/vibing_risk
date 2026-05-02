@@ -75,7 +75,7 @@ class HttpGameApi(
 
     override suspend fun joinGame(
         gameId: String,
-        playerId: Int,
+        playerId: String,
     ): JoinedGameState =
         postGameRequest<GameServiceResponse.JoinGame>(
             GameServiceRequest.JoinGame(
@@ -86,7 +86,7 @@ class HttpGameApi(
 
     override suspend fun leaveGame(
         gameId: String,
-        playerIds: List<Int>,
+        playerIds: List<String>,
     ) {
         postGameRequest<GameServiceResponse.LeaveGame>(
             GameServiceRequest.LeaveGame(
@@ -98,7 +98,7 @@ class HttpGameApi(
 
     override suspend fun submitAction(
         gameId: String,
-        viewerPlayerId: Int,
+        viewerPlayerId: String,
         action: GameAction,
     ): GameViewStep =
         postGameRequest<GameServiceResponse.SubmitAction>(
@@ -111,7 +111,7 @@ class HttpGameApi(
 
     override suspend fun getEvents(
         gameId: String,
-        playerId: Int,
+        playerId: String,
         afterActionIndex: Int,
     ): List<GameViewStep> =
         postGameRequest<GameServiceResponse.GetEvents>(

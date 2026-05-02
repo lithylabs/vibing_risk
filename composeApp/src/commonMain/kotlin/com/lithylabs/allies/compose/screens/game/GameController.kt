@@ -55,7 +55,7 @@ interface GameController {
 class GameControllerImpl(
     private val clientGameService: ClientGameService,
     private val gameId: String,
-    private val playerIds: List<Int>,
+    private val playerIds: List<String>,
     private val navController: AppNavController,
 ) : ViewModel(), GameController, PlayerUpdateEventListener, ResetEventListener, TurnChangedEventListener {
     private val _joinError = MutableStateFlow<String?>(null)
@@ -64,7 +64,7 @@ class GameControllerImpl(
     private var joinJob: Job? = null
     private var eventBusJob: Job? = null
 
-    private val sessionsByPlayerId = mutableMapOf<Int, PlayerSessionController>()
+    private val sessionsByPlayerId = mutableMapOf<String, PlayerSessionController>()
     private val _activeSession = MutableStateFlow<PlayerSessionController?>(null)
     override val activeSessionState: StateFlow<PlayerSessionController?> = _activeSession.asStateFlow()
 
@@ -98,7 +98,7 @@ class GameControllerImpl(
         )
     }
 
-    private fun initializeGame(joinedStatesByPlayerId: Map<Int, JoinedGameState>) {
+    private fun initializeGame(joinedStatesByPlayerId: Map<String, JoinedGameState>) {
         if (joinedStatesByPlayerId.isEmpty()) {
             error("No players joined game $gameId")
         }

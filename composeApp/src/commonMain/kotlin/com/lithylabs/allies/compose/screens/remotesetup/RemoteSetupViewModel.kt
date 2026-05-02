@@ -73,12 +73,10 @@ class RemoteSetupViewModel(
             )
             val startedGameId = setup.startedGameId
             if (setup.status == GameSetupStatus.Started && startedGameId != null) {
-                val resolvedGamePlayerId = setup.gamePlayerAssignments[resolvedPlayerId]
-                    ?: error("Missing game player assignment for player $resolvedPlayerId")
                 navController.navGame(
                     clientGameService = remoteClientGameService,
                     gameId = startedGameId,
-                    playerIds = listOf(resolvedGamePlayerId),
+                    playerIds = listOf(resolvedPlayerId),
                 )
                 return
             }

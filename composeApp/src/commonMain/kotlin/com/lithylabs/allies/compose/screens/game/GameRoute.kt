@@ -14,7 +14,7 @@ import com.lithylabs.allies.compose.screens.game.map.*
 internal fun GameRoute(
     clientGameService: ClientGameService,
     gameId: String,
-    playerIds: List<Int>,
+    playerIds: List<String>,
 ) {
     val appContext = LocalAppContext.current
     val gameController = viewModel(key = "game:$gameId:${playerIds.joinToString(",")}") {
