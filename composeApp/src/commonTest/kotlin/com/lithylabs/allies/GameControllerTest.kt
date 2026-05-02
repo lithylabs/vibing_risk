@@ -175,7 +175,8 @@ class GameControllerTest {
             attackerCountry = "a",
             defenderCountry = "b",
             winProbability = 0.76,
-            randomRoll = 0.42,
+            winRoll = 0.42,
+            lossRoll = 0.50,
             attackerLosses = 1,
             defenderLosses = 1,
             conquered = true,
@@ -199,7 +200,8 @@ class GameControllerTest {
         assertEquals("B", combatOverlay.defenderCountryName)
         assertTrue(combatOverlay.attackerWon)
         assertEquals(76.0, combatOverlay.percentWin)
-        assertEquals(42.0, combatOverlay.randomRoll)
+        assertEquals(42.0, combatOverlay.winRoll)
+        assertEquals(50.0, combatOverlay.lossRoll)
         assertEquals(1, combatOverlay.attackerLosses)
         assertEquals(1, combatOverlay.defenderLosses)
     }

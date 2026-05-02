@@ -60,6 +60,7 @@ internal fun GameRoute(
         hudController.attachSession(activeSession)
     }
     GameScreen(
+        gameId = gameId,
         sessionController = activeSession,
         mapController = mapController,
         hudController = hudController,

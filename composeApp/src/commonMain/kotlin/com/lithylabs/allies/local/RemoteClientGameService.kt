@@ -172,6 +172,7 @@ class RemoteClientGameService(
         gameId: String,
         update: PlayerGameUpdate,
     ) {
+        printlnReceived(update.steps)
         val newSteps = update.steps.filter { step ->
             step.action.actionIndex > latestClientActionIndex(gameId)
         }
@@ -229,11 +230,13 @@ class RemoteClientGameService(
         joinedGame: JoinedGameConnection,
         queuedSubmit: QueuedSubmit,
     ): Boolean {
+        println("Sent ${queuedSubmit.action.actionIndex}.")
         val authoritativeStep = gameApi.submitAction(
             gameId = gameId,
             viewerPlayerId = queuedSubmit.action.playerId,
             action = queuedSubmit.action,
         )
+        println("Received ${authoritativeStep.action.actionIndex}.")
         notifyTurnChanges(listOf(authoritativeStep.action))
         if (queuedSubmit.optimisticViewerStep == null) {
             val authoritativeSteps = replaceClientAuthoritativeStepsFrom(
@@ -418,6 +421,20 @@ class RemoteClientGameService(
         val bufferedUpdates: MutableList<PlayerGameUpdate> = mutableListOf(),
         var isDraining: Boolean = false,
     )
+
+    private fun printlnReceived(steps: List<GameViewStep>) {
+        if (steps.isEmpty()) {
+            return
+        }
+        val sortedActionIndexes = steps.map { step -> step.action.actionIndex }.sorted()
+        val firstActionIndex = sortedActionIndexes.first()
+        val lastActionIndex = sortedActionIndexes.last()
+        if (firstActionIndex == lastActionIndex) {
+            println("Received $firstActionIndex.")
+        } else {
+            println("Received $firstActionIndex-$lastActionIndex.")
+        }
+    }
 
     private data class QueuedSubmit(
         val action: GameAction,

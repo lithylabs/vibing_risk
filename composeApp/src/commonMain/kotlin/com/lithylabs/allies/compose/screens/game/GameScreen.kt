@@ -24,13 +24,13 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun GameScreen(
+    gameId: String,
     sessionController: PlayerSessionController,
     mapController: MapController,
     hudController: HudController,
     modifier: Modifier = Modifier,
     onExit: () -> Unit = {},
 ) {
-    val score by remember { mutableIntStateOf(0) }
     val sessionState by sessionController.state.collectAsState()
     val mapState by mapController.state.collectAsState()
     val hudState by hudController.state.collectAsState()
@@ -180,7 +180,11 @@ fun GameScreen(
             modifier = Modifier.fillMaxSize(),
             kubriko = kubriko,
         )
-        ScoreOverlay(score = score)
+        GameInfoOverlay(
+            gameId = gameId,
+            playerId = sessionState.playerId,
+            latestActionIndex = sessionState.latestActionIndex,
+        )
         TurnOverlay(
             currentState = currentState,
             playerColor = Color(PlayerColorPalettes.colorsFor(gameView.playerById.getValue(currentState.playerId)).baseArgb),

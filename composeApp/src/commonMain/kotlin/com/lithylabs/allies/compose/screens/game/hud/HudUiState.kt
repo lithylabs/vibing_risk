@@ -27,7 +27,8 @@ sealed interface CombatOverlayState {
         override val defenderCountryName: String,
         val attackerWon: Boolean,
         val percentWin: Double,
-        val randomRoll: Double,
+        val winRoll: Double,
+        val lossRoll: Double,
         val attackerLosses: Int,
         val defenderLosses: Int,
     ) : CombatOverlayState

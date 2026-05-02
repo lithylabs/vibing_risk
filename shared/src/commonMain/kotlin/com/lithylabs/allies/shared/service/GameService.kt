@@ -43,6 +43,7 @@ class GameService(
         action: GameAction,
         continueAiTurns: Boolean = true,
     ): SubmitActionResult {
+        println("starting action ${action.actionIndex}")
         val game = gameStore.getGame(gameId)
         val existingSteps = gameStore.getSteps(gameId).map(GameStepEntity::step)
         val submitResult = GameMgr.submitAction(
@@ -65,6 +66,7 @@ class GameService(
         )
         gameStore.updateGame(updatedGame)
 
+        println("finished action ${action.actionIndex}")
         return SubmitActionResult(
             actionStep = actionStep,
             aiSteps = aiSteps,

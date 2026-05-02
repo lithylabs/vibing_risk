@@ -24,13 +24,14 @@ data class CombatOdds(
 /**
  * Concrete sampled result for a resolved attack.
  *
- * [randomRoll] is the `0.0..100.0` roll used to decide whether the attacker won.
- * Losses are whole troop counts after sampling linearly inside the relevant
- * estimated loss range.
+ * [winRoll] is the `0.0..100.0` roll used to decide whether the attacker won.
+ * [lossRoll] is a separate `0.0..<1.0` roll used to sample whole troop losses
+ * linearly inside the relevant estimated loss range.
  */
 data class CombatResult(
     val percentWin: Double,
-    val randomRoll: Double,
+    val winRoll: Double,
+    val lossRoll: Double,
     val attackerWon: Boolean,
     val attackerLosses: Int,
     val defenderLosses: Int,
@@ -89,22 +90,24 @@ object CombatHandler {
     ): CombatResult {
         val odds = getOdds(attackerTotal, defenderTotal)
         val roll = random.nextDouble(0.0, 100.0)
+        val troopLossRoll = random.nextDouble()
         val attackerWon = roll <= odds.percentWin
 
         val attackerLosses = if (attackerWon) {
-            sampleLoss(odds.lowAttackerLoss, odds.highAttackerLoss, attackerTotal, random)
+            sampleLoss(odds.lowAttackerLoss, odds.highAttackerLoss, attackerTotal, troopLossRoll)
         } else {
             attackerTotal
         }
         val defenderLosses = if (attackerWon) {
             defenderTotal
         } else {
-            sampleLoss(odds.lowDefenderLoss, odds.highDefenderLoss, defenderTotal - 1, random)
+            sampleLoss(odds.lowDefenderLoss, odds.highDefenderLoss, defenderTotal - 1, troopLossRoll)
         }
 
         return CombatResult(
             percentWin = odds.percentWin,
-            randomRoll = roll,
+            winRoll = roll,
+            lossRoll = troopLossRoll,
             attackerWon = attackerWon,
             attackerLosses = attackerLosses,
             defenderLosses = defenderLosses,
@@ -168,9 +171,9 @@ object CombatHandler {
         lowLoss: Double,
         highLoss: Double,
         maxLoss: Int,
-        random: Random,
+        lossRoll: Double,
     ): Int {
-        val sampledLoss = lowLoss + random.nextDouble() * (highLoss - lowLoss)
+        val sampledLoss = lowLoss + lossRoll * (highLoss - lowLoss)
         return sampledLoss.roundToInt().coerceIn(0, maxLoss)
     }
 

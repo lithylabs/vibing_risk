@@ -6,6 +6,25 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BACKEND_DIR="$REPO_ROOT/backend"
 ENV_VARS_FILE="$(mktemp)"
 trap 'rm -f "$ENV_VARS_FILE"' EXIT
+DEBUG_PORT_ARG=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -debug)
+      if [[ $# -lt 2 ]]; then
+        echo "Usage: $0 [-debug <port>]" >&2
+        exit 1
+      fi
+      DEBUG_PORT_ARG="$2"
+      shift 2
+      ;;
+    *)
+      echo "Unknown argument: $1" >&2
+      echo "Usage: $0 [-debug <port>]" >&2
+      exit 1
+      ;;
+  esac
+done
 
 export DYNAMODB_ENDPOINT="${DYNAMODB_ENDPOINT:-http://host.docker.internal:8000}"
 export PLAYER_TABLE_NAME="${PLAYER_TABLE_NAME:-AlliesPlayerTable}"
@@ -44,7 +63,8 @@ cat >"$ENV_VARS_FILE" <<EOF
 EOF
 
 cd "$BACKEND_DIR"
-if [[ -n "${DEBUG_PORT:-}" ]]; then
+DEBUG_PORT="${DEBUG_PORT_ARG:-${DEBUG_PORT:-}}"
+if [[ -n "$DEBUG_PORT" ]]; then
   run_sam \
     --debug-port "$DEBUG_PORT" \
     --template template.yaml \

@@ -64,7 +64,7 @@ private fun ResultContent(state: CombatOverlayState.Result) {
         value = if (state.attackerWon) "Won" else "Lost",
     )
     CombatStatRow(label = "Win", value = percentText(state.percentWin))
-    CombatStatRow(label = "Roll", value = percentText(state.randomRoll))
+    CombatStatRow(label = "Roll", value = rollText(state.winRoll, state.lossRoll))
     CombatStatRow(label = "Attacker loss", value = state.attackerLosses.toString())
     CombatStatRow(label = "Defender loss", value = state.defenderLosses.toString())
 }
@@ -92,6 +92,12 @@ private fun CombatStatRow(
 
 private fun percentText(value: Double): String =
     "${value.roundToInt()}%"
+
+private fun rollText(
+    winRoll: Double,
+    lossRoll: Double,
+): String =
+    "${percentText(winRoll)}/${percentText(lossRoll)}"
 
 private fun rangeText(
     low: Double,
