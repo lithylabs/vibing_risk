@@ -25,5 +25,10 @@ storage, and publish concrete index/cursor fields to trigger StateFlow updates.
 read-only UI usage, and which cursor fields signal changes.
 * For history viewers, render lazily by indexing into the stable timeline 
 reference.  Do not eagerly map the whole history into display strings.
+* Player ids are strings everywhere.  Human game player ids are simple strings 
+like `"0"`; AI player ids are strings like `"Ai0"`.
+* Keep requested UI changes scoped to the named component.  If a change is 
+requested for one component, do not update adjacent components unless the 
+approved design explicitly calls for it.
 
 # Ai Thoughts
