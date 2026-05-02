@@ -9,13 +9,18 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.*
+import com.lithylabs.allies.compose.screens.game.map.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 @Composable
 internal fun ActionLogOverlay(
     steps: List<GameViewStep>,
+    sessionPlayerId: String,
+    currentPlayerId: String,
+    playerById: Map<String, PlayerView>,
     displayedActionIndex: Int,
     latestActionIndex: Int,
     lastViewedActionIndex: Int,
@@ -31,7 +36,11 @@ internal fun ActionLogOverlay(
     val viewedStepCount = remember(lastViewedActionIndex, resetActionIndex) {
         steps.indexOfLast { step -> step.action.actionIndex <= lastViewedActionIndex } + 1
     }
-    if (viewedStepCount == 0) {
+    val visibleStepIndices = remember(steps, viewedStepCount) {
+        (0 until viewedStepCount)
+            .filter { index -> !steps[index].action.isHiddenInActionLog() }
+    }
+    if (visibleStepIndices.isEmpty()) {
         return
     }
     val listState = rememberLazyListState()
@@ -42,23 +51,43 @@ internal fun ActionLogOverlay(
     Surface(
         modifier = modifier
             .widthIn(min = 260.dp, max = 300.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.small,
-        tonalElevation = 2.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = playerBaseColor(
+                            playerId = currentPlayerId,
+                            playerById = playerById,
+                            fallback = MaterialTheme.colorScheme.primary,
+                        ),
+                        shape = MaterialTheme.shapes.extraSmall,
+                    )
+                    .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val headerTextColor = playerTextColor(
+                    playerId = currentPlayerId,
+                    playerById = playerById,
+                    fallback = MaterialTheme.colorScheme.onPrimary,
+                )
                 Text(
-                    text = "Action log",
+                    text = if (currentPlayerId == sessionPlayerId) {
+                        "You"
+                    } else {
+                        playerName(currentPlayerId, playerById)
+                    },
                     style = MaterialTheme.typography.titleSmall,
+                    color = headerTextColor,
                 )
                 Row {
                     IconButton(
@@ -68,6 +97,7 @@ internal fun ActionLogOverlay(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back one action",
+                            tint = headerTextColor,
                         )
                     }
                     IconButton(
@@ -77,6 +107,7 @@ internal fun ActionLogOverlay(
                         Icon(
                             imageVector = Icons.Filled.PlayArrow,
                             contentDescription = "Replay to latest",
+                            tint = headerTextColor,
                         )
                     }
                     IconButton(
@@ -86,6 +117,7 @@ internal fun ActionLogOverlay(
                         Icon(
                             imageVector = Icons.Filled.SkipNext,
                             contentDescription = "Skip to latest",
+                            tint = headerTextColor,
                         )
                     }
                 }
@@ -98,33 +130,42 @@ internal fun ActionLogOverlay(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(
-                    count = viewedStepCount,
+                    count = visibleStepIndices.size,
                     key = { rowIndex ->
-                        steps[viewedStepCount - 1 - rowIndex].action.actionIndex
+                        steps[visibleStepIndices[visibleStepIndices.lastIndex - rowIndex]].action.actionIndex
                     },
                 ) { rowIndex ->
-                    val action = steps[viewedStepCount - 1 - rowIndex].action
+                    val action = steps[visibleStepIndices[visibleStepIndices.lastIndex - rowIndex]].action
                     val isDisplayed = action.actionIndex == displayedActionIndex
-                    Text(
-                        text = describeAction(
-                            playerLabel = playerLabel(action.playerId),
-                            action = action,
-                            mapConfig = mapConfig,
-                        ),
-                        style = if (isDisplayed) {
-                            MaterialTheme.typography.titleSmall
-                        } else {
-                            MaterialTheme.typography.bodySmall
-                        },
-                        color = if (isDisplayed) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
+                    val actionColor = playerBaseColor(
+                        playerId = action.actionLogColorPlayerId(),
+                        playerById = playerById,
+                        fallback = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onActionSelected(action.actionIndex) },
-                    )
+                        color = actionColor.copy(alpha = if (isDisplayed) 0.28f else 0.16f),
+                        contentColor = Color.Black,
+                        shape = MaterialTheme.shapes.extraSmall,
+                    ) {
+                        Text(
+                            text = describeAction(
+                                action = action,
+                                mapConfig = mapConfig,
+                                sessionPlayerId = sessionPlayerId,
+                                playerById = playerById,
+                            ),
+                            style = if (isDisplayed) {
+                                MaterialTheme.typography.titleSmall
+                            } else {
+                                MaterialTheme.typography.bodySmall
+                            },
+                            color = Color.Black,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
         }
@@ -132,42 +173,89 @@ internal fun ActionLogOverlay(
 }
 
 private fun describeAction(
-    playerLabel: String,
     action: GameAction,
     mapConfig: MapConfig,
+    sessionPlayerId: String,
+    playerById: Map<String, PlayerView>,
 ): String {
     fun countryName(countryId: String): String =
         mapConfig.countries.firstOrNull { it.id == countryId }?.name ?: countryId.replace('_', ' ')
 
     return when (action) {
-        is GameAction.StartGame -> "Game started"
-        is GameAction.AdjustDraftTroops -> "$playerLabel adjusted ${action.numberTroops} on ${countryName(action.country)}"
-        is GameAction.TargetCountry -> "$playerLabel targeted ${countryName(action.targetCountry)}"
+        is GameAction.StartGame -> "Game Started - ${turnLabel(action.playerId, sessionPlayerId, playerById)}"
+        is GameAction.AdjustDraftTroops -> "${countryName(action.country)} ${signed(action.numberTroops)}"
+        is GameAction.TargetCountry -> ""
         is GameAction.AttackCountry -> when {
             action.killedPlayerId != null -> {
-                val killedPlayerId = action.killedPlayerId ?: error("Missing killedPlayerId")
-                "$playerLabel eliminated ${playerLabel(killedPlayerId)} at ${countryName(action.defenderCountry)}"
+                "${countryName(action.attackerCountry)} -> ${countryName(action.defenderCountry)} ${attackOutcome(action)}"
             }
             action.resumedDraft ->
-                "$playerLabel conquered ${countryName(action.defenderCountry)} and resumed draft"
+                "${countryName(action.attackerCountry)} -> ${countryName(action.defenderCountry)} ${attackOutcome(action)}"
             action.conquered ->
-                "$playerLabel conquered ${countryName(action.defenderCountry)} from ${countryName(action.attackerCountry)}"
+                "${countryName(action.attackerCountry)} -> ${countryName(action.defenderCountry)} ${attackOutcome(action)}"
             else ->
-                "$playerLabel attacked ${countryName(action.defenderCountry)} from ${countryName(action.attackerCountry)}"
+                "${countryName(action.attackerCountry)} -> ${countryName(action.defenderCountry)} ${attackOutcome(action)}"
         }
-        is GameAction.AdjustAttackMove -> "$playerLabel moved ${action.movedTroops} troops"
-        is GameAction.TargetFortifyCountry -> "$playerLabel targeted fortify to ${countryName(action.targetCountry)}"
-        is GameAction.CancelFortify -> "$playerLabel canceled fortify"
-        is GameAction.FortifyCountry -> "$playerLabel fortified ${countryName(action.targetCountry)}"
-        is GameAction.TradeCards -> "$playerLabel traded cards for ${action.troopBonus} troops"
-        is GameAction.EndDraft -> "$playerLabel ended draft"
-        is GameAction.EndAttack -> "$playerLabel ended attack"
-        is GameAction.EndTurn -> if (action.awardedCardId != null) {
-            "$playerLabel ended turn and drew a card"
-        } else {
-            "$playerLabel ended turn"
-        }
+        is GameAction.AdjustAttackMove -> "${countryName(action.attackerCountry)} -> ${countryName(action.defenderCountry)} ${action.movedTroops}"
+        is GameAction.TargetFortifyCountry -> ""
+        is GameAction.CancelFortify -> "Fortify canceled"
+        is GameAction.FortifyCountry -> "Fortify ${countryName(action.sourceCountry)} -> ${countryName(action.targetCountry)} +${action.numberTroops}"
+        is GameAction.TradeCards -> "Trade cards +${action.troopBonus}"
+        is GameAction.EndDraft -> "End Draft"
+        is GameAction.EndAttack -> "End Attack"
+        is GameAction.EndTurn -> turnLabel(action.nextPlayerId, sessionPlayerId, playerById)
     }
 }
 
-private fun playerLabel(playerId: String): String = "Player $playerId"
+private fun GameAction.isHiddenInActionLog(): Boolean =
+    this is GameAction.TargetCountry || this is GameAction.TargetFortifyCountry
+
+private fun GameAction.actionLogColorPlayerId(): String = when (this) {
+    is GameAction.EndTurn -> nextPlayerId
+    else -> playerId
+}
+
+private fun playerBaseColor(
+    playerId: String,
+    playerById: Map<String, PlayerView>,
+    fallback: Color,
+): Color =
+    playerById[playerId]
+        ?.let { player -> Color(PlayerColorPalettes.colorsFor(player).baseArgb) }
+        ?: fallback
+
+private fun playerTextColor(
+    playerId: String,
+    playerById: Map<String, PlayerView>,
+    fallback: Color,
+): Color =
+    playerById[playerId]
+        ?.let { player -> Color(PlayerColorPalettes.colorsFor(player).textArgb) }
+        ?: fallback
+
+private fun signed(value: Int): String =
+    if (value > 0) "+$value" else value.toString()
+
+private fun attackOutcome(action: GameAction.AttackCountry): String {
+    val result = if (action.conquered) "Win" else "Loss"
+    return "$result(${action.attackerLosses}/${action.defenderLosses})"
+}
+
+private fun turnLabel(
+    playerId: String,
+    sessionPlayerId: String,
+    playerById: Map<String, PlayerView>,
+): String {
+    if (playerId == sessionPlayerId) {
+        return "Your Turn"
+    }
+    val name = playerName(playerId, playerById)
+    val possessive = if (name.endsWith("s")) "$name'" else "$name's"
+    return "$possessive Turn"
+}
+
+private fun playerName(
+    playerId: String,
+    playerById: Map<String, PlayerView>,
+): String =
+    playerById[playerId]?.name ?: playerId

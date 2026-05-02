@@ -215,6 +215,9 @@ fun GameScreen(
             )
             ActionLogOverlay(
                 steps = sessionState.allStepsReference,
+                sessionPlayerId = sessionState.playerId,
+                currentPlayerId = currentState.playerId,
+                playerById = currentState.playerById,
                 displayedActionIndex = sessionState.displayedActionIndex,
                 latestActionIndex = sessionState.latestActionIndex,
                 lastViewedActionIndex = sessionState.lastViewedActionIndex,
