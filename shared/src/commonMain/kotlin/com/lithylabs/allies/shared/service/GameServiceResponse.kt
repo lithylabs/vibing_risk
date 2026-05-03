@@ -44,7 +44,7 @@ sealed class GameServiceResponse {
     @Serializable
     @SerialName("submitAction")
     data class SubmitAction(
-        val playerStep: GameViewStep,
+        val result: SubmitActionResponse,
     ) : GameServiceResponse()
 
     @Serializable

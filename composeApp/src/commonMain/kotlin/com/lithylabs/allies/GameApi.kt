@@ -26,7 +26,7 @@ interface GameApi {
         gameId: String,
         viewerPlayerId: String,
         action: GameAction,
-    ): GameViewStep
+    ): SubmitActionResponse
     suspend fun getEvents(
         gameId: String,
         playerId: String,

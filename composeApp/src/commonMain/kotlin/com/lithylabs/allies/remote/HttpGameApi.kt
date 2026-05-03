@@ -100,14 +100,14 @@ class HttpGameApi(
         gameId: String,
         viewerPlayerId: String,
         action: GameAction,
-    ): GameViewStep =
+    ): SubmitActionResponse =
         postGameRequest<GameServiceResponse.SubmitAction>(
             GameServiceRequest.SubmitAction(
                 gameId = gameId,
                 viewerPlayerId = viewerPlayerId,
                 action = action,
             )
-        ).playerStep
+        ).result
 
     override suspend fun getEvents(
         gameId: String,

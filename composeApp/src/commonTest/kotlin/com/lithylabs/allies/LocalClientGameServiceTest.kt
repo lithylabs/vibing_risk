@@ -122,6 +122,10 @@ class LocalClientGameServiceTest {
             gameId = gameId,
             playerId = "0",
         )
+        service.joinGame(
+            gameId = gameId,
+            playerId = "Ai0",
+        )
         val latestView = joined.initialSteps.last().view
         val ownCountry = latestView.map.entries.first { it.value.ownerId == "0" }.key
         val actionStart = joined.initialSteps.last().action.actionIndex + 1
@@ -162,6 +166,9 @@ class LocalClientGameServiceTest {
         val allSteps = receivedUpdates.flatMap { it.steps }
         assertTrue(allSteps.any { it.action is GameAction.EndTurn && it.action.playerId == "0" })
         assertTrue(allSteps.any { it.action.playerId == "Ai0" }, "Expected at least one AI-authored step")
+        assertTrue(receivedUpdates.any { update ->
+            update.playerId == "Ai0" && update.steps.any { step -> step.action.playerId == "Ai0" }
+        }, "Expected Ai0 to receive its own first AI turn steps")
     }
 }
 

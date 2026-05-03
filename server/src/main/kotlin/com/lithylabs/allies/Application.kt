@@ -9,6 +9,9 @@ import io.ktor.server.netty.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import org.slf4j.*
+
+private val logger = LoggerFactory.getLogger("com.lithylabs.allies.Application")
 
 fun main() {
     embeddedServer(Netty, port = SERVER_PORT, host = "0.0.0.0", module = Application::module)
@@ -39,6 +42,7 @@ fun Application.module(gameServiceHandler: GameServiceKtorHandler) {
                     contentType = ContentType.Application.Json,
                 )
             } catch (error: Throwable) {
+                logger.error("Failed to handle /game request requestId={}", requestId, error)
                 val errorResponse = gameServiceHandler.errorResponse(error, requestId)
                 val statusCode = when (error) {
                     is ErrorCodeException -> error.errorCode.type.httpStatus

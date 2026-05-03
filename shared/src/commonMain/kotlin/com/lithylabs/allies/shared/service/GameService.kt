@@ -25,6 +25,13 @@ class GameService(
         nextGameId = ::randomUuidString,
     )
 
+    /**
+     * Converts the transport-facing [GameServiceRequest] sealed types into plain service parameters.
+     *
+     * Request objects should stay at this boundary. The methods called from here should take the
+     * specific values they need, which keeps game/service logic independent from request wrappers and
+     * makes each operation's inputs explicit at the call site.
+     */
     fun handle(request: GameServiceRequest): GameServiceResponse =
         when (request) {
             is GameServiceRequest.Login -> GameServiceResponse.Login(
@@ -48,19 +55,23 @@ class GameService(
                 ),
             )
             is GameServiceRequest.JoinGame -> GameServiceResponse.JoinGame(
-                state = joinGame(request),
+                state = joinGame(
+                    gameId = request.gameId,
+                    playerId = request.playerId,
+                ),
             )
             is GameServiceRequest.LeaveGame -> GameServiceResponse.LeaveGame(
-                status = leaveGame(request),
+                status = leaveGame(
+                    gameId = request.gameId,
+                ),
             )
-            is GameServiceRequest.SubmitAction -> submitAction(request).let { result ->
-                GameServiceResponse.SubmitAction(
-                    playerStep = GameViewStep(
-                        action = result.actionStep.action,
-                        view = GameMgr.convertToView(result.actionStep.gameState, request.viewerPlayerId),
-                    ),
-                )
-            }
+            is GameServiceRequest.SubmitAction -> GameServiceResponse.SubmitAction(
+                result = submitAction(
+                    gameId = request.gameId,
+                    viewerPlayerId = request.viewerPlayerId,
+                    action = request.action,
+                ),
+            )
             is GameServiceRequest.GetEvents -> GameServiceResponse.GetEvents(
                 events = gameStore.getStepsAfter(
                     gameId = request.gameId,
@@ -98,57 +109,109 @@ class GameService(
         return game
     }
 
-    fun submitAction(
+    private fun submitAction(
         gameId: String,
+        viewerPlayerId: String,
         action: GameAction,
         continueAiTurns: Boolean = true,
-    ): SubmitActionResult {
+    ): SubmitActionResponse {
         println("starting action ${action.actionIndex}")
         val game = gameStore.getGame(gameId)
         val existingSteps = gameStore.getSteps(gameId).map(GameStepEntity::step)
-        val submitResult = GameMgr.submitAction(
-            existingSteps = existingSteps,
-            mapConfig = DefaultMapConfig.value,
-            gameId = gameId,
-            action = action,
-            continueAiTurns = continueAiTurns,
-        )
-        val actionStep = submitResult.actionStep
-        val aiSteps = submitResult.aiSteps
-        val newSteps = listOf(actionStep) + aiSteps
+        try {
+            val actionStep = GameMgr.submitPlayerAction(
+                existingSteps = existingSteps,
+                mapConfig = DefaultMapConfig.value,
+                gameId = gameId,
+                action = action,
+            )
+            val acceptedActionGame = appendStepsAndUpdateGame(
+                game = game,
+                steps = listOf(actionStep),
+            )
+            if (continueAiTurns) {
+                try {
+                    val aiSteps = GameMgr.continueAiActionsAfterSubmittedAction(
+                        existingSteps = existingSteps,
+                        mapConfig = DefaultMapConfig.value,
+                        gameId = gameId,
+                        action = action,
+                        actionStep = actionStep,
+                    )
+                    if (aiSteps.isNotEmpty()) {
+                        appendStepsAndUpdateGame(
+                            game = acceptedActionGame,
+                            steps = aiSteps,
+                        )
+                    }
+                } catch (error: Exception) {
+                    error.printStackTrace()
+                }
+            }
+
+            println("finished action ${action.actionIndex}")
+            return SubmitActionResponse(
+                playerStep = actionStep.toViewStep(viewerPlayerId),
+            )
+        } catch (e: Exception) {
+            println("failed action ${existingSteps.lastOrNull()?.action?.actionIndex ?: -1}")
+            e.printStackTrace()
+            return SubmitActionResponse(
+                playerStep = lastGoodStep(
+                    gameId = gameId,
+                    viewerPlayerId = viewerPlayerId,
+                ),
+                rejected = true,
+                errorMessage = e.message,
+            )
+        }
+    }
+
+    private fun appendStepsAndUpdateGame(
+        game: GameEntity,
+        steps: List<GameStep>,
+    ): GameEntity {
         gameStore.appendSteps(
-            gameId = gameId,
-            steps = newSteps.map { step -> step.toEntity(gameId) },
+            gameId = game.id,
+            steps = steps.map { step -> step.toEntity(game.id) },
         )
         val updatedGame = game.copy(
-            currentGameState = newSteps.lastOrNull()?.gameState ?: game.gameState,
-            nextActionIndex = newSteps.maxOfOrNull { it.action.actionIndex + 1 } ?: game.nextActionIndex,
+            currentGameState = steps.lastOrNull()?.gameState ?: game.gameState,
+            nextActionIndex = steps.maxOfOrNull { it.action.actionIndex + 1 } ?: game.nextActionIndex,
         )
         gameStore.updateGame(updatedGame)
-
-        println("finished action ${action.actionIndex}")
-        return SubmitActionResult(
-            actionStep = actionStep,
-            aiSteps = aiSteps,
-        )
+        return updatedGame
     }
 
-    private fun joinGame(request: GameServiceRequest.JoinGame): JoinedGameState {
-        val gameSteps = gameStore.getSteps(request.gameId).map(GameStepEntity::step)
+    private fun joinGame(
+        gameId: String,
+        playerId: String,
+    ): JoinedGameState {
+        val gameSteps = gameStore.getSteps(gameId).map(GameStepEntity::step)
         return JoinedGameState(
-            gameId = request.gameId,
+            gameId = gameId,
             mapConfig = DefaultMapConfig.value,
-            initialSteps = gameSteps.toViewSteps(request.playerId),
+            initialSteps = gameSteps.toViewSteps(playerId),
         )
     }
 
-    private fun leaveGame(request: GameServiceRequest.LeaveGame): String = "left:${request.gameId}"
+    private fun leaveGame(gameId: String): String = "left:$gameId"
 
-    private fun submitAction(request: GameServiceRequest.SubmitAction): SubmitActionResult =
-        submitAction(
-            gameId = request.gameId,
-            action = request.action,
-            continueAiTurns = true,
+    private fun lastGoodStep(
+        gameId: String,
+        viewerPlayerId: String,
+    ): GameViewStep {
+        val step = gameStore.getSteps(gameId)
+            .map(GameStepEntity::step)
+            .lastOrNull()
+            ?: ErrorCode.GAME_NOT_FOUND.raise("gameId" to gameId)
+        return step.toViewStep(viewerPlayerId)
+    }
+
+    private fun GameStep.toViewStep(viewerPlayerId: String): GameViewStep =
+        GameViewStep(
+            action = action,
+            view = GameMgr.convertToView(gameState, viewerPlayerId),
         )
 
     private fun randomUuidString(): String {

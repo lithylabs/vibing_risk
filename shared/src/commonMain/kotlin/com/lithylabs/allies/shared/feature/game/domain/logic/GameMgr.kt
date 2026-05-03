@@ -78,18 +78,19 @@ object GameMgr {
         action: GameAction,
         continueAiTurns: Boolean = true,
     ): SubmitActionResult {
-        val random = Random(seedFor(gameId, action.actionIndex))
         val actionStep = submitPlayerAction(
             existingSteps = existingSteps,
             mapConfig = mapConfig,
+            gameId = gameId,
             action = action,
-            random = random,
         )
         val aiSteps = if (continueAiTurns) {
-            continueAiActions(
-                existingSteps = existingSteps + actionStep,
+            continueAiActionsAfterSubmittedAction(
+                existingSteps = existingSteps,
                 mapConfig = mapConfig,
-                random = random,
+                gameId = gameId,
+                action = action,
+                actionStep = actionStep,
             )
         } else {
             emptyList()
@@ -97,6 +98,43 @@ object GameMgr {
         return SubmitActionResult(
             actionStep = actionStep,
             aiSteps = aiSteps,
+        )
+    }
+
+    fun submitPlayerAction(
+        existingSteps: List<GameStep>,
+        mapConfig: MapConfig,
+        gameId: String,
+        action: GameAction,
+    ): GameStep {
+        val random = Random(seedFor(gameId, action.actionIndex))
+        return submitPlayerAction(
+            existingSteps = existingSteps,
+            mapConfig = mapConfig,
+            action = action,
+            random = random,
+        )
+    }
+
+    fun continueAiActionsAfterSubmittedAction(
+        existingSteps: List<GameStep>,
+        mapConfig: MapConfig,
+        gameId: String,
+        action: GameAction,
+        actionStep: GameStep,
+    ): List<GameStep> {
+        val random = Random(seedFor(gameId, actionStep.action.actionIndex))
+        submitPlayerAction(
+            existingSteps = existingSteps,
+            mapConfig = mapConfig,
+            action = action,
+            random = random,
+        )
+        val startSteps = existingSteps + actionStep
+        return continueAiActions(
+            existingSteps = startSteps,
+            mapConfig = mapConfig,
+            random = random,
         )
     }
 

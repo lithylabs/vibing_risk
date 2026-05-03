@@ -231,44 +231,62 @@ class RemoteClientGameService(
         queuedSubmit: QueuedSubmit,
     ): Boolean {
         println("Sent ${queuedSubmit.action.actionIndex}.")
-        val authoritativeStep = gameApi.submitAction(
+        val submitResult = gameApi.submitAction(
             gameId = gameId,
             viewerPlayerId = queuedSubmit.action.playerId,
             action = queuedSubmit.action,
         )
+        val authoritativeStep = submitResult.playerStep
         println("Received ${authoritativeStep.action.actionIndex}.")
-        notifyTurnChanges(listOf(authoritativeStep.action))
-        if (queuedSubmit.optimisticViewerStep == null) {
-            val authoritativeSteps = replaceClientAuthoritativeStepsFrom(
-                actionIndex = authoritativeStep.action.actionIndex,
-                newSteps = listOf(authoritativeStep),
+        val shouldReset = submitResult.rejected ||
+            isServerMismatch(queuedSubmit.optimisticViewerStep, authoritativeStep)
+        val shouldContinue = if (shouldReset) {
+            val resetReason = submitResult.errorMessage ?: "Mismatch"
+            println("Resetting ${queuedSubmit.action.actionIndex}: $resetReason")
+            resetToAuthoritativeStep(
+                gameId = gameId,
+                playerId = joinedGame.playerId,
+                authoritativeStep = authoritativeStep,
+                queuedSubmit = queuedSubmit,
             )
-            eventBus.publish(
-                PlayerUpdateEvent(
-                    playerId = joinedGame.playerId,
-                    steps = authoritativeSteps,
+        } else {
+            notifyTurnChanges(listOf(authoritativeStep.action))
+            if (queuedSubmit.optimisticViewerStep == null) {
+                val authoritativeSteps = replaceClientAuthoritativeStepsFrom(
+                    actionIndex = authoritativeStep.action.actionIndex,
+                    newSteps = listOf(authoritativeStep),
                 )
-            )
+                eventBus.publish(
+                    PlayerUpdateEvent(
+                        playerId = joinedGame.playerId,
+                        steps = authoritativeSteps,
+                    )
+                )
+            }
             queuedSubmit.completion.complete(authoritativeStep.action)
             flushBufferedUpdates(gameId = gameId)
-            return true
+            true
         }
-        if (isServerMismatch(queuedSubmit.optimisticViewerStep, authoritativeStep)) {
-            val correctedSteps = replaceClientAuthoritativeStepsFrom(
-                actionIndex = authoritativeStep.action.actionIndex,
-                newSteps = listOf(authoritativeStep),
-            )
-            resetSubmittedPlayer(
-                playerId = joinedGame.playerId,
-                steps = correctedSteps,
-            )
-            queuedSubmit.completion.complete(authoritativeStep.action)
-            discardQueuedSubmissionsAfterReset(gameId)
-            return false
-        }
+        return shouldContinue
+    }
+
+    private suspend fun resetToAuthoritativeStep(
+        gameId: String,
+        playerId: String,
+        authoritativeStep: GameViewStep,
+        queuedSubmit: QueuedSubmit,
+    ): Boolean {
+        val resetSteps = replaceClientAuthoritativeStepsFrom(
+            actionIndex = authoritativeStep.action.actionIndex,
+            newSteps = listOf(authoritativeStep),
+        )
+        resetSubmittedPlayer(
+            playerId = playerId,
+            steps = resetSteps,
+        )
         queuedSubmit.completion.complete(authoritativeStep.action)
-        flushBufferedUpdates(gameId = gameId)
-        return true
+        discardQueuedSubmissionsAfterReset(gameId)
+        return false
     }
 
     private suspend fun flushBufferedUpdates(gameId: String) {

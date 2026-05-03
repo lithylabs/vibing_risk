@@ -9,6 +9,7 @@ import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RemoteClientGameServiceTest {
@@ -118,6 +119,77 @@ class RemoteClientGameServiceTest {
 
         assertEquals("Remote joinGame can only be called once per remote game remote-test", error.message)
     }
+
+    @Test
+    fun `rejected submit resets to last good authoritative steps`() = runTest {
+        val mapConfig = remoteTestMapConfig()
+        val initialStep = GameViewStep(
+            action = GameAction.StartGame(actionIndex = 0),
+            view = remoteGameView(
+                ownerOfA = "1",
+                nextActionIndex = 1,
+            ),
+        )
+        val lastGoodStep = GameViewStep(
+            action = GameAction.EndTurn(actionIndex = 1, playerId = "1", nextPlayerId = "0"),
+            view = remoteGameView(
+                ownerOfA = "0",
+                resources = 3,
+                nextActionIndex = 2,
+            ),
+        )
+        val eventBus = CapturingClientEventBus()
+        val gameApi = FakeRemoteGameApi(
+            mapConfig = mapConfig,
+            initialSteps = listOf(initialStep),
+            authoritativeBaseStep = lastGoodStep,
+            submitResult = SubmitActionResponse(
+                playerStep = lastGoodStep,
+                rejected = true,
+                errorMessage = "debug failure",
+            ),
+        )
+        val service = RemoteClientGameService(
+            clientEventBus = eventBus,
+            gameApi = gameApi,
+        )
+        val resetEvents = mutableListOf<ResetEvent>()
+        backgroundScope.launch {
+            service.eventBus.subscribe(object : ResetEventListener {
+                override fun onReset(event: ResetEvent) {
+                    resetEvents += event
+                }
+            })
+        }
+        runCurrent()
+
+        service.joinGame(
+            gameId = "remote-test",
+            playerId = "0",
+        )
+        eventBus.emit(PlayerGameUpdate(playerId = "0", steps = listOf(lastGoodStep)))
+        runCurrent()
+
+        service.submitAction(
+            gameId = "remote-test",
+            action = GameAction.AdjustDraftTroops(
+                actionIndex = 2,
+                country = "a",
+                numberTroops = 1,
+                playerId = "0",
+            ),
+        )
+        runCurrent()
+        withTimeout(1_000.milliseconds) {
+            while (resetEvents.isEmpty()) {
+                delay(10.milliseconds)
+            }
+        }
+
+        assertEquals(1, resetEvents.size)
+        assertEquals("0", resetEvents.single().playerId)
+        assertEquals(listOf(lastGoodStep), resetEvents.single().steps)
+    }
 }
 
 private class CapturingClientEventBus : ClientEventBus {
@@ -142,6 +214,7 @@ private class FakeRemoteGameApi(
     private val mapConfig: MapConfig,
     private val initialSteps: List<GameViewStep>,
     private val authoritativeBaseStep: GameViewStep,
+    private val submitResult: SubmitActionResponse? = null,
 ) : GameApi {
     override suspend fun login(username: String): String = "remote-player"
 
@@ -177,7 +250,8 @@ private class FakeRemoteGameApi(
         gameId: String,
         viewerPlayerId: String,
         action: GameAction,
-    ): GameViewStep {
+    ): SubmitActionResponse {
+        submitResult?.let { return it }
         val serverStep = GameStep(
             action = authoritativeBaseStep.action,
             gameState = authoritativeBaseStep.view.toOptimisticGameState(viewerPlayerId),
@@ -188,7 +262,9 @@ private class FakeRemoteGameApi(
             gameId = gameId,
             action = action,
         )
-        return GameMgr.toViewSteps(listOf(submittedStep), viewerPlayerId).single()
+        return SubmitActionResponse(
+            playerStep = GameMgr.toViewSteps(listOf(submittedStep), viewerPlayerId).single(),
+        )
     }
 
     override suspend fun getEvents(

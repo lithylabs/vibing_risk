@@ -160,8 +160,8 @@ class GameServiceLambdaTest {
         assertEquals(200, submitResult.statusCode)
         assertEquals(200, eventsResult.statusCode)
         assertTrue(submitResponse is GameServiceResponse.SubmitAction)
-        assertNotNull(submitResponse.playerStep)
-        assertEquals(listOf(submitResponse.playerStep), eventsResponse.events)
+        assertFalse(submitResponse.result.rejected)
+        assertEquals(listOf(submitResponse.result.playerStep), eventsResponse.events)
     }
 
     @Test
