@@ -228,8 +228,6 @@ class HudController(
                 defenderCountryName = countryLabel(latestAction.defenderCountry),
                 attackerWon = latestAction.conquered,
                 percentWin = latestAction.winProbability * 100.0,
-                winRoll = latestAction.winRoll * 100.0,
-                lossRoll = latestAction.lossRoll * 100.0,
                 attackerLosses = latestAction.attackerLosses,
                 defenderLosses = latestAction.defenderLosses,
             )
@@ -256,10 +254,6 @@ class HudController(
             attackerCountryName = countryLabel(attackerCountry),
             defenderCountryName = countryLabel(defenderCountry),
             percentWin = odds.percentWin,
-            lowAttackerLoss = odds.lowAttackerLoss,
-            highAttackerLoss = odds.highAttackerLoss,
-            lowDefenderLoss = odds.lowDefenderLoss,
-            highDefenderLoss = odds.highDefenderLoss,
         )
     }
 

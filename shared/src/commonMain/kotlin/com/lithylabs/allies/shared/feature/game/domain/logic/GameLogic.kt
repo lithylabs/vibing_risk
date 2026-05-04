@@ -401,8 +401,6 @@ object GameLogic {
                 availableAttackers = availableAttackers,
                 combatTroops = availableAttackers,
                 winProbability = combatResult.percentWin / 100.0,
-                winRoll = combatResult.winRoll / 100.0,
-                lossRoll = combatResult.lossRoll,
                 attackerLosses = attackerLosses,
                 defenderLosses = combatResult.defenderLosses,
                 conquered = combatResult.attackerWon,

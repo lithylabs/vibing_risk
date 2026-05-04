@@ -16,10 +16,6 @@ sealed interface CombatOverlayState {
         override val attackerCountryName: String,
         override val defenderCountryName: String,
         val percentWin: Double,
-        val lowAttackerLoss: Double,
-        val highAttackerLoss: Double,
-        val lowDefenderLoss: Double,
-        val highDefenderLoss: Double,
     ) : CombatOverlayState
 
     data class Result(
@@ -27,8 +23,6 @@ sealed interface CombatOverlayState {
         override val defenderCountryName: String,
         val attackerWon: Boolean,
         val percentWin: Double,
-        val winRoll: Double,
-        val lossRoll: Double,
         val attackerLosses: Int,
         val defenderLosses: Int,
     ) : CombatOverlayState
