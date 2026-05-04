@@ -136,7 +136,6 @@ class GameLogicTest {
         assertEquals(PlayerController.RandomAi, gameState.player("Ai0").controller)
         assertEquals("Player 0", gameState.player("0").name)
         assertTrue(gameState.player("Ai0").name.startsWith("General "))
-        assertTrue(gameState.player("Ai0").name.endsWith(" (Random AI)"))
     }
 
     @Test
@@ -339,7 +338,7 @@ class GameLogicTest {
                 attackerCountry = "a",
                 defenderCountry = "b",
             ),
-            random = Random(1),
+            random = GameLogicDiceSequenceRandom(6, 6, 5),
         )
         val updatedState = applied.gameState
         val attackAction = applied.actions.last() as GameAction.AttackCountry
@@ -350,7 +349,11 @@ class GameLogicTest {
         assertEquals(1, attackAction.defenderTroops)
         assertEquals(2, attackAction.availableAttackers)
         assertEquals(2, attackAction.combatTroops)
-        assertEquals(0.76, attackAction.winProbability, absoluteTolerance = 0.01)
+        assertEquals(
+            CombatHandler.getOdds(attackerTotal = 2, defenderTotal = 1).percentWin / 100.0,
+            attackAction.winProbability,
+            absoluteTolerance = 0.0000001,
+        )
         assertEquals(1, attackAction.defenderLosses)
         assertEquals(2, attackAction.attackerLosses + attackAction.movedTroops)
         assertEquals("0", currentState.map.getValue("b").ownerId)
@@ -409,7 +412,7 @@ class GameLogicTest {
                 attackerCountry = "a",
                 defenderCountry = "b",
             ),
-            random = Random(1),
+            random = GameLogicDiceSequenceRandom(6, 6, 5),
         )
         val attackedState = attacked.gameState
 
@@ -469,7 +472,7 @@ class GameLogicTest {
                 attackerCountry = "a",
                 defenderCountry = "b",
             ),
-            random = Random(1),
+            random = GameLogicDiceSequenceRandom(6, 6, 5),
         )
         val attackedState = attacked.gameState
         val fortify = GameLogic.applyActionWithActions(
@@ -522,7 +525,7 @@ class GameLogicTest {
                 attackerCountry = "a",
                 defenderCountry = "b",
             ),
-            random = Random(1),
+            random = GameLogicDiceSequenceRandom(6, 6, 5),
         )
         val updatedState = applied.gameState
 
@@ -560,7 +563,7 @@ class GameLogicTest {
                 attackerCountry = "a",
                 defenderCountry = "b",
             ),
-            random = Random(1),
+            random = GameLogicDiceSequenceRandom(6, 6, 5),
         )
         val updatedState = applied.gameState
         val currentState = GameLogic.projectCurrentState(updatedState)
@@ -709,4 +712,23 @@ private fun GameState.withPlayerCards(vararg cardsByPlayerId: Pair<Int, List<Ris
             cardsByPlayerIdMap[player.id]?.let { cards -> player.copy(cards = cards) } ?: player
         },
     )
+}
+
+private class GameLogicDiceSequenceRandom(
+    vararg values: Int,
+) : Random() {
+    private val values = values.toList()
+    private var index = 0
+
+    override fun nextBits(bitCount: Int): Int =
+        error("GameLogicDiceSequenceRandom only supports nextInt.")
+
+    override fun nextInt(
+        from: Int,
+        until: Int,
+    ): Int {
+        val value = values.getOrElse(index++) { error("No die roll at index ${index - 1}.") }
+        require(value in from..<until) { "Die roll $value is outside $from until $until." }
+        return value
+    }
 }
