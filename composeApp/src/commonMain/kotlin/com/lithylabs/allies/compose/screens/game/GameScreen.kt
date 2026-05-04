@@ -15,6 +15,7 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.pandulapeter.kubriko.*
+import com.pandulapeter.kubriko.helpers.*
 import com.pandulapeter.kubriko.manager.*
 import com.pandulapeter.kubriko.pointerInput.*
 import com.pandulapeter.kubriko.types.*
@@ -90,9 +91,10 @@ fun GameScreen(
             ),
             ActorManager.newInstance(
                 initialActors = worldMapScene.actors + gameInputActor,
-            )
-            ,
+                shouldUpdateActorsWhileNotRunning = true,
+            ),
             PointerInputManager.newInstance(),
+            tickSource = TickSource.viewportFrames(shouldPauseOnFocusLoss = false),
         )
     }
     val viewportManager = remember(kubriko) { kubriko.get(ViewportManager::class) }
