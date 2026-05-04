@@ -99,6 +99,7 @@ internal fun CardDialog(
                 } else {
                     Column(
                         modifier = Modifier
+                            .weight(1f, fill = false)
                             .verticalScroll(rememberScrollState())
                             .fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),

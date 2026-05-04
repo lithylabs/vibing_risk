@@ -12,6 +12,7 @@ object GameLogic {
     const val MAX_PLAYERS = 6
     const val DEFAULT_RESOURCE_GAIN = 3
     const val FORCED_CARD_TRADE_HAND_SIZE = 5
+    private const val TRADED_CARD_COUNTRY_TROOP_BONUS = 2
     private val cardSymbols = listOf(
         RiskCardSymbol.Infantry,
         RiskCardSymbol.Cavalry,
@@ -552,9 +553,9 @@ object GameLogic {
             playerFortified = true,
         )
 
-        is GameAction.TradeCards -> gameState.copy(
-            playerResources = gameState.playerResources + action.troopBonus,
-        )
+        is GameAction.TradeCards -> gameState
+            .applyTradedCountryTroopBonus(action)
+            .copy(playerResources = gameState.playerResources + action.troopBonus)
 
         is GameAction.EndDraft -> gameState.copy(
             phase = TurnPhase.Attack,
@@ -657,6 +658,25 @@ object GameLogic {
         )
     }
 
+    private fun GameState.applyTradedCountryTroopBonus(action: GameAction.TradeCards): GameState {
+        val tradedCardIds = action.cardIds.toSet()
+        val tradedCountryIds = player(currentPlayerId).cards
+            .filter { card -> card.id in tradedCardIds }
+            .mapNotNull(RiskCard::countryId)
+
+        val updatedMap = tradedCountryIds.fold(map) { updatedCountries, countryId ->
+            val country = updatedCountries[countryId]
+            if (country?.ownerId == currentPlayerId) {
+                updatedCountries.updatedCountry(countryId) {
+                    it.copy(troopCount = it.troopCount + TRADED_CARD_COUNTRY_TROOP_BONUS)
+                }
+            } else {
+                updatedCountries
+            }
+        }
+        return copy(map = updatedMap)
+    }
+
     private data class EliminatedPlayerCardTransfer(
         val attackerPlayerId: String,
         val defenderPlayerId: String,
@@ -695,7 +715,7 @@ object GameLogic {
             attackerPlayerId = attackerPlayerId,
             defenderPlayerId = defenderPlayerId,
             transferredCardIds = defenderCards.map { it.id },
-            shouldResumeDraft = attackerCards.size + defenderCards.size > FORCED_CARD_TRADE_HAND_SIZE,
+            shouldResumeDraft = attackerCards.size + defenderCards.size >= FORCED_CARD_TRADE_HAND_SIZE,
         )
     }
 

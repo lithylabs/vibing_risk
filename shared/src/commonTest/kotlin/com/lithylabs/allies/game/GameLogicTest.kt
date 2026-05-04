@@ -537,8 +537,8 @@ class GameLogicTest {
     }
 
     @Test
-    fun `eliminating player with more than five cards returns attacker to draft`() {
-        val attackerCards = List(4) { index ->
+    fun `eliminating player with five cards returns attacker to draft`() {
+        val attackerCards = List(3) { index ->
             RiskCard(id = "attacker:$index", symbol = RiskCardSymbol.Infantry, countryId = "a")
         }
         val defenderCards = List(2) { index ->
@@ -575,7 +575,7 @@ class GameLogicTest {
     }
 
     @Test
-    fun `trade cards adds draft resources discards cards and advances bonus`() {
+    fun `trade cards adds draft resources country bonus discards cards and advances bonus`() {
         val cards = listOf(
             RiskCard(id = "infantry", symbol = RiskCardSymbol.Infantry, countryId = "a"),
             RiskCard(id = "cavalry", symbol = RiskCardSymbol.Cavalry, countryId = "b"),
@@ -597,9 +597,43 @@ class GameLogicTest {
 
         assertEquals(4, tradeAction.troopBonus)
         assertEquals(7, currentState.playerResources)
+        assertEquals(5, currentState.map.getValue("a").troopCount)
+        assertEquals(1, currentState.map.getValue("b").troopCount)
+        assertEquals(3, currentState.map.getValue("c").troopCount)
+        assertEquals(0, currentState.map.getValue("a").draftedTroops)
+        assertEquals(0, currentState.map.getValue("c").draftedTroops)
         assertTrue(updatedState.player("0").cards.isEmpty())
         assertEquals(cards, updatedState.cardDiscards)
         assertEquals(6, updatedState.nextCardTradeBonus)
+    }
+
+    @Test
+    fun `trade cards ignores wild cards for country bonus`() {
+        val cards = listOf(
+            RiskCard(id = "infantry", symbol = RiskCardSymbol.Infantry, countryId = "a"),
+            RiskCard(id = "artillery", symbol = RiskCardSymbol.Artillery, countryId = "c"),
+            RiskCard(id = "wild", symbol = RiskCardSymbol.Wild),
+        )
+        val gameState = testGameState().withPlayerCards(0 to cards)
+
+        val updatedState = GameLogic.applyActionWithActions(
+            gameState = gameState,
+            mapConfig = testMapConfig(),
+            action = GameAction.TradeCards(
+                actionIndex = 0,
+                cardIds = cards.map { it.id },
+            ),
+        ).gameState
+        val currentState = GameLogic.projectCurrentState(updatedState)
+
+        assertEquals(5, currentState.map.getValue("a").troopCount)
+        assertEquals(1, currentState.map.getValue("b").troopCount)
+        assertEquals(3, currentState.map.getValue("c").troopCount)
+        assertEquals(
+            4,
+            currentState.map.values.sumOf { country -> country.troopCount } -
+                gameState.map.values.sumOf { country -> country.troopCount },
+        )
     }
 
     @Test
