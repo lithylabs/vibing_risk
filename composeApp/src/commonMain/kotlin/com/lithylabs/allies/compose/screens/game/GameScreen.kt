@@ -52,9 +52,14 @@ fun GameScreen(
     var outcomeOverlay by remember(worldMap, gameView.players) {
         mutableStateOf<GameOutcomeOverlayState?>(null)
     }
+    var showCardDialog by remember(worldMap, gameView.players) {
+        mutableStateOf(false)
+    }
     var minimumUserScaleFactor by remember(worldMap) {
         mutableFloatStateOf(GameViewportConfig.MINIMUM_SCALE_FACTOR)
     }
+    val currentPlayerCards = GameLogic.currentPlayerCards(gameView)
+    val hasValidCardTrade = GameLogic.firstTradeableSet(currentPlayerCards) != null
     val textMeasurer = rememberTextMeasurer()
     val worldMapScene = remember(worldMap, textMeasurer) {
         WorldMapScene(
@@ -192,15 +197,6 @@ fun GameScreen(
             enabled = inputEnabled,
             onTransition = { hudController.endPhase() },
         )
-        if (currentState.phase == TurnPhase.Draft) {
-            CardOverlay(
-                cards = GameLogic.currentPlayerCards(gameView),
-                nextTradeBonus = gameView.nextCardTradeBonus,
-                modifier = Modifier.align(Alignment.TopEnd),
-                enabled = inputEnabled,
-                onTrade = { cards -> hudController.tradeCards(cards) },
-            )
-        }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -234,6 +230,14 @@ fun GameScreen(
             summaries = playerSummaries(gameView, currentState),
             currentPlayerId = currentState.playerId,
             modifier = Modifier.align(Alignment.CenterEnd),
+        )
+        CardButton(
+            cardCount = currentPlayerCards.size,
+            hasValidTrade = hasValidCardTrade,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 76.dp, end = 12.dp),
+            onClick = { showCardDialog = true },
         )
         hudState.combatOverlay?.let { combatOverlayState ->
             CombatOverlay(
@@ -281,6 +285,17 @@ fun GameScreen(
                 onReady = sessionController::ready,
             )
         }
+    }
+    if (showCardDialog) {
+        CardDialog(
+            cards = currentPlayerCards,
+            mapConfig = worldMap,
+            nextTradeBonus = gameView.nextCardTradeBonus,
+            phase = currentState.phase,
+            inputEnabled = inputEnabled,
+            onDismiss = { showCardDialog = false },
+            onTrade = { cards -> hudController.tradeCards(cards) },
+        )
     }
     hudState.notificationMessage?.let { message ->
         AlertDialog(
