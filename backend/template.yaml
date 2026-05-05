@@ -87,6 +87,32 @@ Resources:
           Projection:
             ProjectionType: ALL
 
+  WasmSiteBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: vibingrisk
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+
+  WasmSiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WasmSiteBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PublicReadGetObject
+            Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "${WasmSiteBucket.Arn}/*"
+
   HelloWorldFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -122,7 +148,6 @@ Resources:
           GAME_TABLE_NAME: !Ref AlliesGameTable
           GAME_STEP_TABLE_NAME: !Ref AlliesGameStepTable
           GAME_SETUP_TABLE_NAME: !Ref AlliesGameSetupTable
-          AWS_REGION: !Ref AWS::Region
           DYNAMODB_ENDPOINT: ""
       Policies:
         - DynamoDBCrudPolicy:
@@ -158,3 +183,11 @@ Outputs:
   AlliesGameSetupTableName:
     Description: DynamoDB table name for matchmaking setups
     Value: !Ref AlliesGameSetupTable
+
+  WasmSiteBucketName:
+    Description: S3 bucket for the WASM static site
+    Value: !Ref WasmSiteBucket
+
+  WasmSiteWebsiteUrl:
+    Description: Public S3 website URL for the WASM app
+    Value: !GetAtt WasmSiteBucket.WebsiteURL

@@ -13,7 +13,7 @@ import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.*
 
 class HttpGameApi(
-    private val baseUrl: String = "http://localhost:3000",
+    private val baseUrl: String = ComposeConfig().gameApiBaseUrl,
     private val client: HttpClient = defaultClient(),
 ) : GameApi {
     private val json = Json {
@@ -23,7 +23,7 @@ class HttpGameApi(
 
     private suspend inline fun <reified Response> postGameRequest(request: GameServiceRequest): Response {
         val requestBody = json.encodeToString(GameServiceRequest.serializer(), request)
-        val response = client.post("$baseUrl/game") {
+        val response = client.post(baseUrl) {
             contentType(ContentType.Application.Json)
             setBody(requestBody)
         }

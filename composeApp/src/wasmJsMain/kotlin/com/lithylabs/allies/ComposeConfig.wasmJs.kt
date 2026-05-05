@@ -1,5 +1,5 @@
 package com.lithylabs.allies
 
-actual fun defaultComposeConfig(): ComposeConfig = ComposeConfig(
-    gameApiBaseUrl = "http://localhost:3000",
+actual fun composeConfigOverride(): ComposeConfigOverride = ComposeConfigOverride(
+    // gameApiBaseUrl = "http://localhost:3000/game",
 )
