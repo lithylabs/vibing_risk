@@ -3,7 +3,6 @@ package com.lithylabs.allies.compose.screens.game.hud
 import androidx.lifecycle.*
 import com.lithylabs.allies.compose.screens.game.*
 import com.lithylabs.allies.compose.screens.game.map.*
-import com.lithylabs.allies.local.eventbus.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
@@ -15,14 +14,12 @@ class HudController(
     private var sessionController: PlayerSessionController,
     private val mapController: MapController,
     private val mapConfig: MapConfig,
-    eventBus: GameEventBus,
-) : ViewModel(), ResetEventListener {
+) : ViewModel() {
     private var isActionListMinimized = false
     private var notificationMessage: String? = null
     private val _state = MutableStateFlow(buildHudState())
     val state: StateFlow<HudUiState> = _state.asStateFlow()
     private var unsubscribeMap = mapController.addStateListener { refreshHudState() }
-    private val eventBusJob = eventBus.subscribeInViewModel()
     private var sessionStateJob = observeSession(sessionController)
 
     fun endPhase() {
@@ -150,20 +147,6 @@ class HudController(
         mapController.clearSelection()
     }
 
-    fun showNotification(message: String) {
-        notificationMessage = message
-        refreshHudState()
-    }
-
-    fun showStateResetNotification() {
-        showNotification(STATE_RESET_NOTIFICATION)
-    }
-
-    override fun onReset(event: ResetEvent) {
-        isActionListMinimized = false
-        showStateResetNotification()
-    }
-
     fun dismissNotification() {
         notificationMessage = null
         refreshHudState()
@@ -180,7 +163,6 @@ class HudController(
     }
 
     fun dispose() {
-        eventBusJob.cancel()
         sessionStateJob.cancel()
         unsubscribeMap()
     }
@@ -379,14 +361,4 @@ class HudController(
         sessionState.allStepsReference
             .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
             .map(GameViewStep::action)
-
-    private companion object {
-        const val STATE_RESET_NOTIFICATION =
-            "State was reset because the server returned a different result. Pending local actions were discarded."
-    }
-
-    private fun GameEventBus.subscribeInViewModel(): Job =
-        viewModelScope.launch(context = Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
-            subscribe(this@HudController)
-        }
 }

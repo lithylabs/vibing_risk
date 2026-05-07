@@ -20,14 +20,9 @@ import kotlinx.coroutines.flow.*
  */
 interface GameController {
     /**
-     * Error message from the initial join flow, or null while joining succeeds.
+     * Game-level UI state, including the active session and any message that should be shown.
      */
-    val joinErrorState: StateFlow<String?>
-
-    /**
-     * Session currently attached to the screen, or null until the game is ready.
-     */
-    val activeSessionState: StateFlow<PlayerSessionController?>
+    val state: StateFlow<GameUiState>
 
     /**
      * Leaves the game, detaches subscriptions, and disposes all player sessions.
@@ -43,6 +38,8 @@ interface GameController {
      * Submits a player action to the backing game service.
      */
     fun submitAction(action: GameAction)
+
+    fun dismissMessage()
 }
 
 /**
@@ -57,16 +54,14 @@ class GameControllerImpl(
     private val gameId: String,
     private val playerIds: List<String>,
     private val navController: AppNavController,
-) : ViewModel(), GameController, PlayerUpdateEventListener, ResetEventListener, TurnChangedEventListener {
-    private val _joinError = MutableStateFlow<String?>(null)
-    override val joinErrorState: StateFlow<String?> = _joinError.asStateFlow()
+) : ViewModel(), GameController, PlayerUpdateEventListener, RecoveryEventListener, TurnChangedEventListener {
+    private val _state = MutableStateFlow(GameUiState())
+    override val state: StateFlow<GameUiState> = _state.asStateFlow()
     private var isDisposed = false
     private var joinJob: Job? = null
     private var eventBusJob: Job? = null
 
     private val sessionsByPlayerId = mutableMapOf<String, PlayerSessionController>()
-    private val _activeSession = MutableStateFlow<PlayerSessionController?>(null)
-    override val activeSessionState: StateFlow<PlayerSessionController?> = _activeSession.asStateFlow()
 
     init {
         eventBusJob = viewModelScope.launch(context = Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
@@ -78,7 +73,14 @@ class GameControllerImpl(
                     clientGameService.joinGame(gameId, playerId)
                 }
             }.onSuccess(::initializeGame).onFailure { error ->
-                _joinError.value = error.message ?: "Failed to join game"
+                _state.update {
+                    it.copy(
+                        message = GameUiMessage(
+                            title = "Failed to join game",
+                            message = error.message ?: "Failed to join game",
+                        ),
+                    )
+                }
             }
         }
     }
@@ -90,11 +92,16 @@ class GameControllerImpl(
             .forEach { step -> sessionController.onUpdate(event.playerId, listOf(step)) }
     }
 
-    override fun onReset(event: ResetEvent) {
+    override fun onRecovery(event: RecoveryEvent) {
         val sessionController = sessionsByPlayerId[event.playerId] ?: return
         sessionController.onReset(
             playerId = event.playerId,
             steps = event.steps.sortedBy { step -> step.action.actionIndex },
+        )
+        showMessage(
+            title = "Game recovered",
+            message = event.message,
+            errorCode = event.errorCode,
         )
     }
 
@@ -120,7 +127,12 @@ class GameControllerImpl(
             ?: playerIds.first()
         val activeSession = sessionsByPlayerId[activePlayerId]
             ?: sessionsByPlayerId.getValue(playerIds.first())
-        _activeSession.value = activeSession
+        _state.update {
+            it.copy(
+                activeSession = activeSession,
+                message = null,
+            )
+        }
         activeSession.attach()
     }
 
@@ -152,18 +164,48 @@ class GameControllerImpl(
     override fun submitAction(action: GameAction) {
         check(sessionsByPlayerId.isNotEmpty()) { "Game is not ready" }
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            clientGameService.submitAction(gameId, action)
+            runCatching {
+                clientGameService.submitAction(gameId, action)
+            }.onFailure { error ->
+                sessionsByPlayerId[action.playerId]?.clearPendingAction()
+                showMessage(
+                    title = "Game recovered",
+                    message = error.message ?: "Action failed. Your game state was left unchanged.",
+                    errorCode = (error as? ErrorCodeException)?.errorCode?.code,
+                )
+            }
         }
+    }
+
+    override fun dismissMessage() {
+        _state.update { it.copy(message = null) }
     }
 
     override fun onTurnChanged(event: TurnChangedEvent) {
         val nextSession = sessionsByPlayerId[event.playerId] ?: return
-        val activeSession = _activeSession.value
+        val activeSession = _state.value.activeSession
 
         if (activeSession !== nextSession) {
             activeSession?.detach()
-            _activeSession.value = nextSession
+            _state.update { it.copy(activeSession = nextSession) }
         }
         nextSession.attach()
+    }
+
+    @Suppress("SameParameterValue")
+    private fun showMessage(
+        title: String,
+        message: String,
+        errorCode: String? = null,
+    ) {
+        _state.update {
+            it.copy(
+                message = GameUiMessage(
+                    title = title,
+                    message = message,
+                    errorCode = errorCode,
+                ),
+            )
+        }
     }
 }

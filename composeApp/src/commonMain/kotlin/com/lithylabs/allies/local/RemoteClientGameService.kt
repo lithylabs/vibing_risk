@@ -241,13 +241,15 @@ class RemoteClientGameService(
         val shouldReset = submitResult.rejected ||
             isServerMismatch(queuedSubmit.optimisticViewerStep, authoritativeStep)
         val shouldContinue = if (shouldReset) {
-            val resetReason = submitResult.errorMessage ?: "Mismatch"
+            val resetReason = submitResult.errorMessage ?: SERVER_MISMATCH_MESSAGE
             println("Resetting ${queuedSubmit.action.actionIndex}: $resetReason")
             resetToAuthoritativeStep(
                 gameId = gameId,
                 playerId = joinedGame.playerId,
                 authoritativeStep = authoritativeStep,
                 queuedSubmit = queuedSubmit,
+                message = resetReason,
+                errorCode = submitResult.errorCode,
             )
         } else {
             notifyTurnChanges(listOf(authoritativeStep.action))
@@ -275,14 +277,18 @@ class RemoteClientGameService(
         playerId: String,
         authoritativeStep: GameViewStep,
         queuedSubmit: QueuedSubmit,
+        message: String,
+        errorCode: String?,
     ): Boolean {
         val resetSteps = replaceClientAuthoritativeStepsFrom(
             actionIndex = authoritativeStep.action.actionIndex,
             newSteps = listOf(authoritativeStep),
         )
-        resetSubmittedPlayer(
+        recoverSubmittedPlayer(
             playerId = playerId,
             steps = resetSteps,
+            message = message,
+            errorCode = errorCode,
         )
         queuedSubmit.completion.complete(authoritativeStep.action)
         discardQueuedSubmissionsAfterReset(gameId)
@@ -330,14 +336,18 @@ class RemoteClientGameService(
         }
     }
 
-    private fun resetSubmittedPlayer(
+    private fun recoverSubmittedPlayer(
         playerId: String,
         steps: List<GameViewStep>,
+        message: String,
+        errorCode: String?,
     ) {
         eventBus.publish(
-            ResetEvent(
+            RecoveryEvent(
                 playerId = playerId,
                 steps = steps,
+                message = message,
+                errorCode = errorCode,
             )
         )
     }
@@ -459,4 +469,9 @@ class RemoteClientGameService(
         val optimisticViewerStep: GameViewStep?,
         val completion: CompletableDeferred<GameAction?>,
     )
+
+    private companion object {
+        const val SERVER_MISMATCH_MESSAGE =
+            "The server returned a different result. Your game state was refreshed."
+    }
 }

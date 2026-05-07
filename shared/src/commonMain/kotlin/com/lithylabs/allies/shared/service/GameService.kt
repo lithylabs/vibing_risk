@@ -153,6 +153,19 @@ class GameService(
             return SubmitActionResponse(
                 playerStep = actionStep.toViewStep(viewerPlayerId),
             )
+        } catch (e: ErrorCodeException) {
+            println("failed action ${existingSteps.lastOrNull()?.action?.actionIndex ?: -1}")
+            e.printStackTrace()
+            return SubmitActionResponse(
+                playerStep = lastGoodStep(
+                    gameId = gameId,
+                    viewerPlayerId = viewerPlayerId,
+                ),
+                rejected = true,
+                errorCode = e.errorCode.code,
+                errorMessage = e.message,
+                errorParams = e.params,
+            )
         } catch (e: Exception) {
             println("failed action ${existingSteps.lastOrNull()?.action?.actionIndex ?: -1}")
             e.printStackTrace()

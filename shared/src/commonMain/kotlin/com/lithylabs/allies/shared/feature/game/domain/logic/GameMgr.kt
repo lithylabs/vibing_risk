@@ -175,14 +175,14 @@ object GameMgr {
         var processedAiActions = 0
 
         while (isCurrentPlayerAi(steps.last().gameState)) {
-            check(processedAiActions < MAX_AI_ACTIONS_PER_SUBMISSION) {
-                "AI processing exceeded $MAX_AI_ACTIONS_PER_SUBMISSION actions."
+            if (processedAiActions >= MAX_AI_ACTIONS_PER_SUBMISSION) {
+                ErrorCode.GAME_AI_ACTION_LIMIT.raise("maxActions" to MAX_AI_ACTIONS_PER_SUBMISSION)
             }
 
             val gameState = steps.last().gameState
             val currentPlayerId = GameLogic.projectCurrentState(gameState).currentPlayerId
             val ai = gameState.player(currentPlayerId).controller.ai
-                ?: error("Current player $currentPlayerId is not controlled by an AI.")
+                ?: ErrorCode.GAME_CURRENT_PLAYER_NOT_AI.raise("playerId" to currentPlayerId)
             val action = when (val step = ai.nextStep(
                 gameState = gameState,
                 mapConfig = mapConfig,

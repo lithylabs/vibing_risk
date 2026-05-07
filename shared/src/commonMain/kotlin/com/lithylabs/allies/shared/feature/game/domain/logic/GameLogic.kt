@@ -21,17 +21,22 @@ object GameLogic {
     fun initializeBoard(
         mapConfig: MapConfig,
         players: List<PlayerState>,
-        initialTroopsPerPlayer: Int = initialTroopsPerPlayer(players.size),
+        initialTroopsPerPlayer: Int = 0,
         random: Random,
     ): GameState {
-        require(players.size >= MIN_PLAYERS) { "At least $MIN_PLAYERS players are required." }
-        require(players.size <= MAX_PLAYERS) {
-            "No more than $MAX_PLAYERS players are supported, but received ${players.size} players."
+        if (players.size !in MIN_PLAYERS..MAX_PLAYERS) {
+            ErrorCode.GAME_INVALID_PLAYER_COUNT.raise(
+                "min" to MIN_PLAYERS,
+                "max" to MAX_PLAYERS,
+                "actual" to players.size,
+            )
         }
         val playerIds = players.map(PlayerState::id)
-        require(playerIds.distinct().size == playerIds.size) {
-            "Player ids must be unique."
+        if (playerIds.distinct().size != playerIds.size) {
+            ErrorCode.GAME_DUPLICATE_PLAYER_ID.raise()
         }
+        val resolvedInitialTroopsPerPlayer = initialTroopsPerPlayer.takeIf { it > 0 }
+            ?: initialTroopsPerPlayer(players.size)
 
         val countryIds = mapConfig.countries.map { it.id }
         val shuffledCountryIds = countryIds.shuffled(random)
@@ -48,11 +53,15 @@ object GameLogic {
 
         playerIds.forEach { playerId ->
             val ownedCountryIds = ownedCountryIdsByPlayer.getValue(playerId)
-            require(ownedCountryIds.size <= initialTroopsPerPlayer) {
-                "Player $playerId owns ${ownedCountryIds.size} countries, which exceeds the initial troop target of $initialTroopsPerPlayer."
+            if (ownedCountryIds.size > resolvedInitialTroopsPerPlayer) {
+                ErrorCode.GAME_INVALID_INITIAL_TROOPS.raise(
+                    "playerId" to playerId,
+                    "countryCount" to ownedCountryIds.size,
+                    "initialTroops" to resolvedInitialTroopsPerPlayer,
+                )
             }
 
-            repeat(initialTroopsPerPlayer - ownedCountryIds.size) {
+            repeat(resolvedInitialTroopsPerPlayer - ownedCountryIds.size) {
                 val countryId = ownedCountryIds.random(random)
                 val currentCountryState = countries.getValue(countryId)
                 countries[countryId] = currentCountryState.copy(
@@ -101,7 +110,7 @@ object GameLogic {
         4 -> 30
         5 -> 25
         6 -> 20
-        else -> throw IllegalArgumentException("No starting troop count is defined for $playerCount players.")
+        else -> ErrorCode.GAME_INVALID_STARTING_TROOP_COUNT.raise("playerCount" to playerCount)
     }
 
     fun projectCurrentState(gameState: GameState): GameState = gameState
@@ -208,7 +217,7 @@ object GameLogic {
         random: Random = Random.Default,
     ): AppliedGameSteps {
         val currentState = projectCurrentState(gameState)
-        require(currentState.phase == TurnPhase.Fortify) { "Can only end turn during the fortify phase." }
+        requirePhase(currentState, TurnPhase.Fortify, "EndTurn")
 
         val cardAward = if (currentState.playerConquered) {
             drawCardForPlayer(gameState, currentState.currentPlayerId, random)
@@ -355,32 +364,36 @@ object GameLogic {
         is GameAction.StartGame -> action
 
         is GameAction.AdjustDraftTroops -> {
-            require(currentState.phase == TurnPhase.Draft) { "Troops can only be adjusted during the draft phase." }
-            require(action.numberTroops != 0) { "Must adjust at least one troop." }
-            val countryState = currentState.map.getValue(action.country)
-            require(countryState.ownerId == currentState.currentPlayerId) { "Player ${currentState.currentPlayerId} does not own ${action.country}." }
+            requirePhase(currentState, TurnPhase.Draft, "AdjustDraftTroops")
+            if (action.numberTroops == 0) {
+                ErrorCode.GAME_ZERO_DRAFT_TROOPS.raise()
+            }
+            val countryState = currentState.requireCountry(action.country)
+            requireCountryOwnedByCurrentPlayer(currentState, action.country, countryState)
             if (action.numberTroops > 0) {
-                require(currentState.playerResources >= action.numberTroops) { "Not enough resources remain." }
+                if (currentState.playerResources < action.numberTroops) {
+                    ErrorCode.GAME_NOT_ENOUGH_RESOURCES.raise()
+                }
             } else {
                 val draftedTroops = countryState.draftedTroops
-                require(draftedTroops >= -action.numberTroops) {
-                    "Cannot remove more troops than were drafted this phase."
+                if (draftedTroops < -action.numberTroops) {
+                    ErrorCode.GAME_INVALID_DRAFT_TROOPS.raise()
                 }
             }
             action
         }
 
         is GameAction.TargetCountry -> {
-            require(currentState.phase == TurnPhase.Attack) { "Countries can only be targeted during the attack phase." }
+            requirePhase(currentState, TurnPhase.Attack, "TargetCountry")
             requireCanAttack(currentState, mapConfig, action.sourceCountry, action.targetCountry)
             action
         }
 
         is GameAction.AttackCountry -> {
-            require(currentState.phase == TurnPhase.Attack) { "Countries can only be attacked during the attack phase." }
+            requirePhase(currentState, TurnPhase.Attack, "AttackCountry")
             requireCanAttack(currentState, mapConfig, action.attackerCountry, action.defenderCountry)
-            val attackerState = currentState.map.getValue(action.attackerCountry)
-            val defenderState = currentState.map.getValue(action.defenderCountry)
+            val attackerState = currentState.requireCountry(action.attackerCountry)
+            val defenderState = currentState.requireCountry(action.defenderCountry)
             val availableAttackers = attackerState.troopCount - 1
             val combatResult = CombatHandler.getResult(
                 attackerTotal = availableAttackers,
@@ -419,68 +432,88 @@ object GameLogic {
         }
 
         is GameAction.AdjustAttackMove -> {
-            require(currentState.phase == TurnPhase.Attack) { "Conquered troops can only be moved during the attack phase." }
+            requirePhase(currentState, TurnPhase.Attack, "AdjustAttackMove")
             val previousAttackMove = previousAttackMoveAction(actionHistory.lastOrNull(), action)
-            require(previousAttackMove != null) {
-                "Attack move can only be adjusted immediately after a conquered attack or attack move adjustment."
+            if (previousAttackMove == null) {
+                ErrorCode.GAME_INVALID_ATTACK_MOVE.raise()
             }
             val movableTroops = previousAttackMove.remainingTroops + previousAttackMove.movedTroops
-            require(action.remainingTroops >= 1) { "Attacking country must keep at least one troop." }
-            require(action.movedTroops >= 1) { "Conquered country must receive at least one troop." }
-            require(action.remainingTroops + action.movedTroops == movableTroops) {
-                "Moved and remaining troops must equal $movableTroops."
+            if (action.remainingTroops < 1) {
+                ErrorCode.GAME_ATTACKING_COUNTRY_MUST_KEEP_TROOP.raise()
+            }
+            if (action.movedTroops < 1) {
+                ErrorCode.GAME_CONQUERED_COUNTRY_MUST_RECEIVE_TROOP.raise()
+            }
+            if (action.remainingTroops + action.movedTroops != movableTroops) {
+                ErrorCode.GAME_INVALID_ATTACK_MOVE_TOTAL.raise("movableTroops" to movableTroops)
             }
             action
         }
 
         is GameAction.TargetFortifyCountry -> {
-            require(currentState.phase == TurnPhase.Fortify) { "Countries can only be targeted for fortify during the fortify phase." }
-            require(!currentState.playerFortified) { "Can only fortify once per turn." }
+            requirePhase(currentState, TurnPhase.Fortify, "TargetFortifyCountry")
+            requireFortifyAvailable(currentState)
             requireCanFortify(currentState, mapConfig, action.sourceCountry, action.targetCountry)
             action
         }
 
         is GameAction.CancelFortify -> {
-            require(currentState.phase == TurnPhase.Fortify) { "Can only cancel fortify during the fortify phase." }
+            requirePhase(currentState, TurnPhase.Fortify, "CancelFortify")
             action
         }
 
         is GameAction.FortifyCountry -> {
-            require(currentState.phase == TurnPhase.Fortify) { "Countries can only be fortified during the fortify phase." }
-            require(action.numberTroops > 0) { "Must fortify with at least one troop." }
-            require(!currentState.playerFortified) { "Can only fortify once per turn." }
+            requirePhase(currentState, TurnPhase.Fortify, "FortifyCountry")
+            if (action.numberTroops <= 0) {
+                ErrorCode.GAME_INVALID_FORTIFY_TROOPS.raise()
+            }
+            requireFortifyAvailable(currentState)
             val sourceState = requireCanFortify(currentState, mapConfig, action.sourceCountry, action.targetCountry)
-            require(sourceState.troopCount > action.numberTroops) { "Source country must keep at least one troop." }
+            if (sourceState.troopCount <= action.numberTroops) {
+                ErrorCode.GAME_SOURCE_COUNTRY_MUST_KEEP_TROOP.raise()
+            }
             action
         }
 
         is GameAction.TradeCards -> {
-            require(currentState.phase == TurnPhase.Draft) { "Cards can only be traded during the draft phase." }
+            requirePhase(currentState, TurnPhase.Draft, "TradeCards")
             val hand = gameState.player(currentState.currentPlayerId).cards
             val tradedCards = action.cardIds.map { cardId ->
-                hand.firstOrNull { it.id == cardId } ?: throw IllegalArgumentException("Player ${currentState.currentPlayerId} does not hold card $cardId.")
+                hand.firstOrNull { it.id == cardId }
+                    ?: ErrorCode.GAME_CARD_NOT_HELD.raise(
+                        "playerId" to currentState.currentPlayerId,
+                        "cardId" to cardId,
+                    )
             }
-            require(action.cardIds.distinct().size == action.cardIds.size) { "Cannot trade the same card more than once." }
-            require(isValidTradeSet(tradedCards)) { "Cards do not form a valid trade set." }
+            if (action.cardIds.distinct().size != action.cardIds.size) {
+                ErrorCode.GAME_DUPLICATE_CARD_TRADE.raise()
+            }
+            if (!isValidTradeSet(tradedCards)) {
+                ErrorCode.GAME_INVALID_CARD_TRADE.raise()
+            }
             action.copy(troopBonus = gameState.nextCardTradeBonus)
         }
 
         is GameAction.EndDraft -> {
-            require(currentState.phase == TurnPhase.Draft) { "Can only end draft during the draft phase." }
-            require(currentState.playerResources == 0) { "Cannot end draft while resources remain." }
-            require(gameState.player(currentState.currentPlayerId).cards.size < FORCED_CARD_TRADE_HAND_SIZE) {
-                "Must trade cards before ending draft with $FORCED_CARD_TRADE_HAND_SIZE or more cards."
+            requirePhase(currentState, TurnPhase.Draft, "EndDraft")
+            if (currentState.playerResources != 0) {
+                ErrorCode.GAME_DRAFT_RESOURCES_REMAIN.raise()
+            }
+            if (gameState.player(currentState.currentPlayerId).cards.size >= FORCED_CARD_TRADE_HAND_SIZE) {
+                ErrorCode.GAME_FORCED_CARD_TRADE_REQUIRED.raise(
+                    "cardCount" to FORCED_CARD_TRADE_HAND_SIZE,
+                )
             }
             action
         }
 
         is GameAction.EndAttack -> {
-            require(currentState.phase == TurnPhase.Attack) { "Can only end attack during the attack phase." }
+            requirePhase(currentState, TurnPhase.Attack, "EndAttack")
             action
         }
 
         is GameAction.EndTurn -> {
-            require(currentState.phase == TurnPhase.Fortify) { "Can only end turn during the fortify phase." }
+            requirePhase(currentState, TurnPhase.Fortify, "EndTurn")
             action
         }
     }
@@ -583,8 +616,11 @@ object GameLogic {
         currentState: GameState,
         action: GameAction,
     ) {
-        require(action.actionIndex == currentState.nextActionIndex) {
-            "Expected action index ${currentState.nextActionIndex}, but received ${action.actionIndex}."
+        if (action.actionIndex != currentState.nextActionIndex) {
+            ErrorCode.GAME_INVALID_ACTION_INDEX.raise(
+                "expected" to currentState.nextActionIndex,
+                "received" to action.actionIndex,
+            )
         }
     }
 
@@ -815,13 +851,20 @@ object GameLogic {
         sourceCountry: String,
         targetCountry: String,
     ) {
-        val sourceState = currentState.map.getValue(sourceCountry)
-        val targetState = currentState.map.getValue(targetCountry)
-        require(sourceState.ownerId == currentState.currentPlayerId) { "Player ${currentState.currentPlayerId} does not own $sourceCountry." }
-        require(targetState.ownerId != currentState.currentPlayerId) { "Player ${currentState.currentPlayerId} already owns $targetCountry." }
-        require(sourceCountry != targetCountry) { "Source and target countries must differ." }
-        require(MapLogic.areAdjacent(mapConfig, sourceCountry, targetCountry)) { "$sourceCountry is not connected to $targetCountry." }
-        require(sourceState.troopCount > 1) { "Source country must keep at least one troop." }
+        val sourceState = currentState.requireCountry(sourceCountry)
+        val targetState = currentState.requireCountry(targetCountry)
+        requireCountryOwnedByCurrentPlayer(currentState, sourceCountry, sourceState)
+        if (targetState.ownerId == currentState.currentPlayerId) {
+            ErrorCode.GAME_COUNTRY_ALREADY_OWNED.raise(
+                "playerId" to currentState.currentPlayerId,
+                "country" to targetCountry,
+            )
+        }
+        requireDifferentCountries(sourceCountry, targetCountry)
+        requireConnectedCountries(mapConfig, sourceCountry, targetCountry)
+        if (sourceState.troopCount <= 1) {
+            ErrorCode.GAME_SOURCE_COUNTRY_MUST_KEEP_TROOP.raise()
+        }
     }
 
     private fun requireCanFortify(
@@ -830,18 +873,80 @@ object GameLogic {
         sourceCountry: String,
         targetCountry: String,
     ): CountryState {
-        val sourceState = currentState.map.getValue(sourceCountry)
-        val targetState = currentState.map.getValue(targetCountry)
-        require(sourceState.ownerId == currentState.currentPlayerId) { "Player ${currentState.currentPlayerId} does not own $sourceCountry." }
-        require(targetState.ownerId == currentState.currentPlayerId) { "Player ${currentState.currentPlayerId} does not own $targetCountry." }
-        require(sourceCountry != targetCountry) { "Source and target countries must differ." }
+        val sourceState = currentState.requireCountry(sourceCountry)
+        val targetState = currentState.requireCountry(targetCountry)
+        requireCountryOwnedByCurrentPlayer(currentState, sourceCountry, sourceState)
+        requireCountryOwnedByCurrentPlayer(currentState, targetCountry, targetState)
+        requireDifferentCountries(sourceCountry, targetCountry)
         val connectedOwnedCountryIds = MapLogic.connectedOwnedCountryIds(
             mapConfig = mapConfig,
             countries = currentState.map,
             sourceCountry = sourceCountry,
         )
-        require(targetCountry in connectedOwnedCountryIds) { "$sourceCountry is not connected to $targetCountry." }
+        if (targetCountry !in connectedOwnedCountryIds) {
+            ErrorCode.GAME_COUNTRIES_NOT_CONNECTED.raise(
+                "sourceCountry" to sourceCountry,
+                "targetCountry" to targetCountry,
+            )
+        }
         return sourceState
+    }
+
+    private fun requirePhase(
+        currentState: GameState,
+        expectedPhase: TurnPhase,
+        action: String,
+    ) {
+        if (currentState.phase != expectedPhase) {
+            ErrorCode.GAME_INVALID_ACTION_PHASE.raise(
+                "action" to action,
+                "phase" to currentState.phase,
+            )
+        }
+    }
+
+    private fun GameState.requireCountry(country: String): CountryState =
+        map[country] ?: ErrorCode.GAME_COUNTRY_NOT_FOUND.raise("country" to country)
+
+    private fun requireCountryOwnedByCurrentPlayer(
+        currentState: GameState,
+        country: String,
+        countryState: CountryState,
+    ) {
+        if (countryState.ownerId != currentState.currentPlayerId) {
+            ErrorCode.GAME_COUNTRY_NOT_OWNED.raise(
+                "playerId" to currentState.currentPlayerId,
+                "country" to country,
+            )
+        }
+    }
+
+    private fun requireDifferentCountries(
+        sourceCountry: String,
+        targetCountry: String,
+    ) {
+        if (sourceCountry == targetCountry) {
+            ErrorCode.GAME_SAME_COUNTRY.raise()
+        }
+    }
+
+    private fun requireConnectedCountries(
+        mapConfig: MapConfig,
+        sourceCountry: String,
+        targetCountry: String,
+    ) {
+        if (!MapLogic.areAdjacent(mapConfig, sourceCountry, targetCountry)) {
+            ErrorCode.GAME_COUNTRIES_NOT_CONNECTED.raise(
+                "sourceCountry" to sourceCountry,
+                "targetCountry" to targetCountry,
+            )
+        }
+    }
+
+    private fun requireFortifyAvailable(currentState: GameState) {
+        if (currentState.playerFortified) {
+            ErrorCode.GAME_FORTIFY_ALREADY_USED.raise()
+        }
     }
 
     private fun nextPlayerTurn(
@@ -852,9 +957,13 @@ object GameLogic {
         val activePlayerIds = playerIds.filter { playerId ->
             map.values.any { it.ownerId == playerId }
         }
-        require(activePlayerIds.isNotEmpty()) { "No active players remain." }
+        if (activePlayerIds.isEmpty()) {
+            ErrorCode.GAME_NO_ACTIVE_PLAYERS.raise()
+        }
         val currentPlayerIndex = playerIds.indexOf(currentPlayerId)
-        require(currentPlayerIndex >= 0) { "Current player is not in player list." }
+        if (currentPlayerIndex < 0) {
+            ErrorCode.GAME_CURRENT_PLAYER_NOT_FOUND.raise("playerId" to currentPlayerId)
+        }
 
         for (offset in 1..playerIds.size) {
             val nextPlayerIndex = (currentPlayerIndex + offset) % playerIds.size
@@ -864,7 +973,7 @@ object GameLogic {
             }
         }
 
-        error("No active players found in player list.")
+        ErrorCode.GAME_NO_ACTIVE_PLAYERS.raise()
     }
 
     private fun List<GameAction>.sinceLastTurnBoundary(): List<GameAction> =

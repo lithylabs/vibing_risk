@@ -14,7 +14,7 @@ class MapController(
     private var sessionController: PlayerSessionController,
     private val mapConfig: MapConfig,
     eventBus: GameEventBus,
-) : ViewModel(), ResetEventListener {
+) : ViewModel(), RecoveryEventListener {
     private var mapState = MapUiState()
     private val listeners = mutableSetOf<(MapUiState) -> Unit>()
     private val _state = MutableStateFlow(mapState)
@@ -90,7 +90,7 @@ class MapController(
         emitMapState()
     }
 
-    override fun onReset(event: ResetEvent) {
+    override fun onRecovery(event: RecoveryEvent) {
         reset()
     }
 

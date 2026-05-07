@@ -5,6 +5,7 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import com.lithylabs.allies.shared.service.*
 import kotlin.random.*
 import kotlin.test.*
 
@@ -90,7 +91,7 @@ class GameLogicTest {
             )
         }.exceptionOrNull()
 
-        assertTrue(error is IllegalArgumentException)
+        assertErrorCode(ErrorCode.GAME_INVALID_INITIAL_TROOPS, error)
     }
 
     @Test
@@ -103,7 +104,7 @@ class GameLogicTest {
             )
         }.exceptionOrNull()
 
-        assertTrue(error is IllegalArgumentException)
+        assertErrorCode(ErrorCode.GAME_INVALID_PLAYER_COUNT, error)
     }
 
     @Test
@@ -116,7 +117,7 @@ class GameLogicTest {
             )
         }.exceptionOrNull()
 
-        assertTrue(error is IllegalArgumentException)
+        assertErrorCode(ErrorCode.GAME_INVALID_PLAYER_COUNT, error)
     }
 
     @Test
@@ -192,7 +193,7 @@ class GameLogicTest {
     fun `negative draft adjustment cannot remove preexisting troops`() {
         val gameState = testGameState()
 
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWithErrorCode(ErrorCode.GAME_INVALID_DRAFT_TROOPS) {
             GameLogic.applyActionWithActions(
                 gameState = gameState,
                 mapConfig = testMapConfig(),
@@ -650,7 +651,7 @@ class GameLogicTest {
             GameLogic.endDraft(gameState)
         }.exceptionOrNull()
 
-        assertTrue(error is IllegalArgumentException)
+        assertErrorCode(ErrorCode.GAME_FORCED_CARD_TRADE_REQUIRED, error)
     }
 
     @Test
@@ -712,6 +713,23 @@ private fun GameState.withPlayerCards(vararg cardsByPlayerId: Pair<Int, List<Ris
             cardsByPlayerIdMap[player.id]?.let { cards -> player.copy(cards = cards) } ?: player
         },
     )
+}
+
+@Suppress("SameParameterValue")
+private fun assertFailsWithErrorCode(
+    errorCode: ErrorCode,
+    block: () -> Unit,
+) {
+    assertErrorCode(errorCode, runCatching(block).exceptionOrNull())
+}
+
+private fun assertErrorCode(
+    errorCode: ErrorCode,
+    error: Throwable?,
+) {
+    val errorCodeException = error as? ErrorCodeException
+    assertNotNull(errorCodeException)
+    assertEquals(errorCode, errorCodeException.errorCode)
 }
 
 private class GameLogicDiceSequenceRandom(

@@ -12,5 +12,7 @@ data class SubmitActionResult(
 data class SubmitActionResponse(
     val playerStep: GameViewStep,
     val rejected: Boolean = false,
+    val errorCode: String? = null,
     val errorMessage: String? = null,
+    val errorParams: Map<String, String> = emptyMap(),
 )

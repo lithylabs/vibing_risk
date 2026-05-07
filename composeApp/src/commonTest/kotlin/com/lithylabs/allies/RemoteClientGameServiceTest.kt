@@ -153,11 +153,11 @@ class RemoteClientGameServiceTest {
             clientEventBus = eventBus,
             gameApi = gameApi,
         )
-        val resetEvents = mutableListOf<ResetEvent>()
+        val recoveryEvents = mutableListOf<RecoveryEvent>()
         backgroundScope.launch {
-            service.eventBus.subscribe(object : ResetEventListener {
-                override fun onReset(event: ResetEvent) {
-                    resetEvents += event
+            service.eventBus.subscribe(object : RecoveryEventListener {
+                override fun onRecovery(event: RecoveryEvent) {
+                    recoveryEvents += event
                 }
             })
         }
@@ -181,14 +181,15 @@ class RemoteClientGameServiceTest {
         )
         runCurrent()
         withTimeout(1_000.milliseconds) {
-            while (resetEvents.isEmpty()) {
+            while (recoveryEvents.isEmpty()) {
                 delay(10.milliseconds)
             }
         }
 
-        assertEquals(1, resetEvents.size)
-        assertEquals("0", resetEvents.single().playerId)
-        assertEquals(listOf(lastGoodStep), resetEvents.single().steps)
+        assertEquals(1, recoveryEvents.size)
+        assertEquals("0", recoveryEvents.single().playerId)
+        assertEquals(listOf(lastGoodStep), recoveryEvents.single().steps)
+        assertEquals("debug failure", recoveryEvents.single().message)
     }
 }
 

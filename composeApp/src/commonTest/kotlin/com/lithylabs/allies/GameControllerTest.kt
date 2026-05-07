@@ -235,7 +235,7 @@ class GameControllerTest {
         assertEquals(5, harness.sessionController.state.value.gameView.map.getValue("a").troopCount)
         assertSame(initialStepsReference, harness.sessionController.state.value.allStepsReference)
         assertEquals(1, harness.sessionController.state.value.resetActionIndex)
-        assertNotNull(harness.hudController.state.value.notificationMessage)
+        assertEquals("Recovered test state.", harness.controller.state.value.message?.message)
     }
 
     @Test
@@ -429,12 +429,12 @@ class GameControllerTest {
 }
 
 private class FakeGameController : GameController {
-    override val joinErrorState = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    override val activeSessionState = kotlinx.coroutines.flow.MutableStateFlow<PlayerSessionController?>(null)
+    override val state = kotlinx.coroutines.flow.MutableStateFlow(GameUiState())
 
     override fun dispose() = Unit
     override fun exit() = Unit
     override fun submitAction(action: GameAction) = Unit
+    override fun dismissMessage() = Unit
 }
 
 private class GameControllerHarness(
@@ -457,7 +457,6 @@ private class GameControllerHarness(
         activeSession(),
         mapController,
         activeSession().state.value.mapConfig,
-        clientGameService.eventBus,
     )
 
     val sessionController: PlayerSessionController
@@ -475,7 +474,7 @@ private class GameControllerHarness(
     }
 
     private fun activeSession(): PlayerSessionController =
-        controller.activeSessionState.value ?: error("GameController is not ready")
+        controller.state.value.activeSession ?: error("GameController is not ready")
 }
 
 private fun handoffClientGameService(): ClientGameService {
@@ -587,7 +586,13 @@ private class TestGameEventSink(
         playerId: String,
         steps: List<GameViewStep>,
     ) {
-        eventBus.publish(ResetEvent(playerId, steps))
+        eventBus.publish(
+            RecoveryEvent(
+                playerId = playerId,
+                steps = steps,
+                message = "Recovered test state.",
+            )
+        )
     }
 }
 

@@ -25,18 +25,19 @@ internal fun GameRoute(
             navController = appContext.navController,
         )
     }
-    val joinError by gameController.joinErrorState.collectAsState()
-    val sessionController by gameController.activeSessionState.collectAsState()
-    if (joinError != null) {
+    val gameUiState by gameController.state.collectAsState()
+    val activeSession = gameUiState.activeSession
+    val message = gameUiState.message
+    if (activeSession == null && message != null) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            Text(joinError ?: "Failed to join game")
+            Text(message.message)
         }
         return
     }
-    if (sessionController == null) {
+    if (activeSession == null) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
@@ -45,7 +46,6 @@ internal fun GameRoute(
         }
         return
     }
-    val activeSession = sessionController ?: return
     val sessionState by activeSession.state.collectAsState()
     val mapConfig = sessionState.mapConfig
     val controllerKey = "game:$gameId:${playerIds.joinToString(",")}"
@@ -53,7 +53,7 @@ internal fun GameRoute(
         MapController(activeSession, mapConfig, clientGameService.eventBus)
     }
     val hudController = viewModel(key = "$controllerKey:hud") {
-        HudController(activeSession, mapController, mapConfig, clientGameService.eventBus)
+        HudController(activeSession, mapController, mapConfig)
     }
     LaunchedEffect(activeSession, mapController, hudController) {
         mapController.attachSession(activeSession)
@@ -66,4 +66,16 @@ internal fun GameRoute(
         hudController = hudController,
         onExit = gameController::exit,
     )
+    message?.let { message ->
+        AlertDialog(
+            onDismissRequest = gameController::dismissMessage,
+            title = { Text(message.title) },
+            text = { Text(message.message) },
+            confirmButton = {
+                TextButton(onClick = gameController::dismissMessage) {
+                    Text("OK")
+                }
+            },
+        )
+    }
 }

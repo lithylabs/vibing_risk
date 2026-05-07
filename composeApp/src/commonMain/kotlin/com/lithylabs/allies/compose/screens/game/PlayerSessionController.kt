@@ -22,6 +22,7 @@ interface PlayerSessionController : PlayerUpdateListener {
     fun replayToLatest()
     fun skipToLatest()
     fun setPlaybackSpeed(playbackSpeed: PlaybackSpeed)
+    fun clearPendingAction()
     fun dispose()
 }
 
@@ -194,6 +195,10 @@ class PlayerSessionControllerImpl(
 
     override fun setPlaybackSpeed(playbackSpeed: PlaybackSpeed) {
         _state.update { it.copy(playbackSpeed = playbackSpeed) }
+    }
+
+    override fun clearPendingAction() {
+        _state.update { it.copy(isActionPending = false) }
     }
 
     override fun dispose() {

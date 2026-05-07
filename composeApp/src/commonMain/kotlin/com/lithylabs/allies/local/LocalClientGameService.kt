@@ -70,13 +70,21 @@ class LocalClientGameService(
 
     override suspend fun submitAction(gameId: String, action: GameAction): GameAction? {
         val game = requireGame(gameId)
-        val submitResult = GameMgr.submitAction(
-            existingSteps = game.steps,
-            mapConfig = game.mapConfig,
-            gameId = gameId,
-            action = action,
-            continueAiTurns = true,
-        )
+        val submitResult = runCatching {
+            GameMgr.submitAction(
+                existingSteps = game.steps,
+                mapConfig = game.mapConfig,
+                gameId = gameId,
+                action = action,
+                continueAiTurns = true,
+            )
+        }.getOrElse { error ->
+            recoverFromSubmitError(
+                game = game,
+                error = error,
+            )
+            return null
+        }
         val actionStep = submitResult.actionStep
         val aiSteps = submitResult.aiSteps
         val newSteps = listOf(actionStep) + aiSteps
@@ -112,6 +120,28 @@ class LocalClientGameService(
     private fun requireGame(gameId: String): LocalGameHandle =
         activeGame?.takeIf { it.gameId == gameId }
             ?: error("Local game $gameId was not found")
+
+    private fun recoverFromSubmitError(
+        game: LocalGameHandle,
+        error: Throwable,
+    ) {
+        val joinedConnection = joinedGame?.takeIf { it.gameId == game.gameId } ?: return
+        val errorCode = (error as? ErrorCodeException)?.errorCode?.code
+        val message = error.message ?: "Action failed. Your game state was refreshed."
+        GameMgr.toPlayerUpdates(
+            steps = game.steps,
+            playerIds = joinedConnection.playerIds,
+        ).forEach { update ->
+            eventBus.publish(
+                RecoveryEvent(
+                    playerId = update.playerId,
+                    steps = update.steps,
+                    message = message,
+                    errorCode = errorCode,
+                )
+            )
+        }
+    }
 
     private fun publishSteps(
         playerIds: List<String>,
