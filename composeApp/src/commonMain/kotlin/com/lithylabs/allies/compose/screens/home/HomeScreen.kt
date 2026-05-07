@@ -63,11 +63,12 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         ) {
             Text(
-                text = "Allies",
+                text = "Vibing Risk",
                 style = MaterialTheme.typography.headlineMedium,
             )
             Text(
-                text = "Pick your preferred flavor of geopolitical regret.",
+                text = "A turn-based strategy game inspired by classic world conquest, built for local play and online matches.",
+                modifier = Modifier.widthIn(max = 420.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
