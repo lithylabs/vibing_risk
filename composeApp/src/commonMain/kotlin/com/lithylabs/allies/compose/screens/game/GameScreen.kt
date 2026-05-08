@@ -53,14 +53,18 @@ fun GameScreen(
     var outcomeOverlay by remember(worldMap, gameView.players) {
         mutableStateOf<GameOutcomeOverlayState?>(null)
     }
-    var showCardDialog by remember(worldMap, gameView.players) {
+    var showPlayerTurnDialog by remember(worldMap, gameView.players) {
         mutableStateOf(false)
+    }
+    var acknowledgedTurnIndex by remember(worldMap, gameView.players) {
+        mutableStateOf<Int?>(null)
     }
     var minimumUserScaleFactor by remember(worldMap) {
         mutableFloatStateOf(GameViewportConfig.MINIMUM_SCALE_FACTOR)
     }
     val currentPlayerCards = GameLogic.currentPlayerCards(gameView)
     val hasValidCardTrade = GameLogic.firstTradeableSet(currentPlayerCards) != null
+    val currentPlayerColor = Color(PlayerColorPalettes.colorsFor(gameView.playerById.getValue(currentState.playerId)).baseArgb)
     val textMeasurer = rememberTextMeasurer()
     val worldMapScene = remember(worldMap, textMeasurer) {
         WorldMapScene(
@@ -178,6 +182,17 @@ fun GameScreen(
 
     val inputEnabled = sessionState.inputEnabled
 
+    LaunchedEffect(inputEnabled, currentState.phase, currentState.turnIndex, currentState.playerId) {
+        if (
+            inputEnabled &&
+            currentState.phase == TurnPhase.Draft &&
+            acknowledgedTurnIndex != currentState.turnIndex
+        ) {
+            showPlayerTurnDialog = true
+            acknowledgedTurnIndex = currentState.turnIndex
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -194,7 +209,7 @@ fun GameScreen(
         )
         TurnOverlay(
             currentState = currentState,
-            playerColor = Color(PlayerColorPalettes.colorsFor(gameView.playerById.getValue(currentState.playerId)).baseArgb),
+            playerColor = currentPlayerColor,
             modifier = Modifier.align(Alignment.TopCenter),
             enabled = inputEnabled,
             onTransition = { hudController.endPhase() },
@@ -239,7 +254,7 @@ fun GameScreen(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 76.dp, end = 12.dp),
-            onClick = { showCardDialog = true },
+            onClick = { showPlayerTurnDialog = true },
         )
         hudState.combatOverlay?.let { combatOverlayState ->
             CombatOverlay(
@@ -288,14 +303,16 @@ fun GameScreen(
             )
         }
     }
-    if (showCardDialog) {
-        CardDialog(
+    if (showPlayerTurnDialog) {
+        PlayerTurnDialog(
             cards = currentPlayerCards,
             mapConfig = worldMap,
+            playerColor = currentPlayerColor,
+            troopGain = currentState.resourceGain,
             nextTradeBonus = gameView.nextCardTradeBonus,
             phase = currentState.phase,
             inputEnabled = inputEnabled,
-            onDismiss = { showCardDialog = false },
+            onDismiss = { showPlayerTurnDialog = false },
             onTrade = { cards -> hudController.tradeCards(cards) },
         )
     }

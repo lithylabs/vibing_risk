@@ -40,9 +40,11 @@ internal fun CardButton(
 }
 
 @Composable
-internal fun CardDialog(
+internal fun PlayerTurnDialog(
     cards: List<RiskCard>,
     mapConfig: MapConfig,
+    playerColor: Color,
+    troopGain: Int,
     nextTradeBonus: Int,
     phase: TurnPhase,
     inputEnabled: Boolean,
@@ -55,8 +57,12 @@ internal fun CardDialog(
     val canTradeSelection = inputEnabled &&
         phase == TurnPhase.Draft &&
         GameLogic.canTradeCards(selectedCards)
+    val mustTradeCards = phase == TurnPhase.Draft &&
+        cards.size >= GameLogic.FORCED_CARD_TRADE_HAND_SIZE
+    val canDismiss = !mustTradeCards
+    val hasTradeAvailable = GameLogic.firstTradeableSet(cards) != null
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = { if (canDismiss) onDismiss() }) {
         Surface(
             modifier = Modifier
                 .widthIn(min = 320.dp, max = 560.dp)
@@ -67,33 +73,66 @@ internal fun CardDialog(
             tonalElevation = 6.dp,
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(playerColor)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Your Turn",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = readableContentColor(playerColor),
+                    )
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column {
                         Text(
-                            text = "Cards ${cards.size}",
+                            text = "Draft troops",
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            text = "+$nextTradeBonus troops",
+                            text = "You received $troopGain troops.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = onDismiss) {
+                    TextButton(
+                        onClick = onDismiss,
+                        enabled = canDismiss,
+                    ) {
                         Text("Close")
                     }
                 }
 
+                Text(
+                    text = cardAvailabilityMessage(
+                        cardCount = cards.size,
+                        hasValidTrade = hasTradeAvailable,
+                        mustTradeCards = mustTradeCards,
+                    ),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cardAvailabilityColor(
+                        hasValidTrade = hasTradeAvailable,
+                        mustTradeCards = mustTradeCards,
+                    ),
+                )
+
                 if (cards.isEmpty()) {
                     Text(
                         text = "No cards",
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 } else {
@@ -101,7 +140,8 @@ internal fun CardDialog(
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .verticalScroll(rememberScrollState())
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         cards.chunked(3).forEach { rowCards ->
@@ -140,13 +180,50 @@ internal fun CardDialog(
                         onTrade(selectedCards)
                         onDismiss()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
                 ) {
                     Text(if (cards.size >= GameLogic.FORCED_CARD_TRADE_HAND_SIZE) "Trade required" else "Trade")
+                }
+                Button(
+                    enabled = canDismiss,
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                ) {
+                    Text("OK")
                 }
             }
         }
     }
+}
+
+private fun cardAvailabilityMessage(
+    cardCount: Int,
+    hasValidTrade: Boolean,
+    mustTradeCards: Boolean,
+): String = when {
+    mustTradeCards -> "You have $cardCount cards. Trade cards before continuing."
+    hasValidTrade -> "You have $cardCount cards available. A card trade is available."
+    cardCount > 0 -> "You have $cardCount cards available."
+    else -> "No cards are available."
+}
+
+@Composable
+private fun cardAvailabilityColor(
+    hasValidTrade: Boolean,
+    mustTradeCards: Boolean,
+): Color = when {
+    mustTradeCards -> MaterialTheme.colorScheme.error
+    hasValidTrade -> Color(0xFF2E7D32)
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+private fun readableContentColor(background: Color): Color {
+    val luminance = (0.299f * background.red) + (0.587f * background.green) + (0.114f * background.blue)
+    return if (luminance > 0.55f) Color.Black else Color.White
 }
 
 @Composable
