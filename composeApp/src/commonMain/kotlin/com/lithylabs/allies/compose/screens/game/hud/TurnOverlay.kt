@@ -41,12 +41,6 @@ internal fun TurnOverlay(
                 text = currentState.phase.name,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            if (currentState.phase == TurnPhase.Draft) {
-                Text(
-                    text = "Resources ${currentState.resources}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
         }
     }
 }

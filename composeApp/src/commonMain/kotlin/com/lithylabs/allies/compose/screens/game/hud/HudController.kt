@@ -70,16 +70,8 @@ class HudController(
         val latestAttack = latestConqueredAttack(sessionState)
         if (latestAttack != null) {
             val movableTroops = latestAttack.attackerTroops - latestAttack.attackerLosses
-            val movedTroops = value.coerceIn(1, movableTroops - 1)
-            sessionController.submitAction(
-                GameAction.AdjustAttackMove(
-                    actionIndex = sessionState.latestActionIndex + 1,
-                    attackerCountry = latestAttack.attackerCountry,
-                    defenderCountry = latestAttack.defenderCountry,
-                    remainingTroops = movableTroops - movedTroops,
-                    movedTroops = movedTroops,
-                )
-            )
+            mapController.setTroopSliderValue(value.coerceIn(1, movableTroops - 1))
+            return
         }
 
         if (sessionState.currentState.phase == TurnPhase.Draft) {
@@ -113,6 +105,50 @@ class HudController(
         }
 
         mapController.setTroopSliderValue(value)
+    }
+
+    fun attackSelectedTarget() {
+        val sessionState = sessionController.state.value
+        if (!sessionState.inputEnabled || sessionState.currentState.phase != TurnPhase.Attack) {
+            return
+        }
+        val mapState = mapController.mapStateValue
+        val attackerCountry = mapState.selectedCountry ?: return
+        val defenderCountry = mapState.targetCountry ?: return
+        sessionController.submitAction(
+            GameAction.AttackCountry(
+                actionIndex = sessionState.latestActionIndex + 1,
+                attackerCountry = attackerCountry,
+                defenderCountry = defenderCountry,
+            )
+        )
+    }
+
+    fun submitAttackMove() {
+        val sessionState = sessionController.state.value
+        if (!sessionState.inputEnabled || sessionState.currentState.phase != TurnPhase.Attack) {
+            return
+        }
+        val latestAttack = latestConqueredAttack(sessionState) ?: return
+        val movableTroops = latestAttack.attackerTroops - latestAttack.attackerLosses
+        if (movableTroops <= 1) {
+            return
+        }
+        val movedTroops = mapController.mapStateValue.troopSliderValue.coerceIn(1, movableTroops - 1)
+        val latestMove = latestConqueredTroopMove(sessionState, latestAttack)
+        val currentMovedTroops = latestMove?.movedTroops ?: latestAttack.movedTroops
+        if (movedTroops == currentMovedTroops) {
+            return
+        }
+        sessionController.submitAction(
+            GameAction.AdjustAttackMove(
+                actionIndex = sessionState.latestActionIndex + 1,
+                attackerCountry = latestAttack.attackerCountry,
+                defenderCountry = latestAttack.defenderCountry,
+                remainingTroops = movableTroops - movedTroops,
+                movedTroops = movedTroops,
+            )
+        )
     }
 
     fun submitFortify() {
@@ -196,9 +232,12 @@ class HudController(
 
         val latestAction = displayedActions(sessionState).lastOrNull()
         if (latestAction is GameAction.AttackCountry) {
+            val previousView = previousViewBeforeAction(sessionState, latestAction.actionIndex)
             return CombatOverlayState.Result(
                 attackerCountryName = countryLabel(latestAction.attackerCountry),
                 defenderCountryName = countryLabel(latestAction.defenderCountry),
+                attackerPlayerId = previousView?.map?.get(latestAction.attackerCountry)?.ownerId,
+                defenderPlayerId = previousView?.map?.get(latestAction.defenderCountry)?.ownerId,
                 attackerWon = latestAction.conquered,
                 percentWin = latestAction.winProbability * 100.0,
                 attackerLosses = latestAction.attackerLosses,
@@ -242,7 +281,7 @@ class HudController(
                     label = "Move troops",
                     min = 1,
                     max = maxTroops,
-                    value = (latestMove?.movedTroops ?: conqueredAttack.movedTroops).coerceIn(1, maxTroops),
+                    value = (latestMove?.movedTroops ?: mapState.troopSliderValue).coerceIn(1, maxTroops),
                 )
             }
         }
@@ -352,4 +391,12 @@ class HudController(
         sessionState.allStepsReference
             .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
             .map(GameViewStep::action)
+
+    private fun previousViewBeforeAction(
+        sessionState: PlayerSessionUiState,
+        actionIndex: Int,
+    ): GameView? =
+        sessionState.allStepsReference
+            .lastOrNull { step -> step.action.actionIndex < actionIndex }
+            ?.view
 }

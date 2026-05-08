@@ -113,6 +113,9 @@ object UiLogic {
 
         val selectedCountry = uiState.selectedCountry
         if (selectedCountry == null || selectedCountry == country) {
+            if (countryState.troopCount <= 1) {
+                return UiLogicResult(uiState)
+            }
             return UiLogicResult(
                 uiState = uiState.copy(
                     selectedCountry = country,
@@ -124,6 +127,9 @@ object UiLogic {
 
         val selectedCountryState = currentState.map.getValue(selectedCountry)
         if (selectedCountryState.ownerId != currentState.playerId || selectedCountryState.troopCount <= 1) {
+            if (countryState.troopCount <= 1) {
+                return UiLogicResult(uiState)
+            }
             return UiLogicResult(
                 uiState = uiState.copy(
                     selectedCountry = country,
@@ -138,6 +144,9 @@ object UiLogic {
             sourceCountry = selectedCountry,
         )
         if (country !in connectedOwnedCountryIds) {
+            if (countryState.troopCount <= 1) {
+                return UiLogicResult(uiState)
+            }
             return UiLogicResult(
                 uiState = uiState.copy(
                     selectedCountry = country,

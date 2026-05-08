@@ -329,6 +329,8 @@ fun GameScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 onPhaseTransition = ::requestPhaseTransition,
                 onTroopSliderChange = hudController::changeTroopSlider,
+                onAttack = hudController::attackSelectedTarget,
+                onSubmitAttackMove = hudController::submitAttackMove,
                 onFortify = hudController::submitFortify,
                 onCancelFortify = hudController::cancelFortify,
                 onEndTurn = hudController::endPhase,

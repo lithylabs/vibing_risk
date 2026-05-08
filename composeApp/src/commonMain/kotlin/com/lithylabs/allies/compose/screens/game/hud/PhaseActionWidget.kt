@@ -26,6 +26,8 @@ internal fun PhaseActionWidget(
     modifier: Modifier = Modifier,
     onPhaseTransition: () -> Unit,
     onTroopSliderChange: (Int) -> Unit,
+    onAttack: () -> Unit,
+    onSubmitAttackMove: () -> Unit,
     onFortify: () -> Unit,
     onCancelFortify: () -> Unit,
     onEndTurn: () -> Unit,
@@ -61,6 +63,8 @@ internal fun PhaseActionWidget(
                     troopSlider = troopSlider,
                     combatOverlay = combatOverlay,
                     onTroopSliderChange = onTroopSliderChange,
+                    onAttack = onAttack,
+                    onSubmitAttackMove = onSubmitAttackMove,
                     onFortify = onFortify,
                     onCancelFortify = onCancelFortify,
                     onEndTurn = onEndTurn,
@@ -159,6 +163,8 @@ private fun PhaseBody(
     troopSlider: ClientTroopSlider?,
     combatOverlay: CombatOverlayState?,
     onTroopSliderChange: (Int) -> Unit,
+    onAttack: () -> Unit,
+    onSubmitAttackMove: () -> Unit,
     onFortify: () -> Unit,
     onCancelFortify: () -> Unit,
     onEndTurn: () -> Unit,
@@ -172,15 +178,20 @@ private fun PhaseBody(
         )
 
         TurnPhase.Attack -> AttackBody(
+            currentState = currentState,
             mapState = mapState,
             mapConfig = mapConfig,
             troopSlider = troopSlider,
             combatOverlay = combatOverlay,
             onTroopSliderChange = onTroopSliderChange,
+            onAttack = onAttack,
+            onSubmitAttackMove = onSubmitAttackMove,
         )
 
         TurnPhase.Fortify -> FortifyBody(
+            currentState = currentState,
             mapState = mapState,
+            mapConfig = mapConfig,
             troopSlider = troopSlider,
             onTroopSliderChange = onTroopSliderChange,
             onFortify = onFortify,
@@ -208,8 +219,9 @@ private fun DraftBody(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AvailableTroopsPanel(
-            resources = currentState.resources,
+        CountPanel(
+            label = "Available Troops",
+            value = currentState.resources.toString(),
             modifier = Modifier.weight(1f),
         )
         Box(
@@ -248,8 +260,9 @@ private fun DraftBody(
 }
 
 @Composable
-private fun AvailableTroopsPanel(
-    resources: Int,
+private fun CountPanel(
+    label: String,
+    value: String,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -263,7 +276,7 @@ private fun AvailableTroopsPanel(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "Available Troops",
+                text = label,
                 style = MaterialTheme.typography.labelMedium,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -277,9 +290,10 @@ private fun AvailableTroopsPanel(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = resources.toString(),
+                text = value,
                 style = MaterialTheme.typography.displaySmall,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -359,89 +373,564 @@ private fun DraftDefaultEditor(
 
 @Composable
 private fun AttackBody(
+    currentState: GameView,
     mapState: MapUiState,
     mapConfig: MapConfig,
     troopSlider: ClientTroopSlider?,
     combatOverlay: CombatOverlayState?,
     onTroopSliderChange: (Int) -> Unit,
+    onAttack: () -> Unit,
+    onSubmitAttackMove: () -> Unit,
 ) {
+    var isSplittingTroops by remember { mutableStateOf(false) }
+    val attackerCountry = mapState.selectedCountry
+    val targetCountry = mapState.targetCountry
+    val attackerState = attackerCountry?.let(currentState.map::get)
+    val targetState = targetCountry?.let(currentState.map::get)
     when {
-        troopSlider != null -> CompactTroopSlider(
-            state = troopSlider,
-            onValueChange = onTroopSliderChange,
+        combatOverlay is CombatOverlayState.Result && !isSplittingTroops -> {
+            AttackResultBody(
+                currentState = currentState,
+                result = combatOverlay,
+                canSplitTroops = troopSlider != null,
+                onSplitTroops = { isSplittingTroops = true },
+            )
+        }
+
+        isSplittingTroops && troopSlider != null -> {
+            AttackSplitTroopsBody(
+                troopSlider = troopSlider,
+                onTroopSliderChange = onTroopSliderChange,
+                onSubmitAttackMove = {
+                    isSplittingTroops = false
+                    onSubmitAttackMove()
+                },
+            )
+        }
+
+        attackerCountry == null || attackerState == null -> {
+            isSplittingTroops = false
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = "Select country to attack with",
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "Or click fortify to move to next phase.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+
+        targetCountry == null || targetState == null -> AttackSourceBody(
+            attackerCountry = attackerCountry,
+            attackerTroops = attackerState.troopCount,
+            mapConfig = mapConfig,
         )
 
-        combatOverlay != null -> CombatContent(state = combatOverlay)
-
-        mapState.selectedCountry == null -> InstructionContent(
-            title = "Choose attacker",
-            text = "Select one of your countries with more than one troop.",
-        )
-
-        mapState.targetCountry == null -> InstructionContent(
-            title = "Choose target",
-            text = "Select an adjacent enemy country from ${countryLabel(mapConfig, mapState.selectedCountry)}.",
-        )
-
-        else -> InstructionContent(
-            title = "Attack",
-            text = "Review the selected countries on the map.",
+        else -> AttackTargetBody(
+            attackerCountry = attackerCountry,
+            attackerTroops = attackerState.troopCount,
+            targetCountry = targetCountry,
+            targetTroops = targetState.troopCount,
+            mapConfig = mapConfig,
+            combatOverlay = combatOverlay,
+            onAttack = onAttack,
         )
     }
 }
 
 @Composable
-private fun FortifyBody(
-    mapState: MapUiState,
-    troopSlider: ClientTroopSlider?,
-    onTroopSliderChange: (Int) -> Unit,
-    onFortify: () -> Unit,
-    onCancelFortify: () -> Unit,
-    onEndTurn: () -> Unit,
+private fun AttackResultBody(
+    currentState: GameView,
+    result: CombatOverlayState.Result,
+    canSplitTroops: Boolean,
+    onSplitTroops: () -> Unit,
 ) {
-    val hasFortifyTarget = mapState.selectedCountry != null && mapState.targetCountry != null
+    val attackerPalette = result.attackerPlayerId
+        ?.let(currentState.playerById::get)
+        ?.let(PlayerColorPalettes::colorsFor)
+    val defenderPalette = result.defenderPlayerId
+        ?.let(currentState.playerById::get)
+        ?.let(PlayerColorPalettes::colorsFor)
+    Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = if (result.attackerWon) "Win" else "Loss",
+                style = MaterialTheme.typography.titleSmall,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LossColumn(
+                    countryName = result.attackerCountryName,
+                    lossCount = result.attackerLosses,
+                    backgroundColor = attackerPalette?.let { Color(it.baseArgb) },
+                    contentColor = attackerPalette?.let { Color(it.textArgb) },
+                    modifier = Modifier.weight(1f),
+                )
+                LossColumn(
+                    countryName = result.defenderCountryName,
+                    lossCount = result.defenderLosses,
+                    backgroundColor = defenderPalette?.let { Color(it.baseArgb) },
+                    contentColor = defenderPalette?.let { Color(it.textArgb) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "Select another country to attack.",
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (canSplitTroops) {
+                Button(
+                    onClick = onSplitTroops,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text("Split Troops")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LossColumn(
+    countryName: String,
+    lossCount: Int,
+    backgroundColor: Color?,
+    contentColor: Color?,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .background(
+                color = backgroundColor ?: MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.extraSmall,
+            )
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        val resolvedContentColor = contentColor ?: MaterialTheme.colorScheme.onSurfaceVariant
+        Text(
+            text = countryName,
+            style = MaterialTheme.typography.bodySmall,
+            color = resolvedContentColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = "-$lossCount",
+            style = MaterialTheme.typography.titleMedium,
+            color = resolvedContentColor,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun AttackSplitTroopsBody(
+    troopSlider: ClientTroopSlider,
+    onTroopSliderChange: (Int) -> Unit,
+    onSubmitAttackMove: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.weight(1f)) {
-            if (troopSlider != null) {
-                CompactTroopSlider(
-                    state = troopSlider,
-                    onValueChange = onTroopSliderChange,
+            CompactTroopSlider(
+                state = troopSlider,
+                onValueChange = onTroopSliderChange,
+            )
+        }
+        Button(
+            onClick = onSubmitAttackMove,
+            modifier = Modifier
+                .width(92.dp)
+                .height(34.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        ) {
+            Text("OK")
+        }
+    }
+}
+
+@Composable
+private fun AttackSourceBody(
+    attackerCountry: String,
+    attackerTroops: Int,
+    mapConfig: MapConfig,
+) {
+    Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CountPanel(
+            label = countryLabel(mapConfig, attackerCountry),
+            value = attackerTroops.toString(),
+            modifier = Modifier.weight(1f),
+        )
+        Column(
+            modifier = Modifier.weight(2f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = "Select target country to get stats.",
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = "Double click to attack quickly",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AttackTargetBody(
+    attackerCountry: String,
+    attackerTroops: Int,
+    targetCountry: String,
+    targetTroops: Int,
+    mapConfig: MapConfig,
+    combatOverlay: CombatOverlayState?,
+    onAttack: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CountPanel(
+            label = countryLabel(mapConfig, attackerCountry),
+            value = attackerTroops.toString(),
+            modifier = Modifier.weight(1f),
+        )
+        CountPanel(
+            label = countryLabel(mapConfig, targetCountry),
+            value = targetTroops.toString(),
+            modifier = Modifier.weight(1f),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            AttackStatsSummary(combatOverlay)
+            Button(
+                onClick = onAttack,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text("Attack")
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttackStatsSummary(combatOverlay: CombatOverlayState?) {
+    when (combatOverlay) {
+        is CombatOverlayState.Odds -> {
+            CompactStatRow(label = "Win", value = percentText(combatOverlay.percentWin))
+        }
+
+        is CombatOverlayState.Result -> {
+            CompactStatRow(label = "Result", value = if (combatOverlay.attackerWon) "Won" else "Lost")
+            CompactStatRow(label = "Win", value = percentText(combatOverlay.percentWin))
+        }
+
+        null -> Text(
+            text = "Stats unavailable",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun FortifyBody(
+    currentState: GameView,
+    mapState: MapUiState,
+    mapConfig: MapConfig,
+    troopSlider: ClientTroopSlider?,
+    onTroopSliderChange: (Int) -> Unit,
+    onFortify: () -> Unit,
+    onCancelFortify: () -> Unit,
+    onEndTurn: () -> Unit,
+) {
+    var isSplittingTroops by remember { mutableStateOf(false) }
+    val sourceCountry = mapState.selectedCountry
+    val targetCountry = mapState.targetCountry
+    val sourceState = sourceCountry?.let(currentState.map::get)
+    val targetState = targetCountry?.let(currentState.map::get)
+    when {
+        sourceCountry == null || sourceState == null -> {
+            isSplittingTroops = false
+            FortifyNoSelectionBody(onEndTurn = onEndTurn)
+        }
+
+        targetCountry == null || targetState == null -> {
+            isSplittingTroops = false
+            FortifySourceBody(
+                sourceCountry = sourceCountry,
+                movableTroops = (sourceState.troopCount - 1).coerceAtLeast(0),
+                mapConfig = mapConfig,
+                onCancelFortify = onCancelFortify,
+            )
+        }
+
+        isSplittingTroops && troopSlider != null -> FortifySplitTroopsBody(
+            troopSlider = troopSlider,
+            onTroopSliderChange = onTroopSliderChange,
+            onCancelSplit = { isSplittingTroops = false },
+            onSubmitFortify = {
+                isSplittingTroops = false
+                onFortify()
+            },
+        )
+
+        else -> FortifyTargetBody(
+            sourceCountry = sourceCountry,
+            targetCountry = targetCountry,
+            mapConfig = mapConfig,
+            movingTroops = troopSlider?.value ?: mapState.troopSliderValue,
+            canSplitTroops = (troopSlider?.max ?: 1) > 1,
+            onSplitTroops = { isSplittingTroops = true },
+            onCancelFortify = onCancelFortify,
+            onFortify = onFortify,
+        )
+    }
+}
+
+@Composable
+private fun FortifyNoSelectionBody(
+    onEndTurn: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = "Select country with at least 2 troops to fortify from",
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Button(
+            onClick = onEndTurn,
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .height(34.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+        ) {
+            Text("End Turn")
+        }
+    }
+}
+
+@Composable
+private fun FortifySourceBody(
+    sourceCountry: String,
+    movableTroops: Int,
+    mapConfig: MapConfig,
+    onCancelFortify: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CountPanel(
+            label = countryLabel(mapConfig, sourceCountry),
+            value = movableTroops.toString(),
+            modifier = Modifier.weight(1f),
+        )
+        Column(
+            modifier = Modifier.weight(2f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "Select country to fortify to.",
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            OutlinedButton(
+                onClick = onCancelFortify,
+                modifier = Modifier.height(34.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            ) {
+                Text("Cancel")
+            }
+        }
+    }
+}
+
+@Composable
+private fun FortifyTargetBody(
+    sourceCountry: String,
+    targetCountry: String,
+    mapConfig: MapConfig,
+    movingTroops: Int,
+    canSplitTroops: Boolean,
+    onSplitTroops: () -> Unit,
+    onCancelFortify: () -> Unit,
+    onFortify: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(2f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "Fortify ${countryLabel(mapConfig, sourceCountry)} -> ${countryLabel(mapConfig, targetCountry)}",
+                style = MaterialTheme.typography.titleSmall,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = movingTroops.toString(),
+                    style = MaterialTheme.typography.displaySmall,
+                    maxLines = 1,
                 )
-            } else {
-                InstructionContent(
-                    title = "Fortify or end turn",
-                    text = "Select a country to fortify, or end your turn.",
-                )
+                if (canSplitTroops) {
+                    Button(
+                        onClick = onSplitTroops,
+                        modifier = Modifier.height(34.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    ) {
+                        Text("Split Troops")
+                    }
+                }
             }
         }
         Column(
-            modifier = Modifier.width(132.dp),
+            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (mapState.selectedCountry != null) {
-                OutlinedButton(
-                    onClick = onCancelFortify,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(34.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                ) {
-                    Text("Cancel")
-                }
+            OutlinedButton(
+                onClick = onCancelFortify,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text("Cancel")
             }
             Button(
-                onClick = if (hasFortifyTarget) onFortify else onEndTurn,
+                onClick = onFortify,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(34.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             ) {
                 Text(
-                    text = if (hasFortifyTarget) "Fortify" else "End Turn",
+                    text = "Fortify",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FortifySplitTroopsBody(
+    troopSlider: ClientTroopSlider,
+    onTroopSliderChange: (Int) -> Unit,
+    onCancelSplit: () -> Unit,
+    onSubmitFortify: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            CompactTroopSlider(
+                state = troopSlider,
+                onValueChange = onTroopSliderChange,
+            )
+        }
+        Column(
+            modifier = Modifier.width(92.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedButton(
+                onClick = onCancelSplit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text("Cancel")
+            }
+            Button(
+                onClick = onSubmitFortify,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    text = "Fortify",
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -499,29 +988,32 @@ private fun CompactTroopSlider(
 }
 
 @Composable
-private fun InstructionContent(
-    title: String,
-    text: String,
+private fun CompactStatRow(
+    label: String,
+    value: String,
 ) {
-    Column(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = text,
+            text = value,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
+
+private fun percentText(value: Double): String =
+    "${value.roundToInt()}%"
 
 private fun countryLabel(
     mapConfig: MapConfig,

@@ -108,6 +108,30 @@ class UiLogicTest {
     }
 
     @Test
+    fun `fortify does not select source country with one troop`() {
+        val gameState = testGameState(
+            countries = testCountries() + ("a" to CountryState(ownerId = "0", troopCount = 1)),
+            actions = listOf(
+                GameAction.EndDraft(actionIndex = 0),
+                GameAction.EndAttack(actionIndex = 1),
+            ),
+            startingResources = 0,
+        )
+        val currentState = GameMgr.convertToView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
+
+        val result = UiLogic.clickCountry(
+            uiState = UiState(),
+            currentState = currentState,
+            mapConfig = testMapConfig(),
+            country = "a",
+            actionIndex = 2,
+        )
+
+        assertEquals(UiState(), result.uiState)
+        assertNull(result.action)
+    }
+
+    @Test
     fun `fortify allows countries connected through ownership`() {
         val gameState = testGameState(
             countries = linkedMapOf(

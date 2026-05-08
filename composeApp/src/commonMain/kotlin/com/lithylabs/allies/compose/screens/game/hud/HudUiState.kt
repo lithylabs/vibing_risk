@@ -21,6 +21,8 @@ sealed interface CombatOverlayState {
     data class Result(
         override val attackerCountryName: String,
         override val defenderCountryName: String,
+        val attackerPlayerId: String?,
+        val defenderPlayerId: String?,
         val attackerWon: Boolean,
         val percentWin: Double,
         val attackerLosses: Int,
