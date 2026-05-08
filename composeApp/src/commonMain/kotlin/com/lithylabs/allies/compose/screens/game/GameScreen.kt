@@ -64,7 +64,10 @@ fun GameScreen(
     }
     val currentPlayerCards = GameLogic.currentPlayerCards(gameView)
     val hasValidCardTrade = GameLogic.firstTradeableSet(currentPlayerCards) != null
-    val currentPlayerColor = Color(PlayerColorPalettes.colorsFor(gameView.playerById.getValue(currentState.playerId)).baseArgb)
+    val currentPlayerPalette = PlayerColorPalettes.colorsFor(gameView.playerById.getValue(currentState.playerId))
+    val currentPlayerColor = Color(currentPlayerPalette.baseArgb)
+    val currentPlayerDarkColor = Color(currentPlayerPalette.darkArgb)
+    val currentPlayerTextColor = Color(currentPlayerPalette.textArgb)
     val textMeasurer = rememberTextMeasurer()
     val worldMapScene = remember(worldMap, textMeasurer) {
         WorldMapScene(
@@ -210,9 +213,8 @@ fun GameScreen(
         TurnOverlay(
             currentState = currentState,
             playerColor = currentPlayerColor,
+            textColor = currentPlayerTextColor,
             modifier = Modifier.align(Alignment.TopCenter),
-            enabled = inputEnabled,
-            onTransition = { hudController.endPhase() },
         )
         Column(
             modifier = Modifier
@@ -256,12 +258,6 @@ fun GameScreen(
                 .padding(top = 76.dp, end = 12.dp),
             onClick = { showPlayerTurnDialog = true },
         )
-        hudState.combatOverlay?.let { combatOverlayState ->
-            CombatOverlay(
-                state = combatOverlayState,
-                modifier = Modifier.align(Alignment.BottomEnd),
-            )
-        }
         ZoomControls(
             onZoomIn = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_IN_FACTOR) },
             onZoomOut = {
@@ -274,14 +270,23 @@ fun GameScreen(
                 )
             },
         )
-        if (inputEnabled) hudState.troopSlider?.let {
-            TroopSliderOverlay(
-                state = it,
+        if (inputEnabled) {
+            PhaseActionWidget(
+                currentState = currentState,
+                mapState = mapState,
+                mapConfig = worldMap,
+                playerColor = currentPlayerColor,
+                playerDarkColor = currentPlayerDarkColor,
+                playerTextColor = currentPlayerTextColor,
+                troopSlider = hudState.troopSlider,
+                combatOverlay = hudState.combatOverlay,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                onValueChange = hudController::changeTroopSlider,
-                onDefaultClick = hudController::showDefaultDraftSlider,
-                onPrimaryAction = hudController::submitFortify,
-                onSecondaryAction = hudController::cancelFortify,
+                onPhaseTransition = hudController::endPhase,
+                onTroopSliderChange = hudController::changeTroopSlider,
+                onDefaultDraftClick = hudController::showDefaultDraftSlider,
+                onFortify = hudController::submitFortify,
+                onCancelFortify = hudController::cancelFortify,
+                onEndTurn = hudController::endPhase,
             )
         }
         outcomeOverlay?.let { state ->

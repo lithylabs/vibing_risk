@@ -13,21 +13,13 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 internal fun TurnOverlay(
     currentState: GameView,
     playerColor: Color,
+    textColor: Color,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onTransition: () -> Unit,
 ) {
-    val transitionLabel = when (currentState.phase) {
-        TurnPhase.Draft -> "End Draft"
-        TurnPhase.Attack -> "End Attack"
-        TurnPhase.Fortify -> "End Turn"
-    }
-    val transitionEnabled = currentState.phase != TurnPhase.Draft || currentState.resources == 0
-
     Surface(
         modifier = modifier.padding(12.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = playerColor.copy(alpha = 0.94f),
+        contentColor = textColor,
         shape = MaterialTheme.shapes.small,
         tonalElevation = 2.dp,
     ) {
@@ -39,7 +31,7 @@ internal fun TurnOverlay(
             Box(
                 modifier = Modifier
                     .size(14.dp)
-                    .background(playerColor, MaterialTheme.shapes.extraSmall),
+                    .background(textColor.copy(alpha = 0.86f), MaterialTheme.shapes.extraSmall),
             )
             Text(
                 text = currentState.playerById.getValue(currentState.playerId).name,
@@ -54,12 +46,6 @@ internal fun TurnOverlay(
                     text = "Resources ${currentState.resources}",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-            }
-            Button(
-                enabled = enabled && transitionEnabled,
-                onClick = onTransition,
-            ) {
-                Text(transitionLabel)
             }
         }
     }

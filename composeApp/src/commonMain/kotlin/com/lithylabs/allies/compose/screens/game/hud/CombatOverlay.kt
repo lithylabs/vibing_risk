@@ -8,38 +8,28 @@ import androidx.compose.ui.unit.*
 import kotlin.math.*
 
 @Composable
-internal fun CombatOverlay(
+internal fun CombatContent(
     state: CombatOverlayState,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier
-            .padding(12.dp)
-            .widthIn(min = 260.dp, max = 340.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = MaterialTheme.shapes.small,
-        tonalElevation = 2.dp,
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = when (state) {
-                    is CombatOverlayState.Odds -> "Combat odds"
-                    is CombatOverlayState.Result -> "Combat result"
-                },
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                text = "${state.attackerCountryName} -> ${state.defenderCountryName}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            when (state) {
-                is CombatOverlayState.Odds -> OddsContent(state)
-                is CombatOverlayState.Result -> ResultContent(state)
-            }
+        Text(
+            text = when (state) {
+                is CombatOverlayState.Odds -> "Combat odds"
+                is CombatOverlayState.Result -> "Combat result"
+            },
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            text = "${state.attackerCountryName} -> ${state.defenderCountryName}",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        when (state) {
+            is CombatOverlayState.Odds -> OddsContent(state)
+            is CombatOverlayState.Result -> ResultContent(state)
         }
     }
 }
