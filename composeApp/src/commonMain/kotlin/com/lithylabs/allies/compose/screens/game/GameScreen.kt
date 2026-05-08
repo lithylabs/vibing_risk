@@ -59,6 +59,15 @@ fun GameScreen(
     var acknowledgedTurnIndex by remember(worldMap, gameView.players) {
         mutableStateOf<Int?>(null)
     }
+    var transitionPrompt by remember(worldMap, gameView.players) {
+        mutableStateOf<PhaseTransitionPrompt?>(null)
+    }
+    var dismissedTransitionPromptActionIndex by remember(worldMap, gameView.players) {
+        mutableStateOf<Int?>(null)
+    }
+    val transitionPromptBaselineActionIndex by remember(worldMap, gameView.players) {
+        mutableIntStateOf(sessionState.latestActionIndex)
+    }
     var minimumUserScaleFactor by remember(worldMap) {
         mutableFloatStateOf(GameViewportConfig.MINIMUM_SCALE_FACTOR)
     }
@@ -196,6 +205,43 @@ fun GameScreen(
         }
     }
 
+    LaunchedEffect(inputEnabled, currentState.phase, currentState.resources, displayedActions) {
+        val latestAction = displayedActions.lastOrNull() as? GameAction.AdjustDraftTroops ?: return@LaunchedEffect
+        if (
+            inputEnabled &&
+            currentState.phase == TurnPhase.Draft &&
+            currentState.resources == 0 &&
+            latestAction.numberTroops > 0 &&
+            latestAction.actionIndex > transitionPromptBaselineActionIndex &&
+            latestAction.actionIndex != dismissedTransitionPromptActionIndex &&
+            transitionPrompt?.actionIndex != latestAction.actionIndex
+        ) {
+            transitionPrompt = PhaseTransitionPrompt(
+                actionIndex = latestAction.actionIndex,
+                targetPhase = TurnPhase.Attack,
+            )
+        }
+    }
+
+    fun requestPhaseTransition() {
+        transitionPrompt = when (currentState.phase) {
+            TurnPhase.Draft -> PhaseTransitionPrompt(
+                actionIndex = sessionState.latestActionIndex,
+                targetPhase = TurnPhase.Attack,
+            )
+
+            TurnPhase.Attack -> PhaseTransitionPrompt(
+                actionIndex = sessionState.latestActionIndex,
+                targetPhase = TurnPhase.Fortify,
+            )
+
+            TurnPhase.Fortify -> {
+                hudController.endPhase()
+                null
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -281,9 +327,8 @@ fun GameScreen(
                 troopSlider = hudState.troopSlider,
                 combatOverlay = hudState.combatOverlay,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                onPhaseTransition = hudController::endPhase,
+                onPhaseTransition = ::requestPhaseTransition,
                 onTroopSliderChange = hudController::changeTroopSlider,
-                onDefaultDraftClick = hudController::showDefaultDraftSlider,
                 onFortify = hudController::submitFortify,
                 onCancelFortify = hudController::cancelFortify,
                 onEndTurn = hudController::endPhase,
@@ -319,6 +364,20 @@ fun GameScreen(
             inputEnabled = inputEnabled,
             onDismiss = { showPlayerTurnDialog = false },
             onTrade = { cards -> hudController.tradeCards(cards) },
+        )
+    }
+    transitionPrompt?.let { prompt ->
+        PhaseTransitionDialog(
+            targetPhase = prompt.targetPhase,
+            onConfirm = {
+                dismissedTransitionPromptActionIndex = prompt.actionIndex
+                transitionPrompt = null
+                hudController.endPhase()
+            },
+            onDismiss = {
+                dismissedTransitionPromptActionIndex = prompt.actionIndex
+                transitionPrompt = null
+            },
         )
     }
     hudState.notificationMessage?.let { message ->
@@ -449,3 +508,8 @@ internal fun GameView.withPendingFortifyPreview(mapState: MapUiState): GameView 
 }
 
 private fun playerLabel(playerId: String): String = "Player $playerId"
+
+private data class PhaseTransitionPrompt(
+    val actionIndex: Int,
+    val targetPhase: TurnPhase,
+)

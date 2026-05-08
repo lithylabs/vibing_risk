@@ -115,15 +115,6 @@ class HudController(
         mapController.setTroopSliderValue(value)
     }
 
-    fun showDefaultDraftSlider() {
-        val sessionState = sessionController.state.value
-        if (!sessionState.inputEnabled || sessionState.currentState.phase != TurnPhase.Draft) {
-            return
-        }
-
-        mapController.clearSelection()
-    }
-
     fun submitFortify() {
         val sessionState = sessionController.state.value
         if (mapController.pendingFortifyTarget(sessionState) == null) {

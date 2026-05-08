@@ -26,7 +26,6 @@ internal fun PhaseActionWidget(
     modifier: Modifier = Modifier,
     onPhaseTransition: () -> Unit,
     onTroopSliderChange: (Int) -> Unit,
-    onDefaultDraftClick: () -> Unit,
     onFortify: () -> Unit,
     onCancelFortify: () -> Unit,
     onEndTurn: () -> Unit,
@@ -35,7 +34,7 @@ internal fun PhaseActionWidget(
         modifier = modifier
             .padding(12.dp)
             .width(520.dp)
-            .height(244.dp),
+            .height(132.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.small,
@@ -53,7 +52,7 @@ internal fun PhaseActionWidget(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
                 PhaseBody(
                     currentState = currentState,
@@ -62,7 +61,6 @@ internal fun PhaseActionWidget(
                     troopSlider = troopSlider,
                     combatOverlay = combatOverlay,
                     onTroopSliderChange = onTroopSliderChange,
-                    onDefaultDraftClick = onDefaultDraftClick,
                     onFortify = onFortify,
                     onCancelFortify = onCancelFortify,
                     onEndTurn = onEndTurn,
@@ -84,7 +82,7 @@ private fun PhaseHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(36.dp)
             .background(playerDarkColor),
         horizontalArrangement = Arrangement.spacedBy(1.dp),
     ) {
@@ -161,7 +159,6 @@ private fun PhaseBody(
     troopSlider: ClientTroopSlider?,
     combatOverlay: CombatOverlayState?,
     onTroopSliderChange: (Int) -> Unit,
-    onDefaultDraftClick: () -> Unit,
     onFortify: () -> Unit,
     onCancelFortify: () -> Unit,
     onEndTurn: () -> Unit,
@@ -169,9 +166,9 @@ private fun PhaseBody(
     when (currentState.phase) {
         TurnPhase.Draft -> DraftBody(
             currentState = currentState,
+            mapState = mapState,
             troopSlider = troopSlider,
             onTroopSliderChange = onTroopSliderChange,
-            onDefaultDraftClick = onDefaultDraftClick,
         )
 
         TurnPhase.Attack -> AttackBody(
@@ -196,35 +193,166 @@ private fun PhaseBody(
 @Composable
 private fun DraftBody(
     currentState: GameView,
+    mapState: MapUiState,
     troopSlider: ClientTroopSlider?,
     onTroopSliderChange: (Int) -> Unit,
-    onDefaultDraftClick: () -> Unit,
 ) {
-    when {
-        troopSlider != null -> {
-            CompactTroopSlider(
-                state = troopSlider,
-                onValueChange = onTroopSliderChange,
-            )
-            if (troopSlider.defaultClickValue != null) {
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = onDefaultDraftClick,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Use default ${troopSlider.defaultClickValue}")
+    var isEditingDefault by remember { mutableStateOf(false) }
+    val selectedCountry = mapState.selectedCountry
+    val hasSelectedDraftCountry =
+        selectedCountry != null &&
+            currentState.map[selectedCountry]?.ownerId == currentState.playerId &&
+            troopSlider != null
+    Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AvailableTroopsPanel(
+            resources = currentState.resources,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier = Modifier.weight(2f),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                hasSelectedDraftCountry -> {
+                    isEditingDefault = false
+                    CompactTroopSlider(
+                        state = troopSlider,
+                        onValueChange = onTroopSliderChange,
+                    )
                 }
+
+                isEditingDefault -> DraftDefaultEditor(
+                    value = mapState.troopSliderValue.coerceIn(1, 10),
+                    onValueChange = onTroopSliderChange,
+                    onDone = { isEditingDefault = false },
+                )
+
+                currentState.resources == 0 -> DraftDefaultPrompt(
+                    text = "Select a country troops were placed on to adjust.",
+                    onEdit = { isEditingDefault = true },
+                )
+
+                else -> DraftDefaultPrompt(
+                    text = "Click a country to place ${
+                        mapState.troopSliderValue.coerceAtMost(currentState.resources).coerceAtLeast(1)
+                    } troops",
+                    onEdit = { isEditingDefault = true },
+                )
             }
         }
+    }
+}
 
-        currentState.resources == 0 -> InstructionContent(
-            title = "Draft complete",
-            text = "Choose Attack above to continue.",
+@Composable
+private fun AvailableTroopsPanel(
+    resources: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "Available Troops",
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .weight(2f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = resources.toString(),
+                style = MaterialTheme.typography.displaySmall,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DraftDefaultPrompt(
+    text: String,
+    onEdit: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        OutlinedButton(
+            onClick = onEdit,
+            modifier = Modifier.height(34.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+        ) {
+            Text("Edit")
+        }
+    }
+}
 
-        else -> InstructionContent(
-            title = "Place troops",
-            text = "Select one of your countries to draft troops there.",
+@Composable
+private fun DraftDefaultEditor(
+    value: Int,
+    onValueChange: (Int) -> Unit,
+    onDone: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Default troops per click",
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = value.toString(),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+            Button(
+                onClick = onDone,
+                modifier = Modifier.height(32.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            ) {
+                Text("OK")
+            }
+        }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { sliderValue -> onValueChange(sliderValue.roundToInt().coerceIn(1, 10)) },
+            valueRange = 1f..10f,
+            steps = 8,
         )
     }
 }
@@ -272,38 +400,51 @@ private fun FortifyBody(
     onEndTurn: () -> Unit,
 ) {
     val hasFortifyTarget = mapState.selectedCountry != null && mapState.targetCountry != null
-    Column(
+    Row(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (troopSlider != null) {
-            CompactTroopSlider(
-                state = troopSlider,
-                onValueChange = onTroopSliderChange,
-            )
-        } else {
-            InstructionContent(
-                title = "Fortify or end turn",
-                text = "Select a country with more than one troop, or end your turn.",
-            )
+        Box(modifier = Modifier.weight(1f)) {
+            if (troopSlider != null) {
+                CompactTroopSlider(
+                    state = troopSlider,
+                    onValueChange = onTroopSliderChange,
+                )
+            } else {
+                InstructionContent(
+                    title = "Fortify or end turn",
+                    text = "Select a country to fortify, or end your turn.",
+                )
+            }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
+            modifier = Modifier.width(132.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (mapState.selectedCountry != null) {
                 OutlinedButton(
                     onClick = onCancelFortify,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 ) {
                     Text("Cancel")
                 }
             }
             Button(
                 onClick = if (hasFortifyTarget) onFortify else onEndTurn,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             ) {
-                Text(if (hasFortifyTarget) "Fortify" else "End Turn")
+                Text(
+                    text = if (hasFortifyTarget) "Fortify" else "End Turn",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -313,9 +454,10 @@ private fun FortifyBody(
 private fun CompactTroopSlider(
     state: ClientTroopSlider,
     onValueChange: (Int) -> Unit,
+    onDefaultClick: (() -> Unit)? = null,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -330,10 +472,19 @@ private fun CompactTroopSlider(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (state.defaultClickValue != null && onDefaultClick != null) {
+                TextButton(
+                    onClick = onDefaultClick,
+                    modifier = Modifier.height(28.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text("Default ${state.defaultClickValue}")
+                }
+            }
             Text(
                 text = state.value.toString(),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(start = 12.dp),
+                modifier = Modifier.padding(start = 8.dp),
             )
         }
         if (state.max > state.min) {
@@ -354,16 +505,20 @@ private fun InstructionContent(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
