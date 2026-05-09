@@ -373,6 +373,7 @@ class HudController(
             .lastOrNull()
         return latestAttack
             ?.takeIf { it.conquered }
+            ?.takeIf { !it.resumedDraft }
             ?.takeIf { sessionState.currentState.phase == TurnPhase.Attack }
             ?.takeIf { mapController.mapStateValue.selectedCountry == it.defenderCountry }
     }

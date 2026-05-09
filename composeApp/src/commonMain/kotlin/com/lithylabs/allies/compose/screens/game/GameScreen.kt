@@ -59,6 +59,12 @@ fun GameScreen(
     var acknowledgedTurnIndex by remember(worldMap) {
         mutableStateOf<Int?>(null)
     }
+    var playerEliminatedDialog by remember(worldMap) {
+        mutableStateOf<PlayerEliminatedDialogState?>(null)
+    }
+    var acknowledgedEliminatedActionIndex by remember(worldMap) {
+        mutableStateOf<Int?>(null)
+    }
     var transitionPrompt by remember(worldMap, gameView.players) {
         mutableStateOf<PhaseTransitionPrompt?>(null)
     }
@@ -160,7 +166,32 @@ fun GameScreen(
         animationCoordinator.updateUiState(mapState, displayedActions)
     }
 
-    LaunchedEffect(currentState.map, localPlayerId) {
+    LaunchedEffect(displayedActions, localPlayerId) {
+        val eliminatedAttack = displayedActions
+            .filterIsInstance<GameAction.AttackCountry>()
+            .lastOrNull { action -> action.killedPlayerId != null }
+            ?: return@LaunchedEffect
+        val killedPlayerId = eliminatedAttack.killedPlayerId ?: return@LaunchedEffect
+        if (
+            eliminatedAttack.playerId == localPlayerId &&
+            eliminatedAttack.actionIndex != acknowledgedEliminatedActionIndex
+        ) {
+            playerEliminatedDialog = PlayerEliminatedDialogState.from(
+                attack = eliminatedAttack,
+                eliminatedPlayerName = gameView.playerById[killedPlayerId]?.name ?: playerLabel(killedPlayerId),
+                mapConfig = worldMap,
+                previousView = sessionState.allStepsReference
+                    .lastOrNull { step -> step.action.actionIndex < eliminatedAttack.actionIndex }
+                    ?.view,
+            )
+            acknowledgedEliminatedActionIndex = eliminatedAttack.actionIndex
+            if (eliminatedAttack.resumedDraft) {
+                acknowledgedTurnIndex = currentState.turnIndex
+            }
+        }
+    }
+
+    LaunchedEffect(currentState.map, localPlayerId, displayedActions) {
         val activePlayerIds = activePlayerIds(currentState.map)
         val eliminatedPlayerIds = previousActivePlayerIds - activePlayerIds
         previousActivePlayerIds = activePlayerIds
@@ -180,8 +211,17 @@ fun GameScreen(
 
             eliminatedPlayerIds.isNotEmpty() -> {
                 val defeatedPlayerId = eliminatedPlayerIds.first()
+                val localEliminatingAttack = displayedActions
+                    .filterIsInstance<GameAction.AttackCountry>()
+                    .lastOrNull { action ->
+                        action.playerId == localPlayerId &&
+                            action.killedPlayerId == defeatedPlayerId
+                    }
+                if (localEliminatingAttack != null) {
+                    return@LaunchedEffect
+                }
                 val overlay = GameOutcomeOverlayState.PlayerDefeated(
-                    playerLabel = playerLabel(defeatedPlayerId),
+                    playerLabel = gameView.playerById[defeatedPlayerId]?.name ?: playerLabel(defeatedPlayerId),
                 )
                 outcomeOverlay = overlay
                 delay(3_000.milliseconds)
@@ -198,6 +238,7 @@ fun GameScreen(
         if (
             inputEnabled &&
             currentState.phase == TurnPhase.Draft &&
+            playerEliminatedDialog == null &&
             acknowledgedTurnIndex != currentState.turnIndex
         ) {
             showPlayerTurnDialog = true
@@ -355,7 +396,25 @@ fun GameScreen(
             )
         }
     }
-    if (showPlayerTurnDialog) {
+    val currentPlayerEliminatedDialog = playerEliminatedDialog
+    if (currentPlayerEliminatedDialog != null) {
+        val dialogState = currentPlayerEliminatedDialog
+        val gainedCardIds = dialogState.gainedCardIds.toSet()
+        PlayerEliminatedDialog(
+            eliminatedPlayerName = dialogState.eliminatedPlayerName,
+            attackResult = dialogState.attackResult,
+            gainedCards = currentPlayerCards.filter { card -> card.id in gainedCardIds },
+            ownedCards = currentPlayerCards.filterNot { card -> card.id in gainedCardIds },
+            mapConfig = worldMap,
+            playersById = gameView.playerById,
+            playerColor = currentPlayerColor,
+            nextTradeBonus = gameView.nextCardTradeBonus,
+            phase = currentState.phase,
+            inputEnabled = inputEnabled,
+            onDismiss = { playerEliminatedDialog = null },
+            onTrade = { cards -> hudController.tradeCards(cards) },
+        )
+    } else if (showPlayerTurnDialog) {
         PlayerTurnDialog(
             cards = currentPlayerCards,
             countries = currentState.map,
@@ -463,6 +522,7 @@ internal fun GameView.withPendingConqueredTroopMovePreview(
         .filterIsInstance<GameAction.AttackCountry>()
         .lastOrNull()
         ?.takeIf { it.conquered }
+        ?.takeIf { !it.resumedDraft }
         ?.takeIf { it.defenderCountry == selectedCountry }
         ?: return this
 
@@ -513,6 +573,41 @@ internal fun GameView.withPendingFortifyPreview(mapState: MapUiState): GameView 
 }
 
 private fun playerLabel(playerId: String): String = "Player $playerId"
+
+private data class PlayerEliminatedDialogState(
+    val actionIndex: Int,
+    val eliminatedPlayerName: String,
+    val attackResult: CombatOverlayState.Result,
+    val gainedCardIds: List<String>,
+) {
+    companion object {
+        fun from(
+            attack: GameAction.AttackCountry,
+            eliminatedPlayerName: String,
+            mapConfig: MapConfig,
+            previousView: GameView?,
+        ): PlayerEliminatedDialogState = PlayerEliminatedDialogState(
+            actionIndex = attack.actionIndex,
+            eliminatedPlayerName = eliminatedPlayerName,
+            attackResult = CombatOverlayState.Result(
+                attackerCountryName = countryLabel(mapConfig, attack.attackerCountry),
+                defenderCountryName = countryLabel(mapConfig, attack.defenderCountry),
+                attackerPlayerId = previousView?.map?.get(attack.attackerCountry)?.ownerId,
+                defenderPlayerId = previousView?.map?.get(attack.defenderCountry)?.ownerId,
+                attackerWon = attack.conquered,
+                percentWin = attack.winProbability * 100.0,
+                attackerLosses = attack.attackerLosses,
+                defenderLosses = attack.defenderLosses,
+            ),
+            gainedCardIds = attack.conquestCards,
+        )
+    }
+}
+
+private fun countryLabel(
+    mapConfig: MapConfig,
+    countryId: String,
+): String = mapConfig.countries.firstOrNull { country -> country.id == countryId }?.name ?: countryId.replace('_', ' ')
 
 private data class PhaseTransitionPrompt(
     val actionIndex: Int,

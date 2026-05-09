@@ -2,15 +2,10 @@ package com.lithylabs.allies.compose.screens.game.hud
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.*
-import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.graphics.vector.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
@@ -130,48 +125,21 @@ internal fun PlayerTurnDialog(
                     },
                 )
 
-                if (visibleCards.isEmpty()) {
-                    Text(
-                        text = "No cards",
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(104.dp)
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy((-10).dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            visibleCards.forEachIndexed { index, card ->
-                                RiskCardTile(
-                                    card = card,
-                                    country = card.countryId?.let(countriesById::get),
-                                    selected = card.id in selectedCardIds,
-                                    compact = true,
-                                    modifier = Modifier
-                                        .width(68.dp)
-                                        .height(96.dp)
-                                        .zIndex(index.toFloat()),
-                                    onClick = {
-                                        selectedCardIds = if (card.id in selectedCardIds) {
-                                            selectedCardIds - card.id
-                                        } else if (canSelectCardForTrade(selectedCards, card)) {
-                                            selectedCardIds + card.id
-                                        } else {
-                                            selectedCardIds
-                                        }
-                                    },
-                                )
-                            }
+                RiskCardRow(
+                    cards = visibleCards,
+                    countriesById = countriesById,
+                    selectedCardIds = selectedCardIds,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    onCardClick = { card ->
+                        selectedCardIds = if (card.id in selectedCardIds) {
+                            selectedCardIds - card.id
+                        } else if (canSelectCardForTrade(selectedCards, card)) {
+                            selectedCardIds + card.id
+                        } else {
+                            selectedCardIds
                         }
-                    }
-                }
+                    },
+                )
 
                 Button(
                     enabled = !mustTradeCards,
@@ -190,50 +158,6 @@ internal fun PlayerTurnDialog(
             }
         }
     }
-}
-
-@Composable
-private fun CardTradeHeader(
-    nextTradeBonus: Int,
-    hasTradeAvailable: Boolean,
-    canTradeSelection: Boolean,
-    onTrade: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "Next Trade: $nextTradeBonus",
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (hasTradeAvailable) {
-            Button(
-                enabled = canTradeSelection,
-                onClick = onTrade,
-                modifier = Modifier.height(34.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-            ) {
-                Text(if (canTradeSelection) "Trade" else "Trade Available")
-            }
-        }
-    }
-}
-
-private fun canSelectCardForTrade(
-    selectedCards: List<RiskCard>,
-    candidate: RiskCard,
-): Boolean = when {
-    candidate in selectedCards -> true
-    selectedCards.size < 2 -> true
-    selectedCards.size == 2 -> GameLogic.canTradeCards(selectedCards + candidate)
-    else -> false
 }
 
 @Composable
@@ -352,117 +276,7 @@ private data class ContinentTroopBonus(
     val troops: Int,
 )
 
-private fun readableContentColor(background: Color): Color {
+internal fun readableContentColor(background: Color): Color {
     val luminance = (0.299f * background.red) + (0.587f * background.green) + (0.114f * background.blue)
     return if (luminance > 0.55f) Color.Black else Color.White
-}
-
-@Suppress("SameParameterValue")
-@Composable
-private fun RiskCardTile(
-    card: RiskCard,
-    country: MapCountryConfig?,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-    Surface(
-        modifier = modifier
-            .then(if (compact) Modifier else Modifier.aspectRatio(2.5f / 3.5f))
-            .clip(RoundedCornerShape(8.dp))
-            .border(2.dp, borderColor, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        shape = RoundedCornerShape(8.dp),
-    ) {
-        val sectionBackground = MaterialTheme.colorScheme.surface
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .background(sectionBackground),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = card.symbol.label(),
-                    style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(2f)
-                    .background(sectionBackground),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (card.symbol == RiskCardSymbol.Wild) {
-                        Text(
-                            text = "Infantry\nCavalry\nArtillery",
-                            style = MaterialTheme.typography.labelSmall,
-                            textAlign = TextAlign.Center,
-                        )
-                    } else if (country != null) {
-                        CountryPathPreview(pathData = country.path)
-                    }
-                }
-                country?.takeIf { card.symbol != RiskCardSymbol.Wild }?.let { country ->
-                    Text(
-                        text = country.name,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CountryPathPreview(pathData: String) {
-    val path = remember(pathData) { PathParser().parsePathString(pathData).toPath() }
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val bounds = path.getBounds()
-        if (bounds.width <= 0f || bounds.height <= 0f) {
-            return@Canvas
-        }
-
-        val scale = minOf(size.width / bounds.width, size.height / bounds.height)
-        val dx = (size.width - bounds.width * scale) / 2f - bounds.left * scale
-        val dy = (size.height - bounds.height * scale) / 2f - bounds.top * scale
-
-        withTransform({
-            translate(dx, dy)
-            scale(scale, scale, pivot = Offset.Zero)
-        }) {
-            drawPath(
-                path = path,
-                color = Color(0xFF8D8D8D),
-                style = Fill,
-            )
-        }
-    }
-}
-
-private fun RiskCardSymbol.label(): String = when (this) {
-    RiskCardSymbol.Infantry -> "Infantry"
-    RiskCardSymbol.Cavalry -> "Cavalry"
-    RiskCardSymbol.Artillery -> "Artillery"
-    RiskCardSymbol.Wild -> "Wild"
 }
