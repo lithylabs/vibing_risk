@@ -53,10 +53,10 @@ fun GameScreen(
     var outcomeOverlay by remember(worldMap, gameView.players) {
         mutableStateOf<GameOutcomeOverlayState?>(null)
     }
-    var showPlayerTurnDialog by remember(worldMap, gameView.players) {
+    var showPlayerTurnDialog by remember(worldMap) {
         mutableStateOf(false)
     }
-    var acknowledgedTurnIndex by remember(worldMap, gameView.players) {
+    var acknowledgedTurnIndex by remember(worldMap) {
         mutableStateOf<Int?>(null)
     }
     var transitionPrompt by remember(worldMap, gameView.players) {
@@ -358,8 +358,11 @@ fun GameScreen(
     if (showPlayerTurnDialog) {
         PlayerTurnDialog(
             cards = currentPlayerCards,
+            countries = currentState.map,
             mapConfig = worldMap,
+            playerId = currentState.playerId,
             playerColor = currentPlayerColor,
+            currentResources = currentState.resources,
             troopGain = currentState.resourceGain,
             nextTradeBonus = gameView.nextCardTradeBonus,
             phase = currentState.phase,
