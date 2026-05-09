@@ -56,6 +56,9 @@ fun GameScreen(
     var showPlayerTurnDialog by remember(worldMap) {
         mutableStateOf(false)
     }
+    var showCardsDialog by remember(worldMap) {
+        mutableStateOf(false)
+    }
     var acknowledgedTurnIndex by remember(worldMap) {
         mutableStateOf<Int?>(null)
     }
@@ -343,7 +346,7 @@ fun GameScreen(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 76.dp, end = 12.dp),
-            onClick = { showPlayerTurnDialog = true },
+            onClick = { showCardsDialog = true },
         )
         ZoomControls(
             onZoomIn = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_IN_FACTOR) },
@@ -395,6 +398,18 @@ fun GameScreen(
                 onReady = sessionController::ready,
             )
         }
+    }
+    if (showCardsDialog) {
+        CardsDialog(
+            cards = currentPlayerCards,
+            mapConfig = worldMap,
+            playerColor = currentPlayerColor,
+            nextTradeBonus = gameView.nextCardTradeBonus,
+            phase = currentState.phase,
+            inputEnabled = inputEnabled,
+            onDismiss = { showCardsDialog = false },
+            onTrade = { cards -> hudController.tradeCards(cards) },
+        )
     }
     val currentPlayerEliminatedDialog = playerEliminatedDialog
     if (currentPlayerEliminatedDialog != null) {
