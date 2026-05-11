@@ -419,12 +419,13 @@ class RemoteGameClient(
             action = latestViewStep.action,
             gameState = GameProjector.projectOptimisticState(latestViewStep.view, viewerPlayerId = playerId),
         )
-        val optimisticStep = GameRunner.previewAction(
-            latestStep = optimisticLatestStep,
+        val optimisticStep = GameRunner.submitAction(
+            existingSteps = listOf(optimisticLatestStep),
             mapConfig = resolvedMapConfig,
             gameId = gameId,
             action = action,
-        )
+            continueAiTurns = false,
+        ).actionStep
         val viewerStep = GameProjector.projectSteps(listOf(optimisticStep), playerId).single()
         clientAuthoritativeSteps += viewerStep
         return viewerStep

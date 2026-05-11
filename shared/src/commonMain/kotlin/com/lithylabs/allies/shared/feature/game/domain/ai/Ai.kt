@@ -5,10 +5,10 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.random.*
 
 interface Ai {
-    fun nextStep(
+    fun nextAction(
         gameState: GameState,
         mapConfig: MapConfig,
         random: Random = Random.Default,
         actionHistory: List<GameAction> = emptyList(),
-    ): RandomAiStep
+    ): GameAction
 }

@@ -4,7 +4,6 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
-import com.lithylabs.allies.shared.service.*
 import kotlin.random.*
 
 object RandomAi : Ai {
@@ -28,10 +27,10 @@ object RandomAi : Ai {
             if (GameLogic.projectCurrentState(updatedState).currentPlayerId != playerId) {
                 return updatedState
             }
-            val applied = applyStepWithActions(
+            val applied = applyActionWithActions(
                 gameState = updatedState,
                 mapConfig = mapConfig,
-                step = nextStep(updatedState, mapConfig, random, updatedActions),
+                action = nextAction(updatedState, mapConfig, random, updatedActions),
                 random = random,
                 actionHistory = updatedActions,
             )
@@ -41,59 +40,58 @@ object RandomAi : Ai {
         return updatedState
     }
 
-    override fun nextStep(
+    override fun nextAction(
         gameState: GameState,
         mapConfig: MapConfig,
         random: Random,
         actionHistory: List<GameAction>,
-    ): RandomAiStep {
+    ): GameAction {
         val currentState = GameLogic.projectCurrentState(gameState)
         require(gameState.player(currentState.currentPlayerId).controller.isAi()) {
             "Current player ${currentState.currentPlayerId} is not controlled by an AI."
         }
 
         return when (currentState.phase) {
-            TurnPhase.Draft -> draftStep(gameState, currentState, random, actionHistory)
-            TurnPhase.Attack -> attackStep(gameState, mapConfig, random, actionHistory)
-            TurnPhase.Fortify -> RandomAiStep.EndTurn
+            TurnPhase.Draft -> draftAction(gameState, currentState, random, actionHistory)
+            TurnPhase.Attack -> attackAction(gameState, mapConfig, random, actionHistory)
+            TurnPhase.Fortify -> GameAction.EndTurn(GameLogic.nextActionIndex(actionHistory))
         }
     }
 
-    fun applyStepWithActions(
+    fun applyActionWithActions(
         gameState: GameState,
         mapConfig: MapConfig,
-        step: RandomAiStep,
+        action: GameAction,
         random: Random = Random.Default,
         actionHistory: List<GameAction> = emptyList(),
-    ): AppliedGameSteps = when (step) {
-        is RandomAiStep.ApplyAction -> GameLogic.applyActionWithActions(
+    ) = when (action) {
+        is GameAction.EndTurn -> GameLogic.endTurnWithActions(
             gameState = gameState,
             mapConfig = mapConfig,
-            action = step.action,
+            random = random,
+        )
+
+        else -> GameLogic.applyActionWithActions(
+            gameState = gameState,
+            mapConfig = mapConfig,
+            action = action,
             random = random,
             actionHistory = actionHistory,
         )
-        RandomAiStep.EndTurn -> GameLogic.endTurnWithActions(
-            gameState = gameState,
-            mapConfig = mapConfig,
-            random = random,
-        )
     }
 
-    private fun draftStep(
+    private fun draftAction(
         gameState: GameState,
         currentState: GameState,
         random: Random,
         actionHistory: List<GameAction>,
-    ): RandomAiStep {
+    ): GameAction {
         if (GameLogic.currentPlayerCards(gameState).size >= GameLogic.FORCED_CARD_TRADE_HAND_SIZE) {
             val tradeableSet = randomTradeableSet(GameLogic.currentPlayerCards(gameState), random)
                 ?: error("Random AI must trade cards but has no valid set.")
-            return RandomAiStep.ApplyAction(
-                GameAction.TradeCards(
-                    actionIndex = GameLogic.nextActionIndex(actionHistory),
-                    cardIds = tradeableSet.map { it.id },
-                ),
+            return GameAction.TradeCards(
+                actionIndex = GameLogic.nextActionIndex(actionHistory),
+                cardIds = tradeableSet.map { it.id },
             )
         }
 
@@ -103,25 +101,23 @@ object RandomAi : Ai {
                 .keys
                 .toList()
             if (ownedCountryIds.isNotEmpty()) {
-                return RandomAiStep.ApplyAction(
-                    GameAction.AdjustDraftTroops(
-                        actionIndex = GameLogic.nextActionIndex(actionHistory),
-                        country = ownedCountryIds.random(random),
-                        numberTroops = 1,
-                    ),
+                return GameAction.AdjustDraftTroops(
+                    actionIndex = GameLogic.nextActionIndex(actionHistory),
+                    country = ownedCountryIds.random(random),
+                    numberTroops = 1,
                 )
             }
         }
 
-        return RandomAiStep.ApplyAction(GameAction.EndDraft(GameLogic.nextActionIndex(actionHistory)))
+        return GameAction.EndDraft(GameLogic.nextActionIndex(actionHistory))
     }
 
-    private fun attackStep(
+    private fun attackAction(
         gameState: GameState,
         mapConfig: MapConfig,
         random: Random,
         actionHistory: List<GameAction>,
-    ): RandomAiStep {
+    ): GameAction {
         val attacksThisTurn = actionHistory
             .drop(actionHistory.indexOfLast { it is GameAction.StartGame || it is GameAction.EndTurn }.coerceAtLeast(0))
             .count { it is GameAction.AttackCountry }
@@ -132,9 +128,9 @@ object RandomAi : Ai {
         }
 
         return if (attack == null) {
-            RandomAiStep.ApplyAction(GameAction.EndAttack(GameLogic.nextActionIndex(actionHistory)))
+            GameAction.EndAttack(GameLogic.nextActionIndex(actionHistory))
         } else {
-            RandomAiStep.ApplyAction(attack)
+            attack
         }
     }
 

@@ -1,6 +1,5 @@
 package com.lithylabs.allies.shared.feature.game.domain.logic
 
-import com.lithylabs.allies.shared.feature.game.domain.ai.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
@@ -51,22 +50,6 @@ object GameRunner {
         )
     }
 
-    fun previewAction(
-        latestStep: GameStep,
-        mapConfig: MapConfig,
-        gameId: String,
-        action: GameAction,
-    ): GameStep {
-        val random = Random(seedFor(gameId, action.actionIndex))
-        return applyAction(
-            currentGameState = latestStep.gameState,
-            actionHistory = listOf(latestStep.action),
-            mapConfig = mapConfig,
-            action = action,
-            random = random,
-        )
-    }
-
     private fun runAiActionsAfter(
         existingSteps: List<GameStep>,
         mapConfig: MapConfig,
@@ -85,15 +68,12 @@ object GameRunner {
             val currentPlayerId = GameLogic.projectCurrentState(gameState).currentPlayerId
             val ai = gameState.player(currentPlayerId).controller.ai
                 ?: ErrorCode.GAME_CURRENT_PLAYER_NOT_AI.raise("playerId" to currentPlayerId)
-            val action = when (val step = ai.nextStep(
+            val action = ai.nextAction(
                 gameState = gameState,
                 mapConfig = mapConfig,
                 random = random,
                 actionHistory = steps.map(GameStep::action),
-            )) {
-                is RandomAiStep.ApplyAction -> step.action
-                RandomAiStep.EndTurn -> GameAction.EndTurn(GameLogic.nextActionIndex(steps.map(GameStep::action)))
-            }
+            )
 
             val step = applyAction(
                 currentGameState = gameState,
