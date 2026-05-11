@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.*
  * Coordinates game-level session lifecycle for the game screen.
  *
  * The controller joins all requested player sessions, exposes the currently
- * active player session, forwards submitted actions to the game service, and
+ * active player session, forwards submitted actions to the game client, and
  * handles leaving the game. Session-owned concerns such as ready handoff,
  * replay, playback speed, map state, and HUD state remain on the session or
  * their dedicated UI controllers.
@@ -35,7 +35,7 @@ interface GameController {
     fun exit()
 
     /**
-     * Submits a player action to the backing game service.
+     * Submits a player action to the backing game client.
      */
     fun submitAction(action: GameAction)
 
@@ -43,14 +43,14 @@ interface GameController {
 }
 
 /**
- * Default [GameController] implementation backed by [ClientGameService].
+ * Default [GameController] implementation backed by [GameClient].
  *
  * This class listens for player updates and turn changes, creates one
  * [PlayerSessionController] per joined player, and attaches the session whose
  * player is currently active.
  */
 class GameControllerImpl(
-    private val clientGameService: ClientGameService,
+    private val gameClient: GameClient,
     private val gameId: String,
     private val playerIds: List<String>,
     private val navController: AppNavController,
@@ -65,12 +65,12 @@ class GameControllerImpl(
 
     init {
         eventBusJob = viewModelScope.launch(context = Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
-            clientGameService.eventBus.subscribe(this@GameControllerImpl)
+            gameClient.eventBus.subscribe(this@GameControllerImpl)
         }
         joinJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching {
                 playerIds.associateWith { playerId ->
-                    clientGameService.joinGame(gameId, playerId)
+                    gameClient.joinGame(gameId, playerId)
                 }
             }.onSuccess(::initializeGame).onFailure { error ->
                 _state.update {
@@ -145,7 +145,7 @@ class GameControllerImpl(
         eventBusJob?.cancel()
         if (sessionsByPlayerId.isNotEmpty()) {
             viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                clientGameService.leaveGame(gameId, playerIds)
+                gameClient.leaveGame(gameId, playerIds)
             }
         }
         eventBusJob = null
@@ -165,7 +165,7 @@ class GameControllerImpl(
         check(sessionsByPlayerId.isNotEmpty()) { "Game is not ready" }
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching {
-                clientGameService.submitAction(gameId, action)
+                gameClient.submitAction(gameId, action)
             }.onFailure { error ->
                 sessionsByPlayerId[action.playerId]?.clearPendingAction()
                 showMessage(

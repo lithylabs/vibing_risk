@@ -12,7 +12,7 @@ internal fun LocalSetupRoute(
         LocalSetupViewModel(
             localPlayerId = appContext.localPlayerId,
             navController = appContext.navController,
-            localClientGameService = appContext.localClientGameService,
+            localGameClient = appContext.localGameClient,
         )
     }
 

@@ -10,10 +10,10 @@ import kotlinx.coroutines.test.*
 import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class LocalClientGameServiceTest {
+class LocalGameClientTest {
     @Test
     fun `create and join returns player views for human and ai`() = runTest {
-        val service = LocalClientGameService(playerId = "7")
+        val service = LocalGameClient(playerId = "7")
 
         val gameId = service.createGame(playerId = "7", numberAis = 2, mapConfig = testMapConfig())
         val joined = service.joinGame(
@@ -28,7 +28,7 @@ class LocalClientGameServiceTest {
 
     @Test
     fun `submit action notifies joined listeners through local service`() = runTest {
-        val service = LocalClientGameService(playerId = "0")
+        val service = LocalGameClient(playerId = "0")
         val gameId = service.createGame(playerId = "0", numberAis = 1, mapConfig = testMapConfig())
         val receivedUpdates = mutableListOf<PlayerGameUpdate>()
         backgroundScope.launch {
@@ -71,7 +71,7 @@ class LocalClientGameServiceTest {
 
     @Test
     fun `create game replaces previous local game`() = runTest {
-        val service = LocalClientGameService(playerId = "7")
+        val service = LocalGameClient(playerId = "7")
         val firstGameId = service.createGame(playerId = "7", numberAis = 1, mapConfig = testMapConfig())
         val secondGameId = service.createGame(playerId = "7", numberAis = 1, mapConfig = testMapConfig())
 
@@ -92,7 +92,7 @@ class LocalClientGameServiceTest {
 
     @Test
     fun `join game rejects mismatched game id`() = runTest {
-        val service = LocalClientGameService(playerId = "7")
+        val service = LocalGameClient(playerId = "7")
         service.createGame(playerId = "7", numberAis = 1, mapConfig = testMapConfig())
 
         val error = assertFailsWith<IllegalStateException> {
@@ -107,7 +107,7 @@ class LocalClientGameServiceTest {
 
     @Test
     fun `ending turn publishes ai follow up steps to local player`() = runTest {
-        val service = LocalClientGameService(playerId = "0")
+        val service = LocalGameClient(playerId = "0")
         val gameId = service.createGame(playerId = "0", numberAis = 1, mapConfig = testMapConfig())
         val receivedUpdates = mutableListOf<PlayerGameUpdate>()
         backgroundScope.launch {

@@ -11,7 +11,7 @@ import kotlin.time.Duration.Companion.seconds
 class RemoteSetupViewModel(
     private val playerId: String?,
     private val navController: AppNavController,
-    private val remoteClientGameService: RemoteClientGameService,
+    private val remoteGameClient: RemoteGameClient,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(RemoteSetupUiState())
     val uiState: StateFlow<RemoteSetupUiState> = _uiState.asStateFlow()
@@ -24,7 +24,7 @@ class RemoteSetupViewModel(
         }
         pollJob = viewModelScope.launch {
             runCatching {
-                remoteClientGameService.playRemote(playerId = resolvedPlayerId)
+                remoteGameClient.playRemote(playerId = resolvedPlayerId)
             }.onSuccess { setup ->
                 _uiState.value = RemoteSetupUiState(
                     isLoading = false,
@@ -48,7 +48,7 @@ class RemoteSetupViewModel(
         viewModelScope.launch {
             if (resolvedPlayerId != null && setup?.status == GameSetupStatus.Waiting) {
                 runCatching {
-                    remoteClientGameService.playCancel(
+                    remoteGameClient.playCancel(
                         setupId = setup.id,
                         playerId = resolvedPlayerId,
                     )
@@ -63,7 +63,7 @@ class RemoteSetupViewModel(
         resolvedPlayerId: String,
     ) {
         while (currentCoroutineContext().isActive) {
-            val setup = remoteClientGameService.checkRemotePlayStatus(
+            val setup = remoteGameClient.checkRemotePlayStatus(
                 setupId = setupId,
                 playerId = resolvedPlayerId,
             )
@@ -74,7 +74,7 @@ class RemoteSetupViewModel(
             val startedGameId = setup.startedGameId
             if (setup.status == GameSetupStatus.Started && startedGameId != null) {
                 navController.navGame(
-                    clientGameService = remoteClientGameService,
+                    gameClient = remoteGameClient,
                     gameId = startedGameId,
                     playerIds = listOf(resolvedPlayerId),
                 )

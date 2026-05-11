@@ -9,11 +9,11 @@ import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.*
 
-class RemoteClientGameService(
+class RemoteGameClient(
     private val clientEventBus: ClientEventBus,
     private val gameApi: GameApi,
     override val eventBus: GameEventBus = GameEventBus(),
-) : ClientGameService {
+) : GameClient {
     override val playerId: String = ""
 
     private var joinedGame: JoinedGameConnection? = null
@@ -417,15 +417,15 @@ class RemoteClientGameService(
             ?: error("Remote game $gameId has no map config")
         val optimisticLatestStep = GameStep(
             action = latestViewStep.action,
-            gameState = latestViewStep.view.toOptimisticGameState(viewerPlayerId = playerId),
+            gameState = GameProjector.projectOptimisticState(latestViewStep.view, viewerPlayerId = playerId),
         )
-        val optimisticStep = GameMgr.submitAction(
+        val optimisticStep = GameRunner.previewAction(
             latestStep = optimisticLatestStep,
             mapConfig = resolvedMapConfig,
             gameId = gameId,
             action = action,
         )
-        val viewerStep = GameMgr.toViewSteps(listOf(optimisticStep), playerId).single()
+        val viewerStep = GameProjector.projectSteps(listOf(optimisticStep), playerId).single()
         clientAuthoritativeSteps += viewerStep
         return viewerStep
     }

@@ -8,10 +8,10 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.service.*
 import kotlin.random.*
 
-class LocalClientGameService(
+class LocalGameClient(
     override val playerId: String = "",
     override val eventBus: GameEventBus = GameEventBus(),
-) : ClientGameService {
+) : GameClient {
     private var activeGame: LocalGameHandle? = null
     private var joinedGame: JoinedGameConnection? = null
 
@@ -35,7 +35,7 @@ class LocalClientGameService(
         activeGame = LocalGameHandle(
             gameId = gameId,
             mapConfig = mapConfig,
-            steps = GameMgr.createGame(initialGameState).toMutableList(),
+            steps = GameRunner.createGame(initialGameState).toMutableList(),
         )
         joinedGame = null
         return gameId
@@ -58,7 +58,7 @@ class LocalClientGameService(
         return JoinedGameState(
             gameId = gameId,
             mapConfig = game.mapConfig,
-            initialSteps = GameMgr.toViewSteps(game.steps, playerId),
+            initialSteps = GameProjector.projectSteps(game.steps, playerId),
         )
     }
 
@@ -71,7 +71,7 @@ class LocalClientGameService(
     override suspend fun submitAction(gameId: String, action: GameAction): GameAction? {
         val game = requireGame(gameId)
         val submitResult = runCatching {
-            GameMgr.submitAction(
+            GameRunner.submitAction(
                 existingSteps = game.steps,
                 mapConfig = game.mapConfig,
                 gameId = gameId,
@@ -128,7 +128,7 @@ class LocalClientGameService(
         val joinedConnection = joinedGame?.takeIf { it.gameId == game.gameId } ?: return
         val errorCode = (error as? ErrorCodeException)?.errorCode?.code
         val message = error.message ?: "Action failed. Your game state was refreshed."
-        GameMgr.toPlayerUpdates(
+        GameProjector.projectPlayerUpdates(
             steps = game.steps,
             playerIds = joinedConnection.playerIds,
         ).forEach { update ->
@@ -150,7 +150,7 @@ class LocalClientGameService(
         if (steps.isEmpty()) {
             return
         }
-        GameMgr.toPlayerUpdates(
+        GameProjector.projectPlayerUpdates(
             steps = steps,
             playerIds = playerIds,
         ).forEach { update ->

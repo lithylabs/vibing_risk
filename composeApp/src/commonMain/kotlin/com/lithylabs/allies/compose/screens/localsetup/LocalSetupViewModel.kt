@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.*
 class LocalSetupViewModel(
     private val localPlayerId: String,
     private val navController: AppNavController,
-    private val localClientGameService: LocalClientGameService,
+    private val localGameClient: LocalGameClient,
 ) : ViewModel() {
     private val _playerCount = MutableStateFlow(GameLogic.DEFAULT_PLAYER_IDS.size)
     val playerCount: StateFlow<Int> = _playerCount.asStateFlow()
@@ -22,12 +22,12 @@ class LocalSetupViewModel(
     fun startLocal() {
         val resolvedPlayerCount = playerCount.value
         viewModelScope.launch {
-            val gameId = localClientGameService.createGame(
+            val gameId = localGameClient.createGame(
                 playerId = localPlayerId,
                 numberAis = (resolvedPlayerCount - 1).coerceAtLeast(0),
             )
             navController.navGame(
-                clientGameService = localClientGameService,
+                gameClient = localGameClient,
                 gameId = gameId,
                 playerIds = listOf(localPlayerId),
             )

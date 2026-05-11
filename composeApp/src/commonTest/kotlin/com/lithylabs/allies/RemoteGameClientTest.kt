@@ -12,7 +12,7 @@ import kotlin.test.*
 import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class RemoteClientGameServiceTest {
+class RemoteGameClientTest {
     @Test
     fun `optimistic submit uses latest client authoritative view`() = runTest {
         val mapConfig = remoteTestMapConfig()
@@ -40,7 +40,7 @@ class RemoteClientGameServiceTest {
             ),
             authoritativeBaseStep = updateStep,
         )
-        val service = RemoteClientGameService(
+        val service = RemoteGameClient(
             clientEventBus = eventBus,
             gameApi = gameApi,
         )
@@ -83,7 +83,7 @@ class RemoteClientGameServiceTest {
 
     @Test
     fun `join game rejects duplicate join for same remote game`() = runTest {
-        val service = RemoteClientGameService(
+        val service = RemoteGameClient(
             clientEventBus = CapturingClientEventBus(),
             gameApi = FakeRemoteGameApi(
                 mapConfig = remoteTestMapConfig(),
@@ -143,7 +143,7 @@ class RemoteClientGameServiceTest {
                 ),
             ),
         )
-        val service = RemoteClientGameService(
+        val service = RemoteGameClient(
             clientEventBus = CapturingClientEventBus(),
             gameApi = gameApi,
         )
@@ -199,7 +199,7 @@ class RemoteClientGameServiceTest {
                 errorMessage = "debug failure",
             ),
         )
-        val service = RemoteClientGameService(
+        val service = RemoteGameClient(
             clientEventBus = eventBus,
             gameApi = gameApi,
         )
@@ -308,16 +308,16 @@ private class FakeRemoteGameApi(
         submitResult?.let { return it }
         val serverStep = GameStep(
             action = authoritativeBaseStep.action,
-            gameState = authoritativeBaseStep.view.toOptimisticGameState(viewerPlayerId),
+            gameState = GameProjector.projectOptimisticState(authoritativeBaseStep.view, viewerPlayerId),
         )
-        val submittedStep = GameMgr.submitAction(
+        val submittedStep = GameRunner.previewAction(
             latestStep = serverStep,
             mapConfig = mapConfig,
             gameId = gameId,
             action = action,
         )
         return SubmitActionResponse(
-            playerStep = GameMgr.toViewSteps(listOf(submittedStep), viewerPlayerId).single(),
+            playerStep = GameProjector.projectSteps(listOf(submittedStep), viewerPlayerId).single(),
         )
     }
 

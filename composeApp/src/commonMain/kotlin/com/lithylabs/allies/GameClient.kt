@@ -4,7 +4,12 @@ import com.lithylabs.allies.local.eventbus.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
 
-interface ClientGameService {
+/**
+ * UI-facing client boundary for playing a game.
+ *
+ * Implementations decide whether requests are handled in process or over the network.
+ */
+interface GameClient {
     val playerId: String
     val eventBus: GameEventBus
     suspend fun joinGame(

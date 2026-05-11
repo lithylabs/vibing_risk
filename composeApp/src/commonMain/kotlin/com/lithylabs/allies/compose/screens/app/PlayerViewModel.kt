@@ -6,7 +6,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class PlayerViewModel(
-    private val remoteClientGameService: RemoteClientGameService,
+    private val remoteGameClient: RemoteGameClient,
 ) : ViewModel() {
     private val _loginUiState = MutableStateFlow(LoginUiState())
     val loginUiState: StateFlow<LoginUiState> = _loginUiState.asStateFlow()
@@ -28,7 +28,7 @@ class PlayerViewModel(
 
         viewModelScope.launch {
             runCatching {
-                remoteClientGameService.login(trimmedUsername)
+                remoteGameClient.login(trimmedUsername)
             }.onSuccess { playerId ->
                 _loginUiState.value = LoginUiState(
                     username = trimmedUsername,

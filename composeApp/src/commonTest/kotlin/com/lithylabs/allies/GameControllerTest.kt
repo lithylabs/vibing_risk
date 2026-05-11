@@ -20,7 +20,7 @@ class GameControllerTest {
     @Test
     fun `controller shows ready after player changes`() = runTest {
         val harness = GameControllerHarness(
-            clientGameService = handoffClientGameService(),
+            gameClient = handoffGameClient(),
             gameId = "test",
             playerIds = listOf("0", "1"),
         )
@@ -49,7 +49,7 @@ class GameControllerTest {
             mapConfig = testMapConfig(),
             initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
         )
-        val clientGameService = FakeClientGameService(
+        val gameClient = FakeGameClient(
             joinedStatesByPlayerId = mapOf(
                 "0" to joinedState,
                 "1" to JoinedGameState(
@@ -67,7 +67,7 @@ class GameControllerTest {
             null
         }
         val harness = GameControllerHarness(
-            clientGameService = clientGameService,
+            gameClient = gameClient,
             gameId = "test",
             playerIds = listOf("0", "1"),
         )
@@ -101,7 +101,7 @@ class GameControllerTest {
             mapConfig = testMapConfig(),
             initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
         )
-        val clientGameService = FakeClientGameService(joinedState) { action, updateListener ->
+        val gameClient = FakeGameClient(joinedState) { action, updateListener ->
             if (action !is GameAction.AttackCountry) {
                 error("unsupported")
             }
@@ -124,7 +124,7 @@ class GameControllerTest {
             null
         }
         val harness = GameControllerHarness(
-            clientGameService = clientGameService,
+            gameClient = gameClient,
             gameId = "test",
             playerIds = listOf("0"),
         )
@@ -146,14 +146,14 @@ class GameControllerTest {
             mapConfig = testMapConfig(),
             initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
         )
-        val clientGameService = FakeClientGameService(joinedState) { action, _ ->
+        val gameClient = FakeGameClient(joinedState) { action, _ ->
             if (action !is GameAction.TargetCountry) {
                 error("unsupported")
             }
             null
         }
         val harness = GameControllerHarness(
-            clientGameService = clientGameService,
+            gameClient = gameClient,
             gameId = "test",
             playerIds = listOf("0"),
         )
@@ -188,7 +188,7 @@ class GameControllerTest {
             ),
         )
         val harness = GameControllerHarness(
-            clientGameService = FakeClientGameService(joinedState) { _, _ -> null },
+            gameClient = FakeGameClient(joinedState) { _, _ -> null },
             gameId = "test",
             playerIds = listOf("0"),
         )
@@ -213,12 +213,12 @@ class GameControllerTest {
             mapConfig = testMapConfig(),
             initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
         )
-        val clientGameService = FakeClientGameService(joinedState) { action, updateListener ->
+        val gameClient = FakeGameClient(joinedState) { action, updateListener ->
             updateListener.onReset("0", listOf(step(action, resetState, 0)))
             action
         }
         val harness = GameControllerHarness(
-            clientGameService = clientGameService,
+            gameClient = gameClient,
             gameId = "test",
             playerIds = listOf("0"),
         )
@@ -266,7 +266,7 @@ class GameControllerTest {
                 ),
             ),
         )
-        val clientGameService = FakeClientGameService(joinedState) { action, _ ->
+        val gameClient = FakeGameClient(joinedState) { action, _ ->
             if (action is GameAction.AdjustAttackMove) {
                 null
             } else {
@@ -274,7 +274,7 @@ class GameControllerTest {
             }
         }
         val harness = GameControllerHarness(
-            clientGameService = clientGameService,
+            gameClient = gameClient,
             gameId = "test",
             playerIds = listOf("0"),
         )
@@ -438,12 +438,12 @@ private class FakeGameController : GameController {
 }
 
 private class GameControllerHarness(
-    clientGameService: ClientGameService,
+    gameClient: GameClient,
     gameId: String,
     playerIds: List<String>,
 ) {
     val controller = GameControllerImpl(
-        clientGameService = clientGameService,
+        gameClient = gameClient,
         gameId = gameId,
         playerIds = playerIds,
         navController = AppNavController(),
@@ -451,7 +451,7 @@ private class GameControllerHarness(
     val mapController = MapController(
         activeSession(),
         activeSession().state.value.mapConfig,
-        clientGameService.eventBus,
+        gameClient.eventBus,
     )
     val hudController = HudController(
         activeSession(),
@@ -477,7 +477,7 @@ private class GameControllerHarness(
         controller.state.value.activeSession ?: error("GameController is not ready")
 }
 
-private fun handoffClientGameService(): ClientGameService {
+private fun handoffGameClient(): GameClient {
     val initialState = testGameState(startingResources = 0)
     val playerZeroAttack = initialState.copy(phase = TurnPhase.Attack)
     val playerZeroFortify = initialState.copy(phase = TurnPhase.Fortify)
@@ -495,7 +495,7 @@ private fun handoffClientGameService(): ClientGameService {
         mapConfig = testMapConfig(),
         initialSteps = listOf(step(initialStartGame(initialState), initialState, 1)),
     )
-    return FakeClientGameService(
+    return FakeGameClient(
         mapOf(
             "0" to joinedState,
             "1" to playerOneJoinedState,
@@ -536,10 +536,10 @@ private fun handoffClientGameService(): ClientGameService {
     }
 }
 
-private class FakeClientGameService(
+private class FakeGameClient(
     private val joinedStatesByPlayerId: Map<String, JoinedGameState>,
     private val submitHandler: (GameAction, TestGameEventSink) -> GameAction?,
-) : ClientGameService {
+) : GameClient {
     constructor(
         joinedState: JoinedGameState,
         submitHandler: (GameAction, TestGameEventSink) -> GameAction?,
@@ -607,7 +607,7 @@ private fun step(
     viewerPlayerId: Int,
 ): GameViewStep = GameViewStep(
     action = action,
-    view = GameMgr.convertToView(gameState, viewerPlayerId.toString()),
+    view = GameProjector.projectView(gameState, viewerPlayerId.toString()),
 )
 
 private fun testMapConfig() = MapConfig(

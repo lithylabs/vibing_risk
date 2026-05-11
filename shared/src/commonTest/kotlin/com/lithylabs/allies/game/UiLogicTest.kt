@@ -14,7 +14,7 @@ class UiLogicTest {
             actions = listOf(GameAction.EndDraft(actionIndex = 0)),
             startingResources = 0,
         )
-        val currentState = GameMgr.convertToView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
+        val currentState = GameProjector.projectView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
         val selectedSource = UiLogic.clickCountry(
             uiState = UiState(),
             currentState = currentState,
@@ -45,7 +45,7 @@ class UiLogicTest {
     @Test
     fun `draft click adjusts draft troops and selects country`() {
         val gameState = testGameState()
-        val currentState = GameMgr.convertToView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
+        val currentState = GameProjector.projectView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
 
         val result = UiLogic.clickCountry(
             uiState = UiState(troopSliderValue = 2),
@@ -62,7 +62,7 @@ class UiLogicTest {
     @Test
     fun `draft click selects owned country without adjusting when resources are spent`() {
         val gameState = testGameState(startingResources = 0)
-        val currentState = GameMgr.convertToView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
+        val currentState = GameProjector.projectView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
 
         val result = UiLogic.clickCountry(
             uiState = UiState(troopSliderValue = 2),
@@ -86,7 +86,7 @@ class UiLogicTest {
             ),
             startingResources = 0,
         )
-        val currentState = GameMgr.convertToView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
+        val currentState = GameProjector.projectView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
         val selectedSource = UiLogic.clickCountry(
             uiState = UiState(),
             currentState = currentState,
@@ -117,7 +117,7 @@ class UiLogicTest {
             ),
             startingResources = 0,
         )
-        val currentState = GameMgr.convertToView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
+        val currentState = GameProjector.projectView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
 
         val result = UiLogic.clickCountry(
             uiState = UiState(),
@@ -145,7 +145,7 @@ class UiLogicTest {
             ),
             startingResources = 0,
         )
-        val currentState = GameMgr.convertToView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
+        val currentState = GameProjector.projectView(GameLogic.projectCurrentState(gameState), gameState.currentPlayerId)
         val selectedSource = UiLogic.clickCountry(
             uiState = UiState(),
             currentState = currentState,

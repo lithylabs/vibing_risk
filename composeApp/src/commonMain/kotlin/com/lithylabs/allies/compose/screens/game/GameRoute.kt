@@ -12,14 +12,14 @@ import com.lithylabs.allies.compose.screens.game.map.*
 
 @Composable
 internal fun GameRoute(
-    clientGameService: ClientGameService,
+    gameClient: GameClient,
     gameId: String,
     playerIds: List<String>,
 ) {
     val appContext = LocalAppContext.current
     val gameController = viewModel(key = "game:$gameId:${playerIds.joinToString(",")}") {
         GameControllerImpl(
-            clientGameService = clientGameService,
+            gameClient = gameClient,
             gameId = gameId,
             playerIds = playerIds,
             navController = appContext.navController,
@@ -50,7 +50,7 @@ internal fun GameRoute(
     val mapConfig = sessionState.mapConfig
     val controllerKey = "game:$gameId:${playerIds.joinToString(",")}"
     val mapController = viewModel(key = "$controllerKey:map") {
-        MapController(activeSession, mapConfig, clientGameService.eventBus)
+        MapController(activeSession, mapConfig, gameClient.eventBus)
     }
     val hudController = viewModel(key = "$controllerKey:hud") {
         HudController(activeSession, mapController, mapConfig)

@@ -82,10 +82,13 @@ class GameService(
                 ),
             )
             is GameServiceRequest.GetEvents -> GameServiceResponse.GetEvents(
-                events = gameStore.getStepsAfter(
-                    gameId = request.gameId,
-                    afterActionIndex = request.afterActionIndex,
-                ).map(GameStepEntity::step).toViewSteps(request.playerId),
+                events = GameProjector.projectSteps(
+                    steps = gameStore.getStepsAfter(
+                        gameId = request.gameId,
+                        afterActionIndex = request.afterActionIndex,
+                    ).map(GameStepEntity::step),
+                    viewerPlayerId = request.playerId,
+                ),
             )
         }
 
@@ -104,7 +107,7 @@ class GameService(
             initialTroopsPerPlayer = resolvedInitialTroopsPerPlayer,
             random = random,
         )
-        val initialSteps = GameMgr.createGame(initialGameState)
+        val initialSteps = GameRunner.createGame(initialGameState)
         val game = GameEntity(
             id = gameId,
             initialGameState = initialGameState,
@@ -128,39 +131,29 @@ class GameService(
         val game = gameStore.getGame(gameId)
         val existingSteps = gameStore.getSteps(gameId).map(GameStepEntity::step)
         try {
-            val actionStep = GameMgr.submitPlayerAction(
+            val submitResult = GameRunner.submitAction(
                 existingSteps = existingSteps,
                 mapConfig = DefaultMapConfig.value,
                 gameId = gameId,
                 action = action,
+                continueAiTurns = continueAiTurns,
             )
+            val actionStep = submitResult.actionStep
             val acceptedActionGame = appendStepsAndUpdateGame(
                 game = game,
                 steps = listOf(actionStep),
             )
-            if (continueAiTurns) {
-                try {
-                    val aiSteps = GameMgr.continueAiActionsAfterSubmittedAction(
-                        existingSteps = existingSteps,
-                        mapConfig = DefaultMapConfig.value,
-                        gameId = gameId,
-                        action = action,
-                        actionStep = actionStep,
-                    )
-                    if (aiSteps.isNotEmpty()) {
-                        appendStepsAndUpdateGame(
-                            game = acceptedActionGame,
-                            steps = aiSteps,
-                        )
-                    }
-                } catch (error: Exception) {
-                    error.printStackTrace()
-                }
+            val aiSteps = submitResult.aiSteps
+            if (aiSteps.isNotEmpty()) {
+                appendStepsAndUpdateGame(
+                    game = acceptedActionGame,
+                    steps = aiSteps,
+                )
             }
 
             println("finished action ${action.actionIndex}")
             return SubmitActionResponse(
-                playerStep = actionStep.toViewStep(viewerPlayerId),
+                playerStep = GameProjector.projectStep(actionStep, viewerPlayerId),
             )
         } catch (e: ErrorCodeException) {
             println("failed action ${existingSteps.lastOrNull()?.action?.actionIndex ?: -1}")
@@ -213,7 +206,7 @@ class GameService(
         return JoinedGameState(
             gameId = gameId,
             mapConfig = DefaultMapConfig.value,
-            initialSteps = gameSteps.toViewSteps(playerId),
+            initialSteps = GameProjector.projectSteps(gameSteps, playerId),
         )
     }
 
@@ -227,14 +220,8 @@ class GameService(
             .map(GameStepEntity::step)
             .lastOrNull()
             ?: ErrorCode.GAME_NOT_FOUND.raise("gameId" to gameId)
-        return step.toViewStep(viewerPlayerId)
+        return GameProjector.projectStep(step, viewerPlayerId)
     }
-
-    private fun GameStep.toViewStep(viewerPlayerId: String): GameViewStep =
-        GameViewStep(
-            action = action,
-            view = GameMgr.convertToView(gameState, viewerPlayerId),
-        )
 
     private fun randomUuidString(): String {
         val bytes = Random.nextBytes(16)

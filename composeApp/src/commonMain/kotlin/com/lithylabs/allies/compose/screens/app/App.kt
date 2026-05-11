@@ -23,24 +23,24 @@ fun App(
 ) {
     MaterialTheme {
         val navController = viewModel { AppNavController() }
-        val remoteClientGameService = remember(appServices) {
-            RemoteClientGameService(
+        val remoteGameClient = remember(appServices) {
+            RemoteGameClient(
                 clientEventBus = appServices.clientEventBus,
                 gameApi = appServices.gameApi,
             )
         }
         val playerViewModel = viewModel {
             PlayerViewModel(
-                remoteClientGameService = remoteClientGameService,
+                remoteGameClient = remoteGameClient,
             )
         }
-        val appContext = remember(appServices, navController, playerViewModel, remoteClientGameService) {
+        val appContext = remember(appServices, navController, playerViewModel, remoteGameClient) {
             AppContext(
                 localPlayerId = "0",
                 navController = navController,
                 playerViewModel = playerViewModel,
-                localClientGameService = LocalClientGameService(),
-                remoteClientGameService = remoteClientGameService,
+                localGameClient = LocalGameClient(),
+                remoteGameClient = remoteGameClient,
             )
         }
         CompositionLocalProvider(LocalAppContext provides appContext) {
@@ -50,7 +50,7 @@ fun App(
                 AppScreen.RemoteSetup -> RemoteSetupRoute()
                 is AppScreen.Game -> {
                     GameRoute(
-                        clientGameService = screen.state.clientGameService,
+                        gameClient = screen.state.gameClient,
                         gameId = screen.state.gameId,
                         playerIds = screen.state.playerIds,
                     )

@@ -13,7 +13,7 @@ internal fun RemoteSetupRoute(
         RemoteSetupViewModel(
             playerId = loginUiState.playerId,
             navController = appContext.navController,
-            remoteClientGameService = appContext.remoteClientGameService,
+            remoteGameClient = appContext.remoteGameClient,
         )
     }
     val uiState by remoteSetupViewModel.uiState.collectAsState()

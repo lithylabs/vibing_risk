@@ -7,8 +7,8 @@ data class AppContext(
     val localPlayerId: String,
     val navController: AppNavController,
     val playerViewModel: PlayerViewModel,
-    val localClientGameService: LocalClientGameService,
-    val remoteClientGameService: RemoteClientGameService,
+    val localGameClient: LocalGameClient,
+    val remoteGameClient: RemoteGameClient,
 )
 
 val LocalAppContext = staticCompositionLocalOf<AppContext> {

@@ -21,13 +21,13 @@ class AppNavController : ViewModel() {
     }
 
     fun navGame(
-        clientGameService: ClientGameService,
+        gameClient: GameClient,
         gameId: String,
         playerIds: List<String>,
     ) {
         currentScreen = AppScreen.Game(
             GameNavigationState(
-                clientGameService = clientGameService,
+                gameClient = gameClient,
                 gameId = gameId,
                 playerIds = playerIds,
             )
