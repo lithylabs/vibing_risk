@@ -92,6 +92,7 @@ class RemoteClientGameService(
     override suspend fun submitAction(gameId: String, action: GameAction): GameAction {
         val joinedGame = joinedGame?.takeIf { it.gameId == gameId }
             ?: error("Remote game $gameId was not joined")
+        validateClientActionIndex(gameId, action)
         val optimisticStep = if (action.canResolveOptimistically()) {
             runCatching {
                 submitOptimisticAction(
@@ -432,6 +433,20 @@ class RemoteClientGameService(
     private fun latestClientActionIndex(gameId: String): Int =
         clientAuthoritativeSteps.maxOfOrNull { step -> step.action.actionIndex }
             ?: error("Remote game $gameId has no client authoritative steps")
+
+    private fun validateClientActionIndex(
+        gameId: String,
+        action: GameAction,
+    ) {
+        val expectedActionIndex = clientAuthoritativeSteps.lastOrNull()?.view?.nextActionIndex
+            ?: error("Remote game $gameId has no client authoritative steps")
+        if (action.actionIndex != expectedActionIndex) {
+            ErrorCode.GAME_INVALID_ACTION_INDEX.raise(
+                "expected" to expectedActionIndex,
+                "received" to action.actionIndex,
+            )
+        }
+    }
 
     private fun replaceClientAuthoritativeStepsFrom(
         actionIndex: Int,

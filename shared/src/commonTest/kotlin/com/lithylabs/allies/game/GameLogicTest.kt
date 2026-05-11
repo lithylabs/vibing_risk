@@ -655,6 +655,54 @@ class GameLogicTest {
     }
 
     @Test
+    fun `action index is validated before action phase`() {
+        val gameState = testGameState(
+            actions = listOf(
+                GameAction.EndDraft(actionIndex = 0),
+                GameAction.EndAttack(actionIndex = 1),
+            ),
+            startingResources = 0,
+        )
+
+        val error = runCatching {
+            GameLogic.applyActionWithActions(
+                gameState = gameState,
+                mapConfig = testMapConfig(),
+                action = GameAction.TradeCards(
+                    actionIndex = 1,
+                    cardIds = emptyList(),
+                ),
+            )
+        }.exceptionOrNull()
+
+        assertErrorCode(ErrorCode.GAME_INVALID_ACTION_INDEX, error)
+    }
+
+    @Test
+    fun `phase is validated after action index passes`() {
+        val gameState = testGameState(
+            actions = listOf(
+                GameAction.EndDraft(actionIndex = 0),
+                GameAction.EndAttack(actionIndex = 1),
+            ),
+            startingResources = 0,
+        )
+
+        val error = runCatching {
+            GameLogic.applyActionWithActions(
+                gameState = gameState,
+                mapConfig = testMapConfig(),
+                action = GameAction.TradeCards(
+                    actionIndex = 2,
+                    cardIds = emptyList(),
+                ),
+            )
+        }.exceptionOrNull()
+
+        assertErrorCode(ErrorCode.GAME_INVALID_ACTION_PHASE, error)
+    }
+
+    @Test
     fun `fortify allows countries connected through ownership`() {
         val gameState = testGameState(
             countries = linkedMapOf(

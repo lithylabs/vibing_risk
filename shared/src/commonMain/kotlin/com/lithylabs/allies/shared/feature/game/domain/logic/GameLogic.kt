@@ -137,8 +137,9 @@ object GameLogic {
         actionHistory: List<GameAction> = emptyList(),
     ): AppliedGameSteps {
         val currentState = projectCurrentState(gameState)
-        val resolvedAction = resolveAction(gameState, actionHistory, currentState, mapConfig, action, random)
-        validateActionIndex(currentState, resolvedAction)
+        validateActionEnvelope(currentState, action)
+        validateActionRules(gameState, actionHistory, currentState, mapConfig, action)
+        val resolvedAction = resolveAction(gameState, currentState, action, random)
         val projectedState = applyActionResult(gameState, resolvedAction)
         val updatedState = applyActionSideEffect(projectedState, resolvedAction)
         return AppliedGameSteps(
@@ -232,7 +233,7 @@ object GameLogic {
             nextPlayerId = nextPlayerId,
             awardedCardId = cardAward?.card?.id,
         )
-        validateActionIndex(currentState, endTurnAction)
+        validateActionEnvelope(currentState, endTurnAction)
         val completedState = applyActionResult(gameState, endTurnAction)
         val cardAwardedState = if (cardAward == null) {
             completedState
@@ -353,45 +354,132 @@ object GameLogic {
 
     fun nextActionIndex(actionHistory: List<GameAction> = emptyList()): Int = actionHistory.size
 
-    private fun resolveAction(
+    private fun validateActionRules(
         gameState: GameState,
         actionHistory: List<GameAction>,
         currentState: GameState,
         mapConfig: MapConfig,
         action: GameAction,
+    ) {
+        when (action) {
+            is GameAction.StartGame -> Unit
+
+            is GameAction.AdjustDraftTroops -> {
+                requirePhase(currentState, TurnPhase.Draft, "AdjustDraftTroops")
+                if (action.numberTroops == 0) {
+                    ErrorCode.GAME_ZERO_DRAFT_TROOPS.raise()
+                }
+                val countryState = currentState.requireCountry(action.country)
+                requireCountryOwnedByCurrentPlayer(currentState, action.country, countryState)
+                if (action.numberTroops > 0) {
+                    if (currentState.playerResources < action.numberTroops) {
+                        ErrorCode.GAME_NOT_ENOUGH_RESOURCES.raise()
+                    }
+                } else {
+                    val draftedTroops = countryState.draftedTroops
+                    if (draftedTroops < -action.numberTroops) {
+                        ErrorCode.GAME_INVALID_DRAFT_TROOPS.raise()
+                    }
+                }
+            }
+
+            is GameAction.TargetCountry -> {
+                requirePhase(currentState, TurnPhase.Attack, "TargetCountry")
+                requireCanAttack(currentState, mapConfig, action.sourceCountry, action.targetCountry)
+            }
+
+            is GameAction.AttackCountry -> {
+                requirePhase(currentState, TurnPhase.Attack, "AttackCountry")
+                requireCanAttack(currentState, mapConfig, action.attackerCountry, action.defenderCountry)
+            }
+
+            is GameAction.AdjustAttackMove -> {
+                requirePhase(currentState, TurnPhase.Attack, "AdjustAttackMove")
+                val previousAttackMove = previousAttackMoveAction(actionHistory.lastOrNull(), action)
+                if (previousAttackMove == null) {
+                    ErrorCode.GAME_INVALID_ATTACK_MOVE.raise()
+                }
+                val movableTroops = previousAttackMove.remainingTroops + previousAttackMove.movedTroops
+                if (action.remainingTroops < 1) {
+                    ErrorCode.GAME_ATTACKING_COUNTRY_MUST_KEEP_TROOP.raise()
+                }
+                if (action.movedTroops < 1) {
+                    ErrorCode.GAME_CONQUERED_COUNTRY_MUST_RECEIVE_TROOP.raise()
+                }
+                if (action.remainingTroops + action.movedTroops != movableTroops) {
+                    ErrorCode.GAME_INVALID_ATTACK_MOVE_TOTAL.raise("movableTroops" to movableTroops)
+                }
+            }
+
+            is GameAction.TargetFortifyCountry -> {
+                requirePhase(currentState, TurnPhase.Fortify, "TargetFortifyCountry")
+                requireFortifyAvailable(currentState)
+                requireCanFortify(currentState, mapConfig, action.sourceCountry, action.targetCountry)
+            }
+
+            is GameAction.CancelFortify -> {
+                requirePhase(currentState, TurnPhase.Fortify, "CancelFortify")
+            }
+
+            is GameAction.FortifyCountry -> {
+                requirePhase(currentState, TurnPhase.Fortify, "FortifyCountry")
+                if (action.numberTroops <= 0) {
+                    ErrorCode.GAME_INVALID_FORTIFY_TROOPS.raise()
+                }
+                requireFortifyAvailable(currentState)
+                val sourceState = requireCanFortify(currentState, mapConfig, action.sourceCountry, action.targetCountry)
+                if (sourceState.troopCount <= action.numberTroops) {
+                    ErrorCode.GAME_SOURCE_COUNTRY_MUST_KEEP_TROOP.raise()
+                }
+            }
+
+            is GameAction.TradeCards -> {
+                requirePhase(currentState, TurnPhase.Draft, "TradeCards")
+                val hand = gameState.player(currentState.currentPlayerId).cards
+                val tradedCards = action.cardIds.map { cardId ->
+                    hand.firstOrNull { it.id == cardId }
+                        ?: ErrorCode.GAME_CARD_NOT_HELD.raise(
+                            "playerId" to currentState.currentPlayerId,
+                            "cardId" to cardId,
+                        )
+                }
+                if (action.cardIds.distinct().size != action.cardIds.size) {
+                    ErrorCode.GAME_DUPLICATE_CARD_TRADE.raise()
+                }
+                if (!isValidTradeSet(tradedCards)) {
+                    ErrorCode.GAME_INVALID_CARD_TRADE.raise()
+                }
+            }
+
+            is GameAction.EndDraft -> {
+                requirePhase(currentState, TurnPhase.Draft, "EndDraft")
+                if (currentState.playerResources != 0) {
+                    ErrorCode.GAME_DRAFT_RESOURCES_REMAIN.raise()
+                }
+                if (gameState.player(currentState.currentPlayerId).cards.size >= FORCED_CARD_TRADE_HAND_SIZE) {
+                    ErrorCode.GAME_FORCED_CARD_TRADE_REQUIRED.raise(
+                        "cardCount" to FORCED_CARD_TRADE_HAND_SIZE,
+                    )
+                }
+            }
+
+            is GameAction.EndAttack -> {
+                requirePhase(currentState, TurnPhase.Attack, "EndAttack")
+            }
+
+            is GameAction.EndTurn -> {
+                requirePhase(currentState, TurnPhase.Fortify, "EndTurn")
+            }
+        }
+    }
+
+    private fun resolveAction(
+        gameState: GameState,
+        currentState: GameState,
+        action: GameAction,
         random: Random,
     ): GameAction = when (action) {
-        is GameAction.StartGame -> action
-
-        is GameAction.AdjustDraftTroops -> {
-            requirePhase(currentState, TurnPhase.Draft, "AdjustDraftTroops")
-            if (action.numberTroops == 0) {
-                ErrorCode.GAME_ZERO_DRAFT_TROOPS.raise()
-            }
-            val countryState = currentState.requireCountry(action.country)
-            requireCountryOwnedByCurrentPlayer(currentState, action.country, countryState)
-            if (action.numberTroops > 0) {
-                if (currentState.playerResources < action.numberTroops) {
-                    ErrorCode.GAME_NOT_ENOUGH_RESOURCES.raise()
-                }
-            } else {
-                val draftedTroops = countryState.draftedTroops
-                if (draftedTroops < -action.numberTroops) {
-                    ErrorCode.GAME_INVALID_DRAFT_TROOPS.raise()
-                }
-            }
-            action
-        }
-
-        is GameAction.TargetCountry -> {
-            requirePhase(currentState, TurnPhase.Attack, "TargetCountry")
-            requireCanAttack(currentState, mapConfig, action.sourceCountry, action.targetCountry)
-            action
-        }
-
         is GameAction.AttackCountry -> {
-            requirePhase(currentState, TurnPhase.Attack, "AttackCountry")
-            requireCanAttack(currentState, mapConfig, action.attackerCountry, action.defenderCountry)
             val attackerState = currentState.requireCountry(action.attackerCountry)
             val defenderState = currentState.requireCountry(action.defenderCountry)
             val availableAttackers = attackerState.troopCount - 1
@@ -431,91 +519,11 @@ object GameLogic {
             )
         }
 
-        is GameAction.AdjustAttackMove -> {
-            requirePhase(currentState, TurnPhase.Attack, "AdjustAttackMove")
-            val previousAttackMove = previousAttackMoveAction(actionHistory.lastOrNull(), action)
-            if (previousAttackMove == null) {
-                ErrorCode.GAME_INVALID_ATTACK_MOVE.raise()
-            }
-            val movableTroops = previousAttackMove.remainingTroops + previousAttackMove.movedTroops
-            if (action.remainingTroops < 1) {
-                ErrorCode.GAME_ATTACKING_COUNTRY_MUST_KEEP_TROOP.raise()
-            }
-            if (action.movedTroops < 1) {
-                ErrorCode.GAME_CONQUERED_COUNTRY_MUST_RECEIVE_TROOP.raise()
-            }
-            if (action.remainingTroops + action.movedTroops != movableTroops) {
-                ErrorCode.GAME_INVALID_ATTACK_MOVE_TOTAL.raise("movableTroops" to movableTroops)
-            }
-            action
-        }
-
-        is GameAction.TargetFortifyCountry -> {
-            requirePhase(currentState, TurnPhase.Fortify, "TargetFortifyCountry")
-            requireFortifyAvailable(currentState)
-            requireCanFortify(currentState, mapConfig, action.sourceCountry, action.targetCountry)
-            action
-        }
-
-        is GameAction.CancelFortify -> {
-            requirePhase(currentState, TurnPhase.Fortify, "CancelFortify")
-            action
-        }
-
-        is GameAction.FortifyCountry -> {
-            requirePhase(currentState, TurnPhase.Fortify, "FortifyCountry")
-            if (action.numberTroops <= 0) {
-                ErrorCode.GAME_INVALID_FORTIFY_TROOPS.raise()
-            }
-            requireFortifyAvailable(currentState)
-            val sourceState = requireCanFortify(currentState, mapConfig, action.sourceCountry, action.targetCountry)
-            if (sourceState.troopCount <= action.numberTroops) {
-                ErrorCode.GAME_SOURCE_COUNTRY_MUST_KEEP_TROOP.raise()
-            }
-            action
-        }
-
         is GameAction.TradeCards -> {
-            requirePhase(currentState, TurnPhase.Draft, "TradeCards")
-            val hand = gameState.player(currentState.currentPlayerId).cards
-            val tradedCards = action.cardIds.map { cardId ->
-                hand.firstOrNull { it.id == cardId }
-                    ?: ErrorCode.GAME_CARD_NOT_HELD.raise(
-                        "playerId" to currentState.currentPlayerId,
-                        "cardId" to cardId,
-                    )
-            }
-            if (action.cardIds.distinct().size != action.cardIds.size) {
-                ErrorCode.GAME_DUPLICATE_CARD_TRADE.raise()
-            }
-            if (!isValidTradeSet(tradedCards)) {
-                ErrorCode.GAME_INVALID_CARD_TRADE.raise()
-            }
             action.copy(troopBonus = gameState.nextCardTradeBonus)
         }
 
-        is GameAction.EndDraft -> {
-            requirePhase(currentState, TurnPhase.Draft, "EndDraft")
-            if (currentState.playerResources != 0) {
-                ErrorCode.GAME_DRAFT_RESOURCES_REMAIN.raise()
-            }
-            if (gameState.player(currentState.currentPlayerId).cards.size >= FORCED_CARD_TRADE_HAND_SIZE) {
-                ErrorCode.GAME_FORCED_CARD_TRADE_REQUIRED.raise(
-                    "cardCount" to FORCED_CARD_TRADE_HAND_SIZE,
-                )
-            }
-            action
-        }
-
-        is GameAction.EndAttack -> {
-            requirePhase(currentState, TurnPhase.Attack, "EndAttack")
-            action
-        }
-
-        is GameAction.EndTurn -> {
-            requirePhase(currentState, TurnPhase.Fortify, "EndTurn")
-            action
-        }
+        else -> action
     }
 
     private fun applyActionResult(
@@ -612,7 +620,7 @@ object GameLogic {
         else -> gameState
     }
 
-    private fun validateActionIndex(
+    private fun validateActionEnvelope(
         currentState: GameState,
         action: GameAction,
     ) {

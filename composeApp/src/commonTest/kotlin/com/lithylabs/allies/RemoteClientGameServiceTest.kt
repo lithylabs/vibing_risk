@@ -121,6 +121,56 @@ class RemoteClientGameServiceTest {
     }
 
     @Test
+    fun `submit rejects action index that does not match client authoritative state`() = runTest {
+        val gameApi = FakeRemoteGameApi(
+            mapConfig = remoteTestMapConfig(),
+            initialSteps = listOf(
+                GameViewStep(
+                    action = GameAction.StartGame(actionIndex = 0),
+                    view = remoteGameView(
+                        ownerOfA = "0",
+                        resources = 3,
+                        nextActionIndex = 1,
+                    ),
+                )
+            ),
+            authoritativeBaseStep = GameViewStep(
+                action = GameAction.StartGame(actionIndex = 0),
+                view = remoteGameView(
+                    ownerOfA = "0",
+                    resources = 3,
+                    nextActionIndex = 1,
+                ),
+            ),
+        )
+        val service = RemoteClientGameService(
+            clientEventBus = CapturingClientEventBus(),
+            gameApi = gameApi,
+        )
+
+        service.joinGame(
+            gameId = "remote-test",
+            playerId = "0",
+        )
+        val error = assertFailsWith<ErrorCodeException> {
+            service.submitAction(
+                gameId = "remote-test",
+                action = GameAction.AdjustDraftTroops(
+                    actionIndex = 0,
+                    country = "a",
+                    numberTroops = 1,
+                    playerId = "0",
+                ),
+            )
+        }
+
+        assertEquals(ErrorCode.GAME_INVALID_ACTION_INDEX, error.errorCode)
+        assertEquals("1", error.params["expected"])
+        assertEquals("0", error.params["received"])
+        assertTrue(gameApi.submittedActions.isEmpty())
+    }
+
+    @Test
     fun `rejected submit resets to last good authoritative steps`() = runTest {
         val mapConfig = remoteTestMapConfig()
         val initialStep = GameViewStep(
@@ -217,6 +267,8 @@ private class FakeRemoteGameApi(
     private val authoritativeBaseStep: GameViewStep,
     private val submitResult: SubmitActionResponse? = null,
 ) : GameApi {
+    val submittedActions = mutableListOf<GameAction>()
+
     override suspend fun login(username: String): String = "remote-player"
 
     override suspend fun playRemote(playerId: String): GameSetup =
@@ -252,6 +304,7 @@ private class FakeRemoteGameApi(
         viewerPlayerId: String,
         action: GameAction,
     ): SubmitActionResponse {
+        submittedActions += action
         submitResult?.let { return it }
         val serverStep = GameStep(
             action = authoritativeBaseStep.action,
