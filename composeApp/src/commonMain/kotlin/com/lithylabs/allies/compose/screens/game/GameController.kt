@@ -54,7 +54,7 @@ class GameControllerImpl(
     private val gameId: String,
     private val playerIds: List<String>,
     private val navController: AppNavController,
-) : ViewModel(), GameController, PlayerUpdateEventListener, RecoveryEventListener, TurnChangedEventListener {
+) : ViewModel(), GameController, PlayerUpdateEventListener, TurnChangedEventListener {
     private val _state = MutableStateFlow(GameUiState())
     override val state: StateFlow<GameUiState> = _state.asStateFlow()
     private var isDisposed = false
@@ -87,22 +87,18 @@ class GameControllerImpl(
 
     override fun onPlayerUpdate(event: PlayerUpdateEvent) {
         val sessionController = sessionsByPlayerId[event.playerId] ?: return
-        event.steps
-            .sortedBy { step -> step.action.actionIndex }
-            .forEach { step -> sessionController.onUpdate(event.playerId, listOf(step)) }
-    }
-
-    override fun onRecovery(event: RecoveryEvent) {
-        val sessionController = sessionsByPlayerId[event.playerId] ?: return
-        sessionController.onReset(
-            playerId = event.playerId,
-            steps = event.steps.sortedBy { step -> step.action.actionIndex },
+        sessionController.onViewListChanged(
+            latestActionIndex = event.latestActionIndex,
+            viewsChangedVersion = event.viewsChangedVersion,
+            isReset = event.isReset,
         )
-        showMessage(
-            title = "Game recovered",
-            message = event.message,
-            errorCode = event.errorCode,
-        )
+        event.message?.let { message ->
+            showMessage(
+                title = "Game recovered",
+                message = message,
+                errorCode = event.errorCode,
+            )
+        }
     }
 
     private fun initializeGame(joinedStatesByPlayerId: Map<String, JoinedGameState>) {
@@ -112,11 +108,10 @@ class GameControllerImpl(
         val requiresReadyHandoff = joinedStatesByPlayerId.size > 1
         sessionsByPlayerId.clear()
         sessionsByPlayerId.putAll(joinedStatesByPlayerId.mapValues { (playerId, joinedState) ->
-            val steps = joinedState.initialSteps
             PlayerSessionControllerImpl(
                 playerId = playerId,
                 mapConfig = joinedState.mapConfig,
-                initialSteps = steps,
+                viewList = gameClient.gameViewList(playerId),
                 requiresReadyHandoff = requiresReadyHandoff,
                 gameController = this,
                 scope = viewModelScope,

@@ -2,7 +2,6 @@ package com.lithylabs.allies
 
 import com.lithylabs.allies.local.*
 import com.lithylabs.allies.local.eventbus.*
-import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlinx.coroutines.*
@@ -30,11 +29,11 @@ class LocalGameClientTest {
     fun `submit action notifies joined listeners through local service`() = runTest {
         val service = LocalGameClient(playerId = "0")
         val gameId = service.createGame(playerId = "0", numberAis = 1, mapConfig = testMapConfig())
-        val receivedUpdates = mutableListOf<PlayerGameUpdate>()
+        val receivedPlayerIds = mutableListOf<String>()
         backgroundScope.launch {
             service.eventBus.subscribe(object : PlayerUpdateEventListener {
                 override fun onPlayerUpdate(event: PlayerUpdateEvent) {
-                    receivedUpdates += PlayerGameUpdate(event.playerId, event.steps)
+                    receivedPlayerIds += event.playerId
                 }
             })
         }
@@ -63,9 +62,9 @@ class LocalGameClientTest {
         runCurrent()
 
         assertNull(resolvedAction)
-        assertEquals(setOf("0", "Ai0"), receivedUpdates.map(PlayerGameUpdate::playerId).toSet())
-        assertTrue(receivedUpdates.all { update ->
-            update.steps.last().view.phase == TurnPhase.Draft
+        assertEquals(setOf("0", "Ai0"), receivedPlayerIds.toSet())
+        assertTrue(receivedPlayerIds.all { playerId ->
+            service.gameViewList(playerId).steps.last().view.phase == TurnPhase.Draft
         })
     }
 
@@ -109,11 +108,11 @@ class LocalGameClientTest {
     fun `ending turn publishes ai follow up steps to local player`() = runTest {
         val service = LocalGameClient(playerId = "0")
         val gameId = service.createGame(playerId = "0", numberAis = 1, mapConfig = testMapConfig())
-        val receivedUpdates = mutableListOf<PlayerGameUpdate>()
+        val receivedPlayerIds = mutableListOf<String>()
         backgroundScope.launch {
             service.eventBus.subscribe(object : PlayerUpdateEventListener {
                 override fun onPlayerUpdate(event: PlayerUpdateEvent) {
-                    receivedUpdates += PlayerGameUpdate(event.playerId, event.steps)
+                    receivedPlayerIds += event.playerId
                 }
             })
         }
@@ -162,12 +161,12 @@ class LocalGameClientTest {
         )
         runCurrent()
 
-        assertTrue(receivedUpdates.isNotEmpty())
-        val allSteps = receivedUpdates.flatMap { it.steps }
+        assertTrue(receivedPlayerIds.isNotEmpty())
+        val allSteps = service.gameViewList("0").steps
         assertTrue(allSteps.any { it.action is GameAction.EndTurn && it.action.playerId == "0" })
         assertTrue(allSteps.any { it.action.playerId == "Ai0" }, "Expected at least one AI-authored step")
-        assertTrue(receivedUpdates.any { update ->
-            update.playerId == "Ai0" && update.steps.any { step -> step.action.playerId == "Ai0" }
+        assertTrue(receivedPlayerIds.any { playerId ->
+            playerId == "Ai0" && service.gameViewList(playerId).steps.any { step -> step.action.playerId == "Ai0" }
         }, "Expected Ai0 to receive its own first AI turn steps")
     }
 }

@@ -10,18 +10,18 @@ data class PlayerSessionUiState(
     val gameView: GameView,
     val currentState: GameView,
     /**
-     * Stable read-only reference to the session-owned action timeline.
+     * Stable read-only reference to the client-owned action timeline.
      *
-     * The backing list is mutable and owned by [PlayerSessionController]. UI code must treat this
+     * The backing list is mutable and owned by [GameClient]. UI code must treat this
      * as read-only. The reference is intentionally reused so long histories are not copied into
      * every state emission; timeline changes are published through [latestActionIndex] and
-     * [resetActionIndex].
+     * [viewsChangedVersion].
      */
     val allStepsReference: List<GameViewStep>,
     val displayedStep: GameViewStep,
     val latestActionIndex: Int,
     val lastViewedActionIndex: Int,
-    val resetActionIndex: Int? = null,
+    val viewsChangedVersion: Int,
     val isStepAnimating: Boolean,
     val isAttached: Boolean,
     val playbackSpeed: PlaybackSpeed,

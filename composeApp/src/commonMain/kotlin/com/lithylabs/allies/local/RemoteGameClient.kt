@@ -17,7 +17,7 @@ class RemoteGameClient(
     override val playerId: String = ""
 
     private var joinedGame: JoinedGameConnection? = null
-    private var clientAuthoritativeSteps = mutableListOf<GameViewStep>()
+    private var clientViewList: GameViewList? = null
     private var mapConfig: MapConfig? = null
     private val submitQueueMutex = Mutex()
     private val submitQueuesByGameId = mutableMapOf<String, RemoteSubmitQueue>()
@@ -51,7 +51,8 @@ class RemoteGameClient(
             gameId = gameId,
             playerId = playerId,
         )
-        clientAuthoritativeSteps = joinedState.initialSteps.toMutableList()
+        val viewList = GameViewList(joinedState.initialSteps)
+        clientViewList = viewList
         mapConfig = joinedState.mapConfig
         val subscription = clientEventBus.subscribeToGame(
             gameId = gameId,
@@ -73,7 +74,16 @@ class RemoteGameClient(
             playerId = playerId,
             subscription = subscription,
         )
-        return joinedState
+        return joinedState.copy(initialSteps = viewList.steps)
+    }
+
+    override fun gameViewList(playerId: String): GameViewList {
+        val joinedGame = joinedGame
+            ?: error("Player $playerId has not joined a remote game")
+        if (joinedGame.playerId != playerId) {
+            error("Remote game ${joinedGame.gameId} has no view list for player $playerId")
+        }
+        return requireClientViewList(joinedGame.gameId)
     }
 
     override suspend fun leaveGame(gameId: String, playerIds: List<String>) {
@@ -110,12 +120,7 @@ class RemoteGameClient(
             null
         }
         if (optimisticStep != null) {
-            eventBus.publish(
-                PlayerUpdateEvent(
-                    playerId = joinedGame.playerId,
-                    steps = listOf(optimisticStep),
-                )
-            )
+            publishViewListChanged(gameId = gameId, playerId = joinedGame.playerId)
         }
         val completion = CompletableDeferred<GameAction?>()
         val queuedSubmit = QueuedSubmit(
@@ -161,7 +166,7 @@ class RemoteGameClient(
             }
             queue.bufferedUpdates.clear()
         }
-        clientAuthoritativeSteps.clear()
+        clientViewList = null
         mapConfig = null
         joinedGame = null
     }
@@ -180,15 +185,9 @@ class RemoteGameClient(
         if (newSteps.isEmpty()) {
             return
         }
-        val filteredUpdate = update.copy(steps = newSteps)
-        replaceClientAuthoritativeStepsFrom(newSteps.first().action.actionIndex, newSteps)
+        replaceClientAuthoritativeStepsFrom(gameId, newSteps.first().action.actionIndex, newSteps)
         notifyTurnChanges(newSteps.map(GameViewStep::action))
-        eventBus.publish(
-            PlayerUpdateEvent(
-                playerId = filteredUpdate.playerId,
-                steps = filteredUpdate.steps,
-            )
-        )
+        publishViewListChanged(gameId = gameId, playerId = update.playerId)
     }
 
     private suspend fun drainSubmitQueue(
@@ -254,18 +253,12 @@ class RemoteGameClient(
             )
         } else {
             notifyTurnChanges(listOf(authoritativeStep.action))
-            if (queuedSubmit.optimisticViewerStep == null) {
-                val authoritativeSteps = replaceClientAuthoritativeStepsFrom(
-                    actionIndex = authoritativeStep.action.actionIndex,
-                    newSteps = listOf(authoritativeStep),
-                )
-                eventBus.publish(
-                    PlayerUpdateEvent(
-                        playerId = joinedGame.playerId,
-                        steps = authoritativeSteps,
-                    )
-                )
-            }
+            replaceClientAuthoritativeStepsFrom(
+                gameId = gameId,
+                actionIndex = authoritativeStep.action.actionIndex,
+                newSteps = listOf(authoritativeStep),
+            )
+            publishViewListChanged(gameId = gameId, playerId = joinedGame.playerId)
             queuedSubmit.completion.complete(authoritativeStep.action)
             flushBufferedUpdates(gameId = gameId)
             true
@@ -281,13 +274,14 @@ class RemoteGameClient(
         message: String,
         errorCode: String?,
     ): Boolean {
-        val resetSteps = replaceClientAuthoritativeStepsFrom(
+        replaceClientAuthoritativeStepsFrom(
+            gameId = gameId,
             actionIndex = authoritativeStep.action.actionIndex,
             newSteps = listOf(authoritativeStep),
         )
         recoverSubmittedPlayer(
+            gameId = gameId,
             playerId = playerId,
-            steps = resetSteps,
             message = message,
             errorCode = errorCode,
         )
@@ -338,15 +332,18 @@ class RemoteGameClient(
     }
 
     private fun recoverSubmittedPlayer(
+        gameId: String,
         playerId: String,
-        steps: List<GameViewStep>,
         message: String,
         errorCode: String?,
     ) {
+        val viewList = requireClientViewList(gameId)
         eventBus.publish(
-            RecoveryEvent(
+            PlayerUpdateEvent(
                 playerId = playerId,
-                steps = steps,
+                latestActionIndex = viewList.latestActionIndex,
+                viewsChangedVersion = viewList.viewsChangedVersion,
+                isReset = true,
                 message = message,
                 errorCode = errorCode,
             )
@@ -411,8 +408,9 @@ class RemoteGameClient(
         playerId: String,
         action: GameAction,
     ): GameViewStep {
-        val latestViewStep = clientAuthoritativeSteps.lastOrNull()
-            ?: error("Remote game $gameId has no client authoritative steps")
+        val viewList = requireClientViewList(gameId)
+        val latestViewStep = viewList.steps.lastOrNull()
+            ?: error("Remote game $gameId has no client view steps")
         val resolvedMapConfig = mapConfig
             ?: error("Remote game $gameId has no map config")
         val optimisticLatestStep = GameStep(
@@ -427,20 +425,20 @@ class RemoteGameClient(
             continueAiTurns = false,
         ).actionStep
         val viewerStep = GameProjector.projectSteps(listOf(optimisticStep), playerId).single()
-        clientAuthoritativeSteps += viewerStep
+        viewList.append(listOf(viewerStep))
         return viewerStep
     }
 
     private fun latestClientActionIndex(gameId: String): Int =
-        clientAuthoritativeSteps.maxOfOrNull { step -> step.action.actionIndex }
-            ?: error("Remote game $gameId has no client authoritative steps")
+        requireClientViewList(gameId).steps.maxOfOrNull { step -> step.action.actionIndex }
+            ?: error("Remote game $gameId has no client view steps")
 
     private fun validateClientActionIndex(
         gameId: String,
         action: GameAction,
     ) {
-        val expectedActionIndex = clientAuthoritativeSteps.lastOrNull()?.view?.nextActionIndex
-            ?: error("Remote game $gameId has no client authoritative steps")
+        val expectedActionIndex = requireClientViewList(gameId).steps.lastOrNull()?.view?.nextActionIndex
+            ?: error("Remote game $gameId has no client view steps")
         if (action.actionIndex != expectedActionIndex) {
             ErrorCode.GAME_INVALID_ACTION_INDEX.raise(
                 "expected" to expectedActionIndex,
@@ -450,15 +448,29 @@ class RemoteGameClient(
     }
 
     private fun replaceClientAuthoritativeStepsFrom(
+        gameId: String,
         actionIndex: Int,
         newSteps: List<GameViewStep>,
-    ): List<GameViewStep> {
-        clientAuthoritativeSteps.removeAll { step -> step.action.actionIndex >= actionIndex }
-        clientAuthoritativeSteps += newSteps
-        return clientAuthoritativeSteps
-            .filter { step -> step.action.actionIndex >= actionIndex }
-            .sortedBy { step -> step.action.actionIndex }
+    ) {
+        requireClientViewList(gameId).replaceFrom(actionIndex, newSteps)
     }
+
+    private fun publishViewListChanged(
+        gameId: String,
+        playerId: String,
+    ) {
+        val viewList = requireClientViewList(gameId)
+        eventBus.publish(
+            PlayerUpdateEvent(
+                playerId = playerId,
+                latestActionIndex = viewList.latestActionIndex,
+                viewsChangedVersion = viewList.viewsChangedVersion,
+            )
+        )
+    }
+
+    private fun requireClientViewList(gameId: String): GameViewList =
+        clientViewList ?: error("Remote game $gameId has no client view list")
 
     private data class RemoteSubmitQueue(
         val actions: ArrayDeque<QueuedSubmit> = ArrayDeque(),

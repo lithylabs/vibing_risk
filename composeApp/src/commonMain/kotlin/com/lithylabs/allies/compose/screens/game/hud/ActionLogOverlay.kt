@@ -24,7 +24,7 @@ internal fun ActionLogOverlay(
     displayedActionIndex: Int,
     latestActionIndex: Int,
     lastViewedActionIndex: Int,
-    resetActionIndex: Int?,
+    viewsChangedVersion: Int,
     mapConfig: MapConfig,
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
@@ -33,10 +33,10 @@ internal fun ActionLogOverlay(
     onActionSelected: (Int) -> Unit,
 ) {
     val firstActionIndex = steps.firstOrNull()?.action?.actionIndex ?: 0
-    val viewedStepCount = remember(lastViewedActionIndex, resetActionIndex) {
+    val viewedStepCount = remember(lastViewedActionIndex, viewsChangedVersion) {
         steps.indexOfLast { step -> step.action.actionIndex <= lastViewedActionIndex } + 1
     }
-    val visibleStepIndices = remember(steps, viewedStepCount) {
+    val visibleStepIndices = remember(steps, viewedStepCount, viewsChangedVersion) {
         (0 until viewedStepCount)
             .filter { index -> !steps[index].action.isHiddenInActionLog() }
     }

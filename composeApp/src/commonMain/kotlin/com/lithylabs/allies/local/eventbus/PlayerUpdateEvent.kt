@@ -1,8 +1,10 @@
 package com.lithylabs.allies.local.eventbus
 
-import com.lithylabs.allies.shared.feature.game.domain.state.*
-
 data class PlayerUpdateEvent(
     val playerId: String,
-    val steps: List<GameViewStep>,
+    val latestActionIndex: Int,
+    val viewsChangedVersion: Int,
+    val isReset: Boolean = false,
+    val message: String? = null,
+    val errorCode: String? = null,
 ) : GameEvent

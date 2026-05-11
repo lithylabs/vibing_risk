@@ -326,7 +326,7 @@ fun GameScreen(
                 displayedActionIndex = sessionState.displayedActionIndex,
                 latestActionIndex = sessionState.latestActionIndex,
                 lastViewedActionIndex = sessionState.lastViewedActionIndex,
-                resetActionIndex = sessionState.resetActionIndex,
+                viewsChangedVersion = sessionState.viewsChangedVersion,
                 mapConfig = worldMap,
                 modifier = Modifier.fillMaxWidth(),
                 onBack = sessionController::showPreviousAction,

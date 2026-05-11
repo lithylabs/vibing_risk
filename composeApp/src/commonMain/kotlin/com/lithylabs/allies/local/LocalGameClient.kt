@@ -14,6 +14,7 @@ class LocalGameClient(
 ) : GameClient {
     private var activeGame: LocalGameHandle? = null
     private var joinedGame: JoinedGameConnection? = null
+    private val viewListsByPlayerId = mutableMapOf<String, GameViewList>()
 
     fun createGame(
         playerId: String,
@@ -38,6 +39,7 @@ class LocalGameClient(
             steps = GameRunner.createGame(initialGameState).toMutableList(),
         )
         joinedGame = null
+        viewListsByPlayerId.clear()
         return gameId
     }
 
@@ -55,12 +57,18 @@ class LocalGameClient(
                 gameId = gameId,
                 playerIds = listOf(playerId),
             )
+        val viewList = viewListsByPlayerId.getOrPut(playerId) {
+            GameViewList(GameProjector.projectSteps(game.steps, playerId))
+        }
         return JoinedGameState(
             gameId = gameId,
             mapConfig = game.mapConfig,
-            initialSteps = GameProjector.projectSteps(game.steps, playerId),
+            initialSteps = viewList.steps,
         )
     }
+
+    override fun gameViewList(playerId: String): GameViewList =
+        viewListsByPlayerId[playerId] ?: error("Player $playerId has not joined a local game")
 
     override suspend fun leaveGame(gameId: String, playerIds: List<String>) {
         if (joinedGame?.gameId == gameId) {
@@ -132,10 +140,15 @@ class LocalGameClient(
             steps = game.steps,
             playerIds = joinedConnection.playerIds,
         ).forEach { update ->
+            val viewList = viewListsByPlayerId.getValue(update.playerId)
+            val firstActionIndex = update.steps.minOf { step -> step.action.actionIndex }
+            viewList.replaceFrom(firstActionIndex, update.steps)
             eventBus.publish(
-                RecoveryEvent(
+                PlayerUpdateEvent(
                     playerId = update.playerId,
-                    steps = update.steps,
+                    latestActionIndex = viewList.latestActionIndex,
+                    viewsChangedVersion = viewList.viewsChangedVersion,
+                    isReset = true,
                     message = message,
                     errorCode = errorCode,
                 )
@@ -154,10 +167,13 @@ class LocalGameClient(
             steps = steps,
             playerIds = playerIds,
         ).forEach { update ->
+            val viewList = viewListsByPlayerId.getValue(update.playerId)
+            viewList.append(update.steps)
             eventBus.publish(
                 PlayerUpdateEvent(
                     playerId = update.playerId,
-                    steps = update.steps,
+                    latestActionIndex = viewList.latestActionIndex,
+                    viewsChangedVersion = viewList.viewsChangedVersion,
                 )
             )
         }

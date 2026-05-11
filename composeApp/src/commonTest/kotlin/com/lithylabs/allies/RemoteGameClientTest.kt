@@ -44,11 +44,11 @@ class RemoteGameClientTest {
             clientEventBus = eventBus,
             gameApi = gameApi,
         )
-        val receivedUpdates = mutableListOf<PlayerGameUpdate>()
+        val receivedUpdates = mutableListOf<PlayerUpdateEvent>()
         backgroundScope.launch {
             service.eventBus.subscribe(object : PlayerUpdateEventListener {
                 override fun onPlayerUpdate(event: PlayerUpdateEvent) {
-                    receivedUpdates += PlayerGameUpdate(event.playerId, event.steps)
+                    receivedUpdates += event
                 }
             })
         }
@@ -72,9 +72,8 @@ class RemoteGameClientTest {
         )
         runCurrent()
 
-        val optimisticStep = receivedUpdates
-            .flatMap(PlayerGameUpdate::steps)
-            .last()
+        assertTrue(receivedUpdates.isNotEmpty())
+        val optimisticStep = service.gameViewList("0").steps.last()
         assertTrue(optimisticStep.action is GameAction.AdjustDraftTroops)
         assertEquals("0", optimisticStep.view.map.getValue("a").ownerId)
         assertEquals(2, optimisticStep.view.map.getValue("a").troopCount)
@@ -203,11 +202,13 @@ class RemoteGameClientTest {
             clientEventBus = eventBus,
             gameApi = gameApi,
         )
-        val recoveryEvents = mutableListOf<RecoveryEvent>()
+        val recoveryEvents = mutableListOf<PlayerUpdateEvent>()
         backgroundScope.launch {
-            service.eventBus.subscribe(object : RecoveryEventListener {
-                override fun onRecovery(event: RecoveryEvent) {
-                    recoveryEvents += event
+            service.eventBus.subscribe(object : PlayerUpdateEventListener {
+                override fun onPlayerUpdate(event: PlayerUpdateEvent) {
+                    if (event.isReset) {
+                        recoveryEvents += event
+                    }
                 }
             })
         }
@@ -238,7 +239,7 @@ class RemoteGameClientTest {
 
         assertEquals(1, recoveryEvents.size)
         assertEquals("0", recoveryEvents.single().playerId)
-        assertEquals(listOf(lastGoodStep), recoveryEvents.single().steps)
+        assertEquals(listOf(initialStep, lastGoodStep), service.gameViewList("0").steps)
         assertEquals("debug failure", recoveryEvents.single().message)
     }
 }

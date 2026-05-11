@@ -234,7 +234,7 @@ class GameControllerTest {
         assertNull(harness.mapController.state.value.selectedCountry)
         assertEquals(5, harness.sessionController.state.value.gameView.map.getValue("a").troopCount)
         assertSame(initialStepsReference, harness.sessionController.state.value.allStepsReference)
-        assertEquals(1, harness.sessionController.state.value.resetActionIndex)
+        assertEquals(1, harness.sessionController.state.value.viewsChangedVersion)
         assertEquals("Recovered test state.", harness.controller.state.value.message?.message)
     }
 
@@ -311,10 +311,11 @@ class GameControllerTest {
             currentPlayerId = "0",
             phase = TurnPhase.Draft,
         )
+        val viewList = GameViewList(listOf(step(initialStartGame(initialState), initialState, 0)))
         val sessionController = PlayerSessionControllerImpl(
             playerId = "0",
             mapConfig = testMapConfig(),
-            initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
+            viewList = viewList,
             requiresReadyHandoff = false,
             gameController = FakeGameController(),
             scope = this,
@@ -328,12 +329,16 @@ class GameControllerTest {
         }
         runCurrent()
 
-        sessionController.onUpdate(
-            playerId = "0",
-            steps = listOf(
+        viewList.append(
+            listOf(
                 step(GameAction.EndTurn(actionIndex = 1, playerId = "0", nextPlayerId = "1"), aiTurnState, 0),
                 step(GameAction.EndTurn(actionIndex = 2, playerId = "1", nextPlayerId = "0"), nextPlayerTurnState, 0),
-            ),
+            )
+        )
+        sessionController.onViewListChanged(
+            latestActionIndex = viewList.latestActionIndex,
+            viewsChangedVersion = viewList.viewsChangedVersion,
+            isReset = false,
         )
         runCurrent()
 
@@ -357,11 +362,11 @@ class GameControllerTest {
         val sessionController = PlayerSessionControllerImpl(
             playerId = "0",
             mapConfig = testMapConfig(),
-            initialSteps = listOf(
+            viewList = GameViewList(listOf(
                 step(initialStartGame(initialState), initialState, 0),
                 step(GameAction.EndDraft(actionIndex = 1), attackState, 0),
                 step(GameAction.EndAttack(actionIndex = 2), fortifyState, 0),
-            ),
+            )),
             requiresReadyHandoff = false,
             gameController = FakeGameController(),
             scope = backgroundScope,
@@ -393,12 +398,12 @@ class GameControllerTest {
         val sessionController = PlayerSessionControllerImpl(
             playerId = "0",
             mapConfig = testMapConfig(),
-            initialSteps = listOf(
+            viewList = GameViewList(listOf(
                 step(initialStartGame(initialState), initialState, 0),
                 step(GameAction.EndDraft(actionIndex = 1), attackState, 0),
                 step(GameAction.EndAttack(actionIndex = 2), fortifyState, 0),
                 step(GameAction.EndTurn(actionIndex = 3, nextPlayerId = "1"), nextDraftState, 0),
-            ),
+            )),
             requiresReadyHandoff = false,
             gameController = FakeGameController(),
             scope = this,
@@ -551,12 +556,21 @@ private class FakeGameClient(
     override val playerId: String = joinedStatesByPlayerId.keys.first()
     override val eventBus: GameEventBus = GameEventBus()
     private val notifiedTurnActionIndices = mutableSetOf<Int>()
-    private val eventSink = TestGameEventSink(eventBus, notifiedTurnActionIndices)
+    private val viewListsByPlayerId = joinedStatesByPlayerId.mapValues { (_, joinedState) ->
+        GameViewList(joinedState.initialSteps)
+    }
+    private val eventSink = TestGameEventSink(eventBus, notifiedTurnActionIndices, viewListsByPlayerId)
 
     override suspend fun joinGame(
         gameId: String,
         playerId: String,
-    ): JoinedGameState = joinedStatesByPlayerId.getValue(playerId)
+    ): JoinedGameState =
+        joinedStatesByPlayerId.getValue(playerId).copy(
+            initialSteps = viewListsByPlayerId.getValue(playerId).steps,
+        )
+
+    override fun gameViewList(playerId: String): GameViewList =
+        viewListsByPlayerId.getValue(playerId)
 
     override suspend fun leaveGame(gameId: String, playerIds: List<String>) = Unit
 
@@ -567,12 +581,21 @@ private class FakeGameClient(
 private class TestGameEventSink(
     private val eventBus: GameEventBus,
     private val notifiedTurnActionIndices: MutableSet<Int>,
+    private val viewListsByPlayerId: Map<String, GameViewList>,
 ) {
     fun onUpdate(
         playerId: String,
         steps: List<GameViewStep>,
     ) {
-        eventBus.publish(PlayerUpdateEvent(playerId, steps))
+        val viewList = viewListsByPlayerId.getValue(playerId)
+        viewList.append(steps)
+        eventBus.publish(
+            PlayerUpdateEvent(
+                playerId = playerId,
+                latestActionIndex = viewList.latestActionIndex,
+                viewsChangedVersion = viewList.viewsChangedVersion,
+            )
+        )
         steps
             .map(GameViewStep::action)
             .filterIsInstance<GameAction.EndTurn>()
@@ -586,10 +609,14 @@ private class TestGameEventSink(
         playerId: String,
         steps: List<GameViewStep>,
     ) {
+        val viewList = viewListsByPlayerId.getValue(playerId)
+        viewList.replaceFrom(steps.minOf { step -> step.action.actionIndex }, steps)
         eventBus.publish(
-            RecoveryEvent(
+            PlayerUpdateEvent(
                 playerId = playerId,
-                steps = steps,
+                latestActionIndex = viewList.latestActionIndex,
+                viewsChangedVersion = viewList.viewsChangedVersion,
+                isReset = true,
                 message = "Recovered test state.",
             )
         )

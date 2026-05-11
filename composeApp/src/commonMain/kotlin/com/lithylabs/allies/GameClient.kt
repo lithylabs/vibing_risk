@@ -12,6 +12,7 @@ import com.lithylabs.allies.shared.service.*
 interface GameClient {
     val playerId: String
     val eventBus: GameEventBus
+    fun gameViewList(playerId: String): GameViewList
     suspend fun joinGame(
         gameId: String,
         playerId: String,
