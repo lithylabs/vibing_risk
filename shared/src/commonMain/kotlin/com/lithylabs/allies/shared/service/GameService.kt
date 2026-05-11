@@ -6,6 +6,15 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.random.*
 
+/**
+ * Application service for game operations.
+ *
+ * This class owns the typed game API boundary, dispatching [GameServiceRequest] values to the
+ * managers and domain logic that implement login, matchmaking, joining, action submission, and
+ * event polling. It deliberately does not own transport concerns such as JSON parsing, HTTP status
+ * codes, CORS headers, request ids, or request logging; those belong to the endpoint/adapters that
+ * call [handle].
+ */
 class GameService(
     private val playerStore: PlayerStore,
     private val gameStore: GameStore,

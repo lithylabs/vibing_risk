@@ -1,7 +1,6 @@
 package com.lithylabs.allies
 
 import com.lithylabs.allies.shared.*
-import com.lithylabs.allies.shared.service.*
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
@@ -19,48 +18,61 @@ fun main() {
 }
 
 fun Application.module() {
-    module(GameServiceKtorHandler())
+    module(defaultGameServiceEndpoint())
 }
 
-fun Application.module(gameServiceHandler: GameServiceKtorHandler) {
+fun Application.module(gameServiceEndpoint: GameServiceEndpoint) {
     routing {
         get("/") {
             call.respondText("Allies server")
         }
         options("/game") {
-            call.addCorsHeaders()
-            call.respondText("")
+            call.respondEndpoint(gameServiceEndpoint.handle(call.toEndpointRequest(body = null)))
         }
         post("/game") {
-            val requestId = call.request.header("X-Request-Id").orEmpty().ifBlank { "ktor-${System.nanoTime()}" }
-            try {
-                val request = gameServiceHandler.decodeRequest(call.receiveText())
-                val response = gameServiceHandler.handle(request)
-                call.addCorsHeaders()
-                call.respondText(
-                    text = gameServiceHandler.encodeResponse(response),
-                    contentType = ContentType.Application.Json,
-                )
-            } catch (error: Throwable) {
-                logger.error("Failed to handle /game request requestId={}", requestId, error)
-                val errorResponse = gameServiceHandler.errorResponse(error, requestId)
-                val statusCode = when (error) {
-                    is ErrorCodeException -> error.errorCode.type.httpStatus
-                    else -> ErrorCode.INTERNAL_SERVER_ERROR.type.httpStatus
-                }
-                call.addCorsHeaders()
-                call.respondText(
-                    text = gameServiceHandler.encodeError(errorResponse),
-                    status = HttpStatusCode.fromValue(statusCode),
-                    contentType = ContentType.Application.Json,
-                )
-            }
+            call.respondEndpoint(gameServiceEndpoint.handle(call.toEndpointRequest(body = call.receiveText())))
         }
     }
 }
 
-private fun ApplicationCall.addCorsHeaders() {
-    response.headers.append(HttpHeaders.AccessControlAllowOrigin, "*")
-    response.headers.append(HttpHeaders.AccessControlAllowHeaders, "Content-Type")
-    response.headers.append(HttpHeaders.AccessControlAllowMethods, "OPTIONS,POST")
+private fun defaultGameServiceEndpoint(): GameServiceEndpoint =
+    GameServiceEndpoint(logger = Slf4jGameRequestLogger(logger))
+
+private fun ApplicationCall.toEndpointRequest(body: String?): GameEndpointRequest =
+    GameEndpointRequest(
+        body = body,
+        method = request.httpMethod.value,
+        path = request.path(),
+        requestId = request.header("X-Request-Id").orEmpty().ifBlank { "ktor-${System.nanoTime()}" },
+    )
+
+private suspend fun ApplicationCall.respondEndpoint(response: GameEndpointResponse) {
+    response.headers.forEach { (name, value) ->
+        this.response.headers.append(name, value)
+    }
+    respondText(
+        text = response.body,
+        status = HttpStatusCode.fromValue(response.statusCode),
+        contentType = ContentType.Application.Json,
+    )
+}
+
+private class Slf4jGameRequestLogger(
+    private val logger: Logger,
+) : GameRequestLogger {
+    override fun info(message: String) {
+        logger.info(message)
+    }
+
+    override fun warn(message: String) {
+        logger.warn(message)
+    }
+
+    override fun error(message: String, error: Throwable?) {
+        if (error == null) {
+            logger.error(message)
+        } else {
+            logger.error(message, error)
+        }
+    }
 }

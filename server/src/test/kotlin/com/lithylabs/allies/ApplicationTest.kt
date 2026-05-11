@@ -28,12 +28,13 @@ class ApplicationTest {
     fun gameRouteHandlesLoginRequest() = testApplication {
         application {
             module(
-                GameServiceKtorHandler(
+                GameServiceEndpoint(
                     gameService = GameService(
                         playerStore = InMemoryPlayerStore(),
                         gameStore = InMemoryGameStore(),
                         gameSetupStore = InMemoryGameSetupStore(),
-                    )
+                    ),
+                    logger = NoOpGameRequestLogger,
                 )
             )
         }
@@ -55,4 +56,10 @@ class ApplicationTest {
         ) as GameServiceResponse.Login
         assertTrue(loginResponse.playerId.isNotBlank())
     }
+}
+
+private object NoOpGameRequestLogger : GameRequestLogger {
+    override fun info(message: String) = Unit
+    override fun warn(message: String) = Unit
+    override fun error(message: String, error: Throwable?) = Unit
 }

@@ -202,7 +202,7 @@ class GameServiceLambdaTest {
         assertEquals("User", body.getValue("type").jsonPrimitive.content)
         assertEquals("Username must not be blank.", body.getValue("message").jsonPrimitive.content)
         assertEquals("test-request-id", body.getValue("requestId").jsonPrimitive.content)
-        assertTrue(logs.any { log -> "Application request error" in log && "username_blank" in log })
+        assertTrue(logs.any { log -> "level=WARN" in log && "request complete" in log && "username_blank" in log })
     }
 
     @Test
