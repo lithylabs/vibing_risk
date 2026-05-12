@@ -3,7 +3,6 @@ package com.lithylabs.allies.compose.screens.game.map
 import androidx.lifecycle.*
 import com.lithylabs.allies.compose.screens.game.*
 import com.lithylabs.allies.local.eventbus.*
-import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import com.lithylabs.allies.shared.ui.*
@@ -159,7 +158,7 @@ class MapController(
         if (mapState.selectedCountry != null && mapState.targetCountry != null) {
             mapState.selectedCountry!! to mapState.targetCountry!!
         } else {
-            GameLogic.pendingFortifyTarget(displayedActions(sessionState))
+            UiLogic.pendingFortifyTarget(displayedActions(sessionState))
         }
 
     private fun displayedActions(sessionState: PlayerSessionUiState): List<GameAction> =

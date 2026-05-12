@@ -98,13 +98,11 @@ class GameService(
         mapConfig: MapConfig,
         initialTroopsPerPlayer: Int = 0,
     ): GameEntity {
-        val resolvedInitialTroopsPerPlayer = initialTroopsPerPlayer.takeIf { it > 0 }
-            ?: GameLogic.initialTroopsPerPlayer(players.size)
         val random = Random(gameId.hashCode())
         val initialStep = GameLogic.createInitialStep(
             mapConfig = mapConfig,
             players = players,
-            initialTroopsPerPlayer = resolvedInitialTroopsPerPlayer,
+            initialTroopsPerPlayer = initialTroopsPerPlayer,
             random = random,
         )
         val game = GameEntity(

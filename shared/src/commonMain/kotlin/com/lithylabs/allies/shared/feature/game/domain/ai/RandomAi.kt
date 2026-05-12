@@ -15,7 +15,7 @@ object RandomAi : Ai {
         random: Random = Random.Default,
         actionHistory: List<GameAction> = emptyList(),
     ): GameState {
-        val currentState = GameLogic.projectCurrentState(gameState)
+        val currentState = GameProjector.projectCurrentState(gameState)
         require(gameState.player(currentState.currentPlayerId).controller.isAi()) {
             "Current player ${currentState.currentPlayerId} is not controlled by an AI."
         }
@@ -24,18 +24,18 @@ object RandomAi : Ai {
         var updatedState = gameState
         var updatedActions = actionHistory
         repeat(100) {
-            if (GameLogic.projectCurrentState(updatedState).currentPlayerId != playerId) {
+            if (GameProjector.projectCurrentState(updatedState).currentPlayerId != playerId) {
                 return updatedState
             }
-            val applied = applyActionWithActions(
+            val step = applyAction(
                 gameState = updatedState,
                 mapConfig = mapConfig,
                 action = nextAction(updatedState, mapConfig, random, updatedActions),
                 random = random,
                 actionHistory = updatedActions,
             )
-            updatedState = applied.gameState
-            updatedActions = updatedActions + applied.actions
+            updatedState = step.gameState
+            updatedActions = updatedActions + step.action
         }
         return updatedState
     }
@@ -46,7 +46,7 @@ object RandomAi : Ai {
         random: Random,
         actionHistory: List<GameAction>,
     ): GameAction {
-        val currentState = GameLogic.projectCurrentState(gameState)
+        val currentState = GameProjector.projectCurrentState(gameState)
         require(gameState.player(currentState.currentPlayerId).controller.isAi()) {
             "Current player ${currentState.currentPlayerId} is not controlled by an AI."
         }
@@ -58,27 +58,20 @@ object RandomAi : Ai {
         }
     }
 
-    fun applyActionWithActions(
+    fun applyAction(
         gameState: GameState,
         mapConfig: MapConfig,
         action: GameAction,
         random: Random = Random.Default,
         actionHistory: List<GameAction> = emptyList(),
-    ) = when (action) {
-        is GameAction.EndTurn -> GameLogic.endTurnWithActions(
-            gameState = gameState,
-            mapConfig = mapConfig,
-            random = random,
-        )
-
-        else -> GameLogic.applyAction(
+    ): GameStep =
+        GameLogic.applyAction(
             gameState = gameState,
             mapConfig = mapConfig,
             action = action,
             random = random,
             actionHistory = actionHistory,
         )
-    }
 
     private fun draftAction(
         gameState: GameState,
@@ -140,7 +133,7 @@ object RandomAi : Ai {
         random: Random,
         actionHistory: List<GameAction>,
     ): GameAction.AttackCountry? {
-        val currentState = GameLogic.projectCurrentState(gameState)
+        val currentState = GameProjector.projectCurrentState(gameState)
         val attacks = currentState.map
             .filterValues { it.ownerId == currentState.currentPlayerId && it.troopCount > 1 }
             .flatMap { (sourceCountryId, _) ->

@@ -5,6 +5,48 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 object UiLogic {
+    fun currentDraftTroopsByCountry(
+        actions: List<GameAction>,
+        currentState: GameView,
+    ): Map<String, Int> {
+        if (currentState.phase != TurnPhase.Draft) {
+            return emptyMap()
+        }
+
+        val draftStartIndex = actions.indexOfLast { action ->
+            when (action) {
+                is GameAction.StartGame -> action.playerId == currentState.playerId
+                is GameAction.EndTurn -> true
+                is GameAction.AttackCountry -> action.resumedDraft
+                else -> false
+            }
+        }
+        val draftedTroopsByCountry = mutableMapOf<String, Int>()
+        actions.drop((draftStartIndex + 1).coerceAtLeast(0))
+            .filterIsInstance<GameAction.AdjustDraftTroops>()
+            .forEach { action ->
+                draftedTroopsByCountry[action.country] =
+                    (draftedTroopsByCountry[action.country] ?: 0) + action.numberTroops
+            }
+        return draftedTroopsByCountry.filterValues { draftedTroops -> draftedTroops > 0 }
+    }
+
+    fun pendingFortifyTarget(actions: List<GameAction>): Pair<String, String>? {
+        var pendingTarget: Pair<String, String>? = null
+        actions.sinceLastTurnBoundary().forEach { action ->
+            when (action) {
+                is GameAction.TargetFortifyCountry -> pendingTarget = action.sourceCountry to action.targetCountry
+                is GameAction.CancelFortify,
+                is GameAction.FortifyCountry,
+                is GameAction.EndTurn -> pendingTarget = null
+                else -> Unit
+            }
+        }
+        return pendingTarget
+    }
+
+    fun currentPlayerCards(gameView: GameView) = gameView.visibleCards
+
     fun clickCountry(
         uiState: UiState,
         currentState: GameView,
@@ -171,4 +213,7 @@ object UiLogic {
     }
 
     private fun maxFortifyTroops(countryState: CountryView): Int = maxOf(1, countryState.troopCount - 1)
+
+    private fun List<GameAction>.sinceLastTurnBoundary(): List<GameAction> =
+        drop(indexOfLast { it is GameAction.StartGame || it is GameAction.EndTurn }.coerceAtLeast(0))
 }

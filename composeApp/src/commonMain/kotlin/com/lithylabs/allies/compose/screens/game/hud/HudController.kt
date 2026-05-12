@@ -7,6 +7,7 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import com.lithylabs.allies.shared.ui.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
@@ -79,7 +80,7 @@ class HudController(
             if (selectedCountry != null &&
                 sessionState.currentState.map[selectedCountry]?.ownerId == sessionState.currentState.playerId
             ) {
-                val draftedTroops = GameLogic.currentDraftTroopsByCountry(
+                val draftedTroops = UiLogic.currentDraftTroopsByCountry(
                     actions = displayedActions(sessionState),
                     currentState = sessionState.currentState,
                 )[selectedCountry] ?: 0
@@ -289,7 +290,7 @@ class HudController(
         if (currentState.phase == TurnPhase.Draft) {
             val selectedCountry = mapState.selectedCountry
             if (selectedCountry != null && currentState.map[selectedCountry]?.ownerId == currentState.playerId) {
-                val draftedTroops = GameLogic.currentDraftTroopsByCountry(
+                val draftedTroops = UiLogic.currentDraftTroopsByCountry(
                     actions = displayedActions(sessionState),
                     currentState = currentState,
                 )[selectedCountry] ?: 0

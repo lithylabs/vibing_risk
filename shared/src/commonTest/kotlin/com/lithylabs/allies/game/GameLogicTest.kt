@@ -155,11 +155,11 @@ class GameLogicTest {
             ),
         )
         val updatedState = applied.gameState
-        val currentState = GameLogic.projectCurrentState(updatedState)
+        val currentState = GameProjector.projectCurrentState(updatedState)
 
         assertEquals(4, currentState.map.getValue("a").troopCount)
         assertEquals(2, currentState.playerResources)
-        assertEquals(1, applied.actions.size)
+        assertIs<GameAction.AdjustDraftTroops>(applied.action)
     }
 
     @Test
@@ -183,9 +183,9 @@ class GameLogicTest {
                 country = "a",
                 numberTroops = -1,
             ),
-            actionHistory = drafted.actions,
+            actionHistory = listOf(drafted.action),
         )
-        val currentState = GameLogic.projectCurrentState(refunded.gameState)
+        val currentState = GameProjector.projectCurrentState(refunded.gameState)
 
         assertEquals(4, currentState.map.getValue("a").troopCount)
         assertEquals(2, currentState.playerResources)
@@ -214,11 +214,11 @@ class GameLogicTest {
 
         val attackState = endDraft(draftedState)
         val fortifyState = endAttack(attackState)
-        val nextPlayerState = GameLogic.endTurn(fortifyState)
+        val nextPlayerState = endTurn(fortifyState)
 
-        assertEquals(TurnPhase.Attack, GameLogic.projectCurrentState(attackState).phase)
-        assertEquals(TurnPhase.Fortify, GameLogic.projectCurrentState(fortifyState).phase)
-        val currentState = GameLogic.projectCurrentState(nextPlayerState)
+        assertEquals(TurnPhase.Attack, GameProjector.projectCurrentState(attackState).phase)
+        assertEquals(TurnPhase.Fortify, GameProjector.projectCurrentState(fortifyState).phase)
+        val currentState = GameProjector.projectCurrentState(nextPlayerState)
         assertEquals("1", currentState.currentPlayerId)
         assertEquals(1, currentState.turnIndex)
         assertEquals(1, currentState.roundNumber)
@@ -251,7 +251,7 @@ class GameLogicTest {
             mapConfig = mapConfig,
             random = Random(1),
         )
-        val currentState = GameLogic.projectCurrentState(updatedState)
+        val currentState = GameProjector.projectCurrentState(updatedState)
 
         assertEquals("1", currentState.currentPlayerId)
         assertEquals(TurnPhase.Draft, currentState.phase)
@@ -281,7 +281,7 @@ class GameLogicTest {
             mapConfig = mapConfig,
             random = Random(1),
         )
-        val currentState = GameLogic.projectCurrentState(updatedState)
+        val currentState = GameProjector.projectCurrentState(updatedState)
 
         assertEquals("1", currentState.currentPlayerId)
         assertEquals(TurnPhase.Draft, currentState.phase)
@@ -303,8 +303,8 @@ class GameLogicTest {
 
         val attackState = endDraft(draftedState)
         val fortifyState = endAttack(attackState)
-        val nextPlayerState = GameLogic.endTurn(fortifyState, mapConfig = mapConfig)
-        val currentState = GameLogic.projectCurrentState(nextPlayerState)
+        val nextPlayerState = endTurn(fortifyState, mapConfig = mapConfig)
+        val currentState = GameProjector.projectCurrentState(nextPlayerState)
 
         assertEquals(5, currentState.playerResources)
         assertEquals(5, currentState.playerResourceGain)
@@ -344,8 +344,8 @@ class GameLogicTest {
             random = GameLogicDiceSequenceRandom(6, 6, 5),
         )
         val updatedState = applied.gameState
-        val attackAction = applied.actions.last() as GameAction.AttackCountry
-        val currentState = GameLogic.projectCurrentState(updatedState)
+        val attackAction = applied.action as GameAction.AttackCountry
+        val currentState = GameProjector.projectCurrentState(updatedState)
 
         assertTrue(attackAction.conquered)
         assertEquals(3, attackAction.attackerTroops)
@@ -388,8 +388,8 @@ class GameLogicTest {
             random = Random(1),
         )
         val updatedState = applied.gameState
-        val attackAction = applied.actions.last() as GameAction.AttackCountry
-        val currentState = GameLogic.projectCurrentState(updatedState)
+        val attackAction = applied.action as GameAction.AttackCountry
+        val currentState = GameProjector.projectCurrentState(updatedState)
 
         assertTrue(attackAction.conquered)
         assertEquals(200, attackAction.availableAttackers)
@@ -419,7 +419,7 @@ class GameLogicTest {
         )
         val attackedState = attacked.gameState
 
-        val attackAction = attacked.actions.last() as GameAction.AttackCountry
+        val attackAction = attacked.action as GameAction.AttackCountry
         val moved = GameLogic.applyAction(
             gameState = attackedState,
             mapConfig = testMapConfig(),
@@ -430,11 +430,11 @@ class GameLogicTest {
                 remainingTroops = attackAction.attackerTroops - attackAction.attackerLosses - 1,
                 movedTroops = 1,
             ),
-            actionHistory = listOf(GameAction.EndDraft(actionIndex = 0)) + attacked.actions,
+            actionHistory = listOf(GameAction.EndDraft(actionIndex = 0)) + listOf(attacked.action),
         )
         val updatedState = moved.gameState
-        val moveAction = moved.actions.last() as GameAction.AdjustAttackMove
-        val currentState = GameLogic.projectCurrentState(updatedState)
+        val moveAction = moved.action as GameAction.AdjustAttackMove
+        val currentState = GameProjector.projectCurrentState(updatedState)
 
         assertEquals(1, moveAction.movedTroops)
         assertEquals(1, currentState.map.getValue("b").troopCount)
@@ -442,20 +442,6 @@ class GameLogicTest {
             attackAction.attackerTroops - attackAction.attackerLosses - 1,
             currentState.map.getValue("a").troopCount,
         )
-    }
-
-    @Test
-    fun `incorporateUpdate applies server projection fields`() {
-        val gameState = testGameState()
-        val serverMap = gameState.map + ("a" to gameState.map.getValue("a").copy(troopCount = 4))
-
-        val updatedState = GameLogic.incorporateUpdate(
-            gameState = gameState,
-            update = GameStateUpdate(map = serverMap, resources = 2),
-        )
-
-        assertEquals(2, updatedState.playerResources)
-        assertEquals(4, GameLogic.projectCurrentState(updatedState).map.getValue("a").troopCount)
     }
 
     @Test
@@ -482,12 +468,14 @@ class GameLogicTest {
             gameState = attackedState,
             mapConfig = testMapConfig(),
             action = GameAction.EndAttack(actionIndex = 2),
-            actionHistory = listOf(GameAction.EndDraft(actionIndex = 0)) + attacked.actions,
+            actionHistory = listOf(GameAction.EndDraft(actionIndex = 0)) + listOf(attacked.action),
         )
         val fortifyState = fortify.gameState
 
-        val ended = GameLogic.endTurnWithActions(
+        val ended = GameLogic.applyAction(
             gameState = fortifyState,
+            mapConfig = DefaultMapConfig.value,
+            action = GameAction.EndTurn(actionIndex = fortifyState.nextActionIndex),
             random = Random(1),
         )
         val nextPlayerState = ended.gameState
@@ -501,7 +489,7 @@ class GameLogicTest {
                 nextPlayerId = "0",
                 awardedCardId = card.id,
             ),
-            ended.actions.single(),
+            ended.action,
         )
     }
 
@@ -534,8 +522,7 @@ class GameLogicTest {
 
         assertEquals(listOf(attackerCard) + defenderCards, updatedState.player("0").cards)
         assertTrue(updatedState.player("1").cards.isEmpty())
-        assertEquals(1, applied.actions.size)
-        val resolvedAttack = applied.actions.single() as GameAction.AttackCountry
+        val resolvedAttack = applied.action as GameAction.AttackCountry
         assertTrue(resolvedAttack.conquered)
         assertEquals("1", resolvedAttack.killedPlayerId)
         assertEquals(defenderCards.map { it.id }, resolvedAttack.conquestCards)
@@ -569,9 +556,9 @@ class GameLogicTest {
             random = GameLogicDiceSequenceRandom(6, 6, 5),
         )
         val updatedState = applied.gameState
-        val currentState = GameLogic.projectCurrentState(updatedState)
+        val currentState = GameProjector.projectCurrentState(updatedState)
 
-        val resolvedAttack = applied.actions.single() as GameAction.AttackCountry
+        val resolvedAttack = applied.action as GameAction.AttackCountry
         assertTrue(resolvedAttack.resumedDraft)
         assertEquals(defenderCards.map { it.id }, resolvedAttack.conquestCards)
         assertEquals("1", resolvedAttack.killedPlayerId)
@@ -598,8 +585,8 @@ class GameLogicTest {
             ),
         )
         val updatedState = applied.gameState
-        val tradeAction = applied.actions.single() as GameAction.TradeCards
-        val currentState = GameLogic.projectCurrentState(updatedState)
+        val tradeAction = applied.action as GameAction.TradeCards
+        val currentState = GameProjector.projectCurrentState(updatedState)
 
         assertEquals(4, tradeAction.troopBonus)
         assertEquals(7, currentState.playerResources)
@@ -630,7 +617,7 @@ class GameLogicTest {
                 cardIds = cards.map { it.id },
             ),
         ).gameState
-        val currentState = GameLogic.projectCurrentState(updatedState)
+        val currentState = GameProjector.projectCurrentState(updatedState)
 
         assertEquals(5, currentState.map.getValue("a").troopCount)
         assertEquals(1, currentState.map.getValue("b").troopCount)
@@ -739,9 +726,9 @@ class GameLogicTest {
             actionHistory = listOf(
                 GameAction.EndDraft(actionIndex = 0),
                 GameAction.EndAttack(actionIndex = 1),
-            ) + targeted.actions,
+            ) + listOf(targeted.action),
         )
-        val currentState = GameLogic.projectCurrentState(fortified.gameState)
+        val currentState = GameProjector.projectCurrentState(fortified.gameState)
 
         assertEquals(2, currentState.map.getValue("a").troopCount)
         assertEquals(2, currentState.map.getValue("c").troopCount)
@@ -794,6 +781,16 @@ private fun endAttack(gameState: GameState): GameState =
         gameState = gameState,
         mapConfig = DefaultMapConfig.value,
         action = GameAction.EndAttack(gameState.nextActionIndex),
+    ).gameState
+
+private fun endTurn(
+    gameState: GameState,
+    mapConfig: MapConfig = DefaultMapConfig.value,
+): GameState =
+    GameLogic.applyAction(
+        gameState = gameState,
+        mapConfig = mapConfig,
+        action = GameAction.EndTurn(actionIndex = gameState.nextActionIndex),
     ).gameState
 
 private class GameLogicDiceSequenceRandom(

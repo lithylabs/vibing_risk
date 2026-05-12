@@ -57,7 +57,7 @@ object GameRunner {
             }
 
             val gameState = steps.last().gameState
-            val currentPlayerId = GameLogic.projectCurrentState(gameState).currentPlayerId
+            val currentPlayerId = GameProjector.projectCurrentState(gameState).currentPlayerId
             val ai = gameState.player(currentPlayerId).controller.ai
                 ?: ErrorCode.GAME_CURRENT_PLAYER_NOT_AI.raise("playerId" to currentPlayerId)
             val action = ai.nextAction(
@@ -90,28 +90,19 @@ object GameRunner {
         random: Random,
     ): GameStep {
         val turnPlayerId = currentGameState.currentPlayerId
-        val applied = when (action) {
-            is GameAction.EndTurn -> GameLogic.endTurnWithActions(
-                gameState = currentGameState,
-                mapConfig = mapConfig,
-                random = random,
-            )
-
-            else -> GameLogic.applyAction(
-                gameState = currentGameState,
-                mapConfig = mapConfig,
-                action = action,
-                random = random,
-                actionHistory = actionHistory,
-            )
-        }
-        val appliedAction = applied.actions.single()
-        val resolvedAction = appliedAction.withPlayerId(turnPlayerIdFor(appliedAction, turnPlayerId))
-        return applied.steps.single().copy(action = resolvedAction)
+        val step = GameLogic.applyAction(
+            gameState = currentGameState,
+            mapConfig = mapConfig,
+            action = action,
+            random = random,
+            actionHistory = actionHistory,
+        )
+        val resolvedAction = step.action.withPlayerId(turnPlayerIdFor(step.action, turnPlayerId))
+        return step.copy(action = resolvedAction)
     }
 
     private fun isCurrentPlayerAi(gameState: GameState): Boolean {
-        val currentState = GameLogic.projectCurrentState(gameState)
+        val currentState = GameProjector.projectCurrentState(gameState)
         val activePlayerCount = currentState.map.values
             .map { country -> country.ownerId }
             .toSet()

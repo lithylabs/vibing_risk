@@ -11,6 +11,8 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
  * while other players are represented by card counts.
  */
 object GameProjector {
+    fun projectCurrentState(gameState: GameState): GameState = gameState
+
     fun projectView(
         gameState: GameState,
         viewerPlayerId: String,

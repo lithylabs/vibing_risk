@@ -1,6 +1,5 @@
 package com.lithylabs.allies
 
-import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
 import kotlinx.serialization.json.*
 import software.amazon.awssdk.auth.credentials.*
@@ -107,13 +106,7 @@ class DynamoGameStore(
                 .item(
                     mapOf(
                         "gameId" to attributeValue(game.id),
-                        "initialGameState" to attributeValue(
-                            json.encodeToString(GameState.serializer(), game.initialGameState),
-                        ),
-                        "currentGameState" to attributeValue(
-                            json.encodeToString(GameState.serializer(), game.currentGameState),
-                        ),
-                        "nextActionIndex" to numberAttributeValue(game.nextActionIndex),
+                        "lastActionIndex" to numberAttributeValue(game.lastActionIndex),
                     )
                 )
                 .build()
@@ -123,15 +116,8 @@ class DynamoGameStore(
     private fun Map<String, AttributeValue>.toGameEntity(): GameEntity =
         GameEntity(
             id = getValue("gameId").s(),
-            initialGameState = json.decodeFromString(
-                GameState.serializer(),
-                getValue("initialGameState").s(),
-            ),
-            currentGameState = json.decodeFromString(
-                GameState.serializer(),
-                getValue("currentGameState").s(),
-            ),
-            nextActionIndex = getValue("nextActionIndex").n().toInt(),
+            lastActionIndex = this["lastActionIndex"]?.n()?.toInt()
+                ?: (getValue("nextActionIndex").n().toInt() - 1),
         )
 
     private fun Map<String, AttributeValue>.toGameStepEntity(): GameStepEntity =

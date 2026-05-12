@@ -62,7 +62,7 @@ fun testGameState(
             actionHistory = actionHistory,
         )
         gameState = applied.gameState
-        actionHistory = actionHistory + applied.actions
+        actionHistory = actionHistory + listOf(applied.action)
     }
     return gameState
 }

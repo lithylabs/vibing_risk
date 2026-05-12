@@ -14,6 +14,7 @@ import com.lithylabs.allies.compose.screens.game.map.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import com.lithylabs.allies.shared.ui.*
 import com.pandulapeter.kubriko.*
 import com.pandulapeter.kubriko.helpers.*
 import com.pandulapeter.kubriko.manager.*
@@ -46,7 +47,7 @@ fun GameScreen(
     val displayState = currentState
         .withPendingConqueredTroopMovePreview(displayedActions, mapState)
         .withPendingFortifyPreview(mapState)
-    val draftedTroopsByCountry = GameLogic.currentDraftTroopsByCountry(displayedActions, currentState)
+    val draftedTroopsByCountry = UiLogic.currentDraftTroopsByCountry(displayedActions, currentState)
     var previousActivePlayerIds by remember(worldMap, gameView.players) {
         mutableStateOf(activePlayerIds(currentState.map))
     }
@@ -80,7 +81,7 @@ fun GameScreen(
     var minimumUserScaleFactor by remember(worldMap) {
         mutableFloatStateOf(GameViewportConfig.MINIMUM_SCALE_FACTOR)
     }
-    val currentPlayerCards = GameLogic.currentPlayerCards(gameView)
+    val currentPlayerCards = UiLogic.currentPlayerCards(gameView)
     val hasValidCardTrade = GameLogic.firstTradeableSet(currentPlayerCards) != null
     val currentPlayerPalette = PlayerColorPalettes.colorsFor(gameView.playerById.getValue(currentState.playerId))
     val currentPlayerColor = Color(currentPlayerPalette.baseArgb)
