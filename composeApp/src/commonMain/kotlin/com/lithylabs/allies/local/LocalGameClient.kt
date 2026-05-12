@@ -70,6 +70,24 @@ class LocalGameClient(
     override fun gameViewList(playerId: String): GameViewList =
         viewListsByPlayerId[playerId] ?: error("Player $playerId has not joined a local game")
 
+    override fun actions(playerId: String): List<GameAction> =
+        gameViewList(playerId).actions
+
+    override fun displayedView(playerId: String): GameView =
+        gameViewList(playerId).displayedView
+
+    override fun displayedActionIndex(playerId: String): Int =
+        gameViewList(playerId).displayedActionIndex
+
+    override fun latestActionIndex(playerId: String): Int =
+        gameViewList(playerId).latestActionIndex
+
+    override fun viewChangedVersion(playerId: String): Int =
+        gameViewList(playerId).viewsChangedVersion
+
+    override fun setDisplayActionIndex(playerId: String, actionIndex: Int): Boolean =
+        gameViewList(playerId).setDisplayActionIndex(actionIndex)
+
     override suspend fun leaveGame(gameId: String, playerIds: List<String>) {
         if (joinedGame?.gameId == gameId) {
             joinedGame = null

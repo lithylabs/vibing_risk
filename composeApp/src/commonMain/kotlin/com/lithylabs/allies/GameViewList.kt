@@ -12,6 +12,8 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 class GameViewList(initialSteps: List<GameViewStep>) {
     private val mutableSteps: MutableList<GameViewStep> = initialSteps.toMutableList()
     private val mutableActions: MutableList<GameAction> = initialSteps.mapTo(mutableListOf()) { step -> step.action }
+    private var mutableDisplayedStep: GameViewStep = initialSteps.lastOrNull()
+        ?: error("GameViewList requires at least one step")
     var optimisticFromActionIndex: Int? = null
         private set
 
@@ -20,6 +22,12 @@ class GameViewList(initialSteps: List<GameViewStep>) {
 
     val actions: List<GameAction>
         get() = mutableActions
+
+    val displayedView: GameView
+        get() = mutableDisplayedStep.view
+
+    val displayedActionIndex: Int
+        get() = mutableDisplayedStep.action.actionIndex
 
     var viewsChangedVersion: Int = 0
         private set
@@ -87,8 +95,16 @@ class GameViewList(initialSteps: List<GameViewStep>) {
         mutableActions.removeAll { action -> action.actionIndex >= firstActionIndex }
         mutableSteps += steps
         mutableActions += steps.map { step -> step.action }
+        mutableDisplayedStep = mutableSteps.last()
         optimisticFromActionIndex = null
         viewsChangedVersion += 1
+        return true
+    }
+
+    internal fun setDisplayActionIndex(actionIndex: Int): Boolean {
+        val displayedStep = mutableSteps.lastOrNull { step -> step.action.actionIndex <= actionIndex }
+            ?: return false
+        mutableDisplayedStep = displayedStep
         return true
     }
 

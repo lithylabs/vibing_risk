@@ -32,6 +32,6 @@ data class PlayerSessionUiState(
             !isActionPending &&
             isAttached &&
             replayState == ReplayState.Idle &&
-            displayedView.playerById.getValue(displayedView.playerId).controller.isHuman() &&
+            displayedView.playerById[displayedView.playerId]?.controller?.isHuman() == true &&
             mode == ClientMode.Playing
 }

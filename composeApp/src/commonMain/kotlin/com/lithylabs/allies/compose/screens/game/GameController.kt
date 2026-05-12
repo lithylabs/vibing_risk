@@ -111,8 +111,8 @@ class GameControllerImpl(
             PlayerSessionControllerImpl(
                 playerId = playerId,
                 mapConfig = joinedState.mapConfig,
-                viewList = gameClient.gameViewList(playerId),
                 requiresReadyHandoff = requiresReadyHandoff,
+                gameClient = gameClient,
                 gameController = this,
                 scope = viewModelScope,
             )

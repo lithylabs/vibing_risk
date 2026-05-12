@@ -32,7 +32,7 @@ class GameControllerTest {
 
         val nextSessionState = harness.sessionController.state.value
         assertEquals("1", nextSessionState.playerId)
-        assertEquals("0", nextSessionState.displayedView.playerId)
+        assertEquals("1", nextSessionState.displayedView.playerId)
         assertTrue(nextSessionState.replayState is ReplayState.Ready)
         assertEquals(SwitchOverlayState.Ready(playerId = "1"), harness.hudController.state.value.switchOverlayState)
     }
@@ -311,12 +311,19 @@ class GameControllerTest {
             currentPlayerId = "0",
             phase = TurnPhase.Draft,
         )
-        val viewList = GameViewList(listOf(step(initialStartGame(initialState), initialState, 0)))
+        val gameClient = FakeGameClient(
+            JoinedGameState(
+                gameId = "test",
+                mapConfig = testMapConfig(),
+                initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
+            )
+        ) { _, _ -> null }
+        val viewList = gameClient.gameViewList("0")
         val sessionController = PlayerSessionControllerImpl(
             playerId = "0",
             mapConfig = testMapConfig(),
-            viewList = viewList,
             requiresReadyHandoff = false,
+            gameClient = gameClient,
             gameController = FakeGameController(),
             scope = this,
         )
@@ -335,6 +342,8 @@ class GameControllerTest {
                 step(GameAction.EndTurn(actionIndex = 2, playerId = "1", nextPlayerId = "0"), nextPlayerTurnState, 0),
             )
         )
+        assertEquals(0, viewList.displayedActionIndex)
+
         sessionController.onViewListChanged(
             latestActionIndex = viewList.latestActionIndex,
             viewsChangedVersion = viewList.viewsChangedVersion,
@@ -359,15 +368,22 @@ class GameControllerTest {
         val initialState = testGameState(startingResources = 0)
         val attackState = initialState.copy(phase = TurnPhase.Attack)
         val fortifyState = initialState.copy(phase = TurnPhase.Fortify)
+        val gameClient = FakeGameClient(
+            JoinedGameState(
+                gameId = "test",
+                mapConfig = testMapConfig(),
+                initialSteps = listOf(
+                    step(initialStartGame(initialState), initialState, 0),
+                    step(GameAction.EndDraft(actionIndex = 1), attackState, 0),
+                    step(GameAction.EndAttack(actionIndex = 2), fortifyState, 0),
+                ),
+            )
+        ) { _, _ -> null }
         val sessionController = PlayerSessionControllerImpl(
             playerId = "0",
             mapConfig = testMapConfig(),
-            viewList = GameViewList(listOf(
-                step(initialStartGame(initialState), initialState, 0),
-                step(GameAction.EndDraft(actionIndex = 1), attackState, 0),
-                step(GameAction.EndAttack(actionIndex = 2), fortifyState, 0),
-            )),
             requiresReadyHandoff = false,
+            gameClient = gameClient,
             gameController = FakeGameController(),
             scope = backgroundScope,
         )
@@ -395,16 +411,23 @@ class GameControllerTest {
             currentPlayerId = "1",
             phase = TurnPhase.Draft,
         )
+        val gameClient = FakeGameClient(
+            joinedStatesByPlayerId = mapOf("0" to JoinedGameState(
+                gameId = "test",
+                mapConfig = testMapConfig(),
+                initialSteps = listOf(
+                    step(initialStartGame(initialState), initialState, 0),
+                    step(GameAction.EndDraft(actionIndex = 1), attackState, 0),
+                    step(GameAction.EndAttack(actionIndex = 2), fortifyState, 0),
+                    step(GameAction.EndTurn(actionIndex = 3, nextPlayerId = "1"), nextDraftState, 0),
+                ),
+            )),
+        ) { _, _ -> null }
         val sessionController = PlayerSessionControllerImpl(
             playerId = "0",
             mapConfig = testMapConfig(),
-            viewList = GameViewList(listOf(
-                step(initialStartGame(initialState), initialState, 0),
-                step(GameAction.EndDraft(actionIndex = 1), attackState, 0),
-                step(GameAction.EndAttack(actionIndex = 2), fortifyState, 0),
-                step(GameAction.EndTurn(actionIndex = 3, nextPlayerId = "1"), nextDraftState, 0),
-            )),
             requiresReadyHandoff = false,
+            gameClient = gameClient,
             gameController = FakeGameController(),
             scope = this,
         )
@@ -571,6 +594,24 @@ private class FakeGameClient(
 
     override fun gameViewList(playerId: String): GameViewList =
         viewListsByPlayerId.getValue(playerId)
+
+    override fun actions(playerId: String): List<GameAction> =
+        gameViewList(playerId).actions
+
+    override fun displayedView(playerId: String): GameView =
+        gameViewList(playerId).displayedView
+
+    override fun displayedActionIndex(playerId: String): Int =
+        gameViewList(playerId).displayedActionIndex
+
+    override fun latestActionIndex(playerId: String): Int =
+        gameViewList(playerId).latestActionIndex
+
+    override fun viewChangedVersion(playerId: String): Int =
+        gameViewList(playerId).viewsChangedVersion
+
+    override fun setDisplayActionIndex(playerId: String, actionIndex: Int): Boolean =
+        gameViewList(playerId).setDisplayActionIndex(actionIndex)
 
     override suspend fun leaveGame(gameId: String, playerIds: List<String>) = Unit
 

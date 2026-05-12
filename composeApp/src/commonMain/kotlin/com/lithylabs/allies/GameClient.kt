@@ -13,6 +13,12 @@ interface GameClient {
     val playerId: String
     val eventBus: GameEventBus
     fun gameViewList(playerId: String): GameViewList
+    fun actions(playerId: String): List<GameAction>
+    fun displayedView(playerId: String): GameView
+    fun displayedActionIndex(playerId: String): Int
+    fun latestActionIndex(playerId: String): Int
+    fun viewChangedVersion(playerId: String): Int
+    fun setDisplayActionIndex(playerId: String, actionIndex: Int): Boolean
     suspend fun joinGame(
         gameId: String,
         playerId: String,

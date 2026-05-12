@@ -33,14 +33,12 @@ interface PlayerSessionController {
 class PlayerSessionControllerImpl(
     override val playerId: String,
     private val mapConfig: MapConfig,
-    private val viewList: GameViewList,
     private val requiresReadyHandoff: Boolean,
+    private val gameClient: GameClient,
     private val gameController: GameController,
     private val scope: CoroutineScope,
 ) : ViewModel(), PlayerSessionController {
-    private val allSteps: List<GameViewStep> = viewList.steps
-    private val allActions: List<GameAction> = viewList.actions
-    private val initialDisplayedStep = allSteps.lastOrNull() ?: error("Missing initial view for player $playerId")
+    private val allActions: List<GameAction> = gameClient.actions(playerId)
 
     private var replayJob: Job? = null
 
@@ -50,11 +48,19 @@ class PlayerSessionControllerImpl(
     override fun attach() {
         replayJob?.cancel()
         replayJob = null
+        val latestActionIndex = currentLatestActionIndex()
+        val shouldShowReadyHandoff = state.value.lastViewedActionIndex < latestActionIndex &&
+            requiresReadyHandoff
+        if (shouldShowReadyHandoff) {
+            showActionView(latestActionIndex, isAnimating = false)
+        }
         _state.update {
             it.copy(
                 isActionPending = false,
                 isAttached = true,
-                replayState = if (it.lastViewedActionIndex < it.latestActionIndex && requiresReadyHandoff) {
+                latestActionIndex = latestActionIndex,
+                viewsChangedVersion = viewChangedVersion(),
+                replayState = if (shouldShowReadyHandoff) {
                     ReplayState.Ready(
                         playerId = playerId,
                         fromActionIndex = it.lastViewedActionIndex + 1,
@@ -114,8 +120,7 @@ class PlayerSessionControllerImpl(
                     if (delayDuration > Duration.ZERO) {
                         delay(delayDuration)
                     }
-                    val displayedStep = stepAtOrBefore(actionIndex) ?: return@let
-                    showStep(displayedStep, isAnimating = true)
+                    showActionView(actionIndex, isAnimating = true)
                     markViewed(actionIndex)
                     _state.update {
                         it.copy(
@@ -138,22 +143,23 @@ class PlayerSessionControllerImpl(
     }
 
     override fun showPreviousAction() {
-        val previousStep = allSteps.lastOrNull { step ->
-            step.action.actionIndex < state.value.displayedActionIndex
+        val previousAction = allActions.lastOrNull { action ->
+            action.actionIndex < state.value.displayedActionIndex
         } ?: return
-        showAction(previousStep.action.actionIndex)
+        showAction(previousAction.actionIndex)
     }
 
     override fun showAction(actionIndex: Int) {
         replayJob?.cancel()
         replayJob = null
-        val displayedStep = stepAtOrBefore(actionIndex) ?: return
-        showStep(displayedStep, isAnimating = false)
+        if (!showActionView(actionIndex, isAnimating = false)) {
+            return
+        }
         _state.update {
             it.copy(
                 isStepAnimating = false,
                 replayState = ReplayState.ViewingHistory(
-                    displayedActionIndex = displayedStep.action.actionIndex,
+                    displayedActionIndex = gameClient.displayedActionIndex(playerId),
                     latestActionIndex = it.latestActionIndex,
                 ),
             )
@@ -186,9 +192,7 @@ class PlayerSessionControllerImpl(
         replayJob?.cancel()
         replayJob = null
         val latestActionIndex = state.value.latestActionIndex
-        stepAtOrBefore(latestActionIndex)?.let { step ->
-            showStep(step, isAnimating = false)
-        }
+        showActionView(latestActionIndex, isAnimating = false)
         markViewed(latestActionIndex)
         _state.update {
             it.copy(
@@ -224,13 +228,10 @@ class PlayerSessionControllerImpl(
             latestActionIndex = latestActionIndex,
             viewsChangedVersion = viewsChangedVersion,
         )
-        refreshDisplayedStep()
         if (isReset) {
             replayJob?.cancel()
             replayJob = null
-            stepAtOrBefore(state.value.latestActionIndex)?.let { step ->
-                showStep(step, isAnimating = false)
-            }
+            showActionView(state.value.latestActionIndex, isAnimating = false)
             markViewed(state.value.latestActionIndex)
             _state.update {
                 it.copy(
@@ -249,6 +250,9 @@ class PlayerSessionControllerImpl(
                 }
             }
             state.value.replayState is ReplayState.Ready -> {
+                if (requiresReadyHandoff) {
+                    showActionView(state.value.latestActionIndex, isAnimating = false)
+                }
                 _state.update {
                     it.copy(
                         replayState = ReplayState.Ready(
@@ -261,6 +265,7 @@ class PlayerSessionControllerImpl(
             }
             hasUnseenActions() && shouldReplayUpdate() -> {
                 if (requiresReadyHandoff) {
+                    showActionView(state.value.latestActionIndex, isAnimating = false)
                     _state.update {
                         it.copy(
                             replayState = ReplayState.Ready(
@@ -283,19 +288,21 @@ class PlayerSessionControllerImpl(
     }
 
     private fun initialState(): PlayerSessionUiState {
+        val initialDisplayedView = gameClient.displayedView(playerId)
+        val initialDisplayedActionIndex = gameClient.displayedActionIndex(playerId)
         return PlayerSessionUiState(
             playerId = playerId,
             mapConfig = mapConfig,
-            displayedView = initialDisplayedStep.view,
+            displayedView = initialDisplayedView,
             allActionsReference = allActions,
-            displayedActionIndex = initialDisplayedStep.action.actionIndex,
+            displayedActionIndex = initialDisplayedActionIndex,
             latestActionIndex = currentLatestActionIndex(),
-            lastViewedActionIndex = initialDisplayedStep.action.actionIndex,
-            viewsChangedVersion = viewList.viewsChangedVersion,
+            lastViewedActionIndex = initialDisplayedActionIndex,
+            viewsChangedVersion = viewChangedVersion(),
             isStepAnimating = false,
             isAttached = false,
             playbackSpeed = PlaybackSpeed.Normal,
-            mode = modeFor(initialDisplayedStep.view),
+            mode = modeFor(initialDisplayedView),
             replayState = ReplayState.Idle,
             isActionPending = false,
         )
@@ -316,15 +323,21 @@ class PlayerSessionControllerImpl(
         }
     }
 
-    private fun showStep(displayedStep: GameViewStep, isAnimating: Boolean) {
+    private fun showActionView(actionIndex: Int, isAnimating: Boolean): Boolean {
+        if (!gameClient.setDisplayActionIndex(playerId, actionIndex)) {
+            return false
+        }
+        val displayedView = gameClient.displayedView(playerId)
+        val displayedActionIndex = gameClient.displayedActionIndex(playerId)
         _state.update {
             it.copy(
-                displayedView = displayedStep.view,
-                displayedActionIndex = displayedStep.action.actionIndex,
+                displayedView = displayedView,
+                displayedActionIndex = displayedActionIndex,
                 isStepAnimating = isAnimating,
-                mode = modeFor(displayedStep.view),
+                mode = modeFor(displayedView),
             )
         }
+        return true
     }
 
     private fun maybeAutoStartReplay() {
@@ -345,17 +358,17 @@ class PlayerSessionControllerImpl(
     }
 
     private fun shouldReplayUpdate(): Boolean =
-        allSteps.any { step ->
-            step.action.actionIndex > state.value.lastViewedActionIndex &&
-                step.action.playerId != playerId
+        allActions.any { action ->
+            action.actionIndex > state.value.lastViewedActionIndex &&
+                action.playerId != playerId
         }
 
     private fun replayStep(
         actionIndex: Int,
         delayEveryStep: Boolean,
     ): Pair<Int, Duration>? {
-        val nextStep = allSteps.firstOrNull { it.action.actionIndex == actionIndex } ?: return null
-        val nextPlayerController = nextStep.view.playerById[nextStep.action.playerId]?.controller
+        val nextAction = allActions.firstOrNull { it.actionIndex == actionIndex } ?: return null
+        val nextPlayerController = state.value.displayedView.playerById[nextAction.playerId]?.controller
         val delayDuration = if (delayEveryStep || nextPlayerController?.isAi() == true) {
             state.value.playbackSpeed.aiActionDelay
         } else {
@@ -364,24 +377,11 @@ class PlayerSessionControllerImpl(
         return actionIndex to delayDuration
     }
 
-    private fun refreshDisplayedStep() {
-        val displayedStep = allSteps.firstOrNull { step ->
-            step.action.actionIndex == state.value.displayedActionIndex
-        } ?: return
-        _state.update {
-            it.copy(
-                displayedView = displayedStep.view,
-                displayedActionIndex = displayedStep.action.actionIndex,
-                mode = modeFor(displayedStep.view),
-            )
-        }
-    }
-
-    private fun stepAtOrBefore(actionIndex: Int): GameViewStep? =
-        allSteps.lastOrNull { step -> step.action.actionIndex <= actionIndex }
-
     private fun currentLatestActionIndex(): Int =
-        allSteps.lastOrNull()?.action?.actionIndex ?: -1
+        gameClient.latestActionIndex(playerId)
+
+    private fun viewChangedVersion(): Int =
+        gameClient.viewChangedVersion(playerId)
 
     private fun updateTimelineState(
         latestActionIndex: Int,
