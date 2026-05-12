@@ -328,6 +328,7 @@ object GameLogic {
                     } else {
                         0
                     },
+                    defenderOwnerId = defenderState.ownerId,
                 )
                 val transfer = eliminatedPlayerCardTransfer(gameState, currentState, resolvedAttack)
                 resolvedAttack.copy(

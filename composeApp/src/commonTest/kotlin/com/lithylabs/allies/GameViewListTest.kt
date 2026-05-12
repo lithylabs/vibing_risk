@@ -51,6 +51,18 @@ class GameViewListTest {
         assertNull(viewList.optimisticFromActionIndex)
     }
 
+    @Test
+    fun `actions reference stays stable and follows step updates`() {
+        val viewList = GameViewList(listOf(step(0)))
+        val actions = viewList.actions
+
+        viewList.appendOptimisticView(step(1))
+        viewList.reset(listOf(step(1, resources = 5)))
+
+        assertSame(actions, viewList.actions)
+        assertEquals(listOf(0, 1), actions.map(GameAction::actionIndex))
+    }
+
     private fun step(
         actionIndex: Int,
         resources: Int = 0,

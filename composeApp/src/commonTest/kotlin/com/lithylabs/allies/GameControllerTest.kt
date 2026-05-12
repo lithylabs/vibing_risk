@@ -32,7 +32,7 @@ class GameControllerTest {
 
         val nextSessionState = harness.sessionController.state.value
         assertEquals("1", nextSessionState.playerId)
-        assertEquals("0", nextSessionState.currentState.playerId)
+        assertEquals("0", nextSessionState.displayedView.playerId)
         assertTrue(nextSessionState.replayState is ReplayState.Ready)
         assertEquals(SwitchOverlayState.Ready(playerId = "1"), harness.hudController.state.value.switchOverlayState)
     }
@@ -71,7 +71,7 @@ class GameControllerTest {
             gameId = "test",
             playerIds = listOf("0", "1"),
         )
-        val initialStepsReference = harness.sessionController.state.value.allStepsReference
+        val initialActionsReference = harness.sessionController.state.value.allActionsReference
 
         harness.controller.submitAction(
             GameAction.AdjustDraftTroops(
@@ -82,9 +82,9 @@ class GameControllerTest {
         )
         runCurrent()
 
-        assertEquals(4, harness.sessionController.state.value.gameView.map.getValue("a").troopCount)
-        assertEquals(2, harness.sessionController.state.value.currentState.resources)
-        assertSame(initialStepsReference, harness.sessionController.state.value.allStepsReference)
+        assertEquals(4, harness.sessionController.state.value.displayedView.map.getValue("a").troopCount)
+        assertEquals(2, harness.sessionController.state.value.displayedView.resources)
+        assertSame(initialActionsReference, harness.sessionController.state.value.allActionsReference)
         assertEquals(1, harness.sessionController.state.value.latestActionIndex)
     }
 
@@ -222,7 +222,7 @@ class GameControllerTest {
             gameId = "test",
             playerIds = listOf("0"),
         )
-        val initialStepsReference = harness.sessionController.state.value.allStepsReference
+        val initialActionsReference = harness.sessionController.state.value.allActionsReference
         runCurrent()
 
         harness.mapController.clickCountry("a", isDoubleClick = false)
@@ -232,8 +232,8 @@ class GameControllerTest {
         runCurrent()
 
         assertNull(harness.mapController.state.value.selectedCountry)
-        assertEquals(5, harness.sessionController.state.value.gameView.map.getValue("a").troopCount)
-        assertSame(initialStepsReference, harness.sessionController.state.value.allStepsReference)
+        assertEquals(5, harness.sessionController.state.value.displayedView.map.getValue("a").troopCount)
+        assertSame(initialActionsReference, harness.sessionController.state.value.allActionsReference)
         assertEquals(1, harness.sessionController.state.value.viewsChangedVersion)
         assertEquals("Recovered test state.", harness.controller.state.value.message?.message)
     }
@@ -283,8 +283,8 @@ class GameControllerTest {
         harness.hudController.changeTroopSlider(2)
 
         val sessionState = harness.sessionController.state.value
-        val displayState = sessionState.currentState.withPendingConqueredTroopMovePreview(
-            actions = sessionState.allStepsReference.map(GameViewStep::action),
+        val displayState = sessionState.displayedView.withPendingConqueredTroopMovePreview(
+            actions = sessionState.allActionsReference,
             mapState = harness.mapController.state.value,
         )
         assertEquals(1, displayState.map.getValue("a").troopCount)

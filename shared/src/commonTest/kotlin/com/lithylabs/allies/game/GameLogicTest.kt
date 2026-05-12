@@ -359,6 +359,7 @@ class GameLogicTest {
         )
         assertEquals(1, attackAction.defenderLosses)
         assertEquals(2, attackAction.attackerLosses + attackAction.movedTroops)
+        assertEquals("1", attackAction.defenderOwnerId)
         assertEquals("0", currentState.map.getValue("b").ownerId)
         assertTrue(currentState.map.getValue("b").troopCount in 1..2)
         assertEquals(1, currentState.map.getValue("a").troopCount)

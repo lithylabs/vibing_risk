@@ -7,8 +7,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 data class PlayerSessionUiState(
     val playerId: String,
     val mapConfig: MapConfig,
-    val gameView: GameView,
-    val currentState: GameView,
+    val displayedView: GameView,
     /**
      * Stable read-only reference to the client-owned action timeline.
      *
@@ -17,8 +16,8 @@ data class PlayerSessionUiState(
      * every state emission; timeline changes are published through [latestActionIndex] and
      * [viewsChangedVersion].
      */
-    val allStepsReference: List<GameViewStep>,
-    val displayedStep: GameViewStep,
+    val allActionsReference: List<GameAction>,
+    val displayedActionIndex: Int,
     val latestActionIndex: Int,
     val lastViewedActionIndex: Int,
     val viewsChangedVersion: Int,
@@ -29,13 +28,10 @@ data class PlayerSessionUiState(
     val replayState: ReplayState = ReplayState.Idle,
     val isActionPending: Boolean = false,
 ) {
-    val displayedActionIndex: Int =
-        displayedStep.action.actionIndex
-
     val inputEnabled: Boolean =
             !isActionPending &&
             isAttached &&
             replayState == ReplayState.Idle &&
-            gameView.playerById.getValue(currentState.playerId).controller.isHuman() &&
+            displayedView.playerById.getValue(displayedView.playerId).controller.isHuman() &&
             mode == ClientMode.Playing
 }

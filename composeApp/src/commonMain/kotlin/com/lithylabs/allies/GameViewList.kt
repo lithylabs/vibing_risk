@@ -11,11 +11,15 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
  */
 class GameViewList(initialSteps: List<GameViewStep>) {
     private val mutableSteps: MutableList<GameViewStep> = initialSteps.toMutableList()
+    private val mutableActions: MutableList<GameAction> = initialSteps.mapTo(mutableListOf()) { step -> step.action }
     var optimisticFromActionIndex: Int? = null
         private set
 
     val steps: List<GameViewStep>
         get() = mutableSteps
+
+    val actions: List<GameAction>
+        get() = mutableActions
 
     var viewsChangedVersion: Int = 0
         private set
@@ -34,6 +38,7 @@ class GameViewList(initialSteps: List<GameViewStep>) {
             optimisticFromActionIndex = actionIndex
         }
         mutableSteps += step
+        mutableActions += step.action
         viewsChangedVersion += 1
         return true
     }
@@ -55,6 +60,7 @@ class GameViewList(initialSteps: List<GameViewStep>) {
 
                 incomingActionIndex == latestActionIndex + 1 -> {
                     mutableSteps += incomingStep
+                    mutableActions += incomingStep.action
                     changed = true
                 }
 
@@ -78,7 +84,9 @@ class GameViewList(initialSteps: List<GameViewStep>) {
         requireContiguousSorted(steps, "Reset")
         val firstActionIndex = steps.first().action.actionIndex
         mutableSteps.removeAll { step -> step.action.actionIndex >= firstActionIndex }
+        mutableActions.removeAll { action -> action.actionIndex >= firstActionIndex }
         mutableSteps += steps
+        mutableActions += steps.map { step -> step.action }
         optimisticFromActionIndex = null
         viewsChangedVersion += 1
         return true

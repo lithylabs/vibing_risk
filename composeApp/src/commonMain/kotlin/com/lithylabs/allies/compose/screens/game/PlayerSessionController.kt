@@ -39,6 +39,7 @@ class PlayerSessionControllerImpl(
     private val scope: CoroutineScope,
 ) : ViewModel(), PlayerSessionController {
     private val allSteps: List<GameViewStep> = viewList.steps
+    private val allActions: List<GameAction> = viewList.actions
     private val initialDisplayedStep = allSteps.lastOrNull() ?: error("Missing initial view for player $playerId")
 
     private var replayJob: Job? = null
@@ -285,10 +286,9 @@ class PlayerSessionControllerImpl(
         return PlayerSessionUiState(
             playerId = playerId,
             mapConfig = mapConfig,
-            gameView = initialDisplayedStep.view,
-            currentState = initialDisplayedStep.view,
-            allStepsReference = allSteps,
-            displayedStep = initialDisplayedStep,
+            displayedView = initialDisplayedStep.view,
+            allActionsReference = allActions,
+            displayedActionIndex = initialDisplayedStep.action.actionIndex,
             latestActionIndex = currentLatestActionIndex(),
             lastViewedActionIndex = initialDisplayedStep.action.actionIndex,
             viewsChangedVersion = viewList.viewsChangedVersion,
@@ -319,9 +319,8 @@ class PlayerSessionControllerImpl(
     private fun showStep(displayedStep: GameViewStep, isAnimating: Boolean) {
         _state.update {
             it.copy(
-                gameView = displayedStep.view,
-                currentState = displayedStep.view,
-                displayedStep = displayedStep,
+                displayedView = displayedStep.view,
+                displayedActionIndex = displayedStep.action.actionIndex,
                 isStepAnimating = isAnimating,
                 mode = modeFor(displayedStep.view),
             )
@@ -368,12 +367,11 @@ class PlayerSessionControllerImpl(
     private fun refreshDisplayedStep() {
         val displayedStep = allSteps.firstOrNull { step ->
             step.action.actionIndex == state.value.displayedActionIndex
-        } ?: state.value.displayedStep
+        } ?: return
         _state.update {
             it.copy(
-                gameView = displayedStep.view,
-                currentState = displayedStep.view,
-                displayedStep = displayedStep,
+                displayedView = displayedStep.view,
+                displayedActionIndex = displayedStep.action.actionIndex,
                 mode = modeFor(displayedStep.view),
             )
         }

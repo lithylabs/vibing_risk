@@ -36,22 +36,21 @@ fun GameScreen(
     val sessionState by sessionController.state.collectAsState()
     val mapState by mapController.state.collectAsState()
     val hudState by hudController.state.collectAsState()
-    val gameView = sessionState.gameView
-    val currentState = sessionState.currentState
+    val displayedView = sessionState.displayedView
+    val currentState = displayedView
     val worldMap = sessionState.mapConfig
     val playbackSpeed = sessionState.playbackSpeed
-    val displayedActions = sessionState.allStepsReference
-        .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
-        .map(GameViewStep::action)
+    val displayedActions = sessionState.allActionsReference
+        .filter { action -> action.actionIndex <= sessionState.displayedActionIndex }
     val localPlayerId = sessionState.playerId
     val displayState = currentState
         .withPendingConqueredTroopMovePreview(displayedActions, mapState)
         .withPendingFortifyPreview(mapState)
     val draftedTroopsByCountry = UiLogic.currentDraftTroopsByCountry(displayedActions, currentState)
-    var previousActivePlayerIds by remember(worldMap, gameView.players) {
+    var previousActivePlayerIds by remember(worldMap, displayedView.players) {
         mutableStateOf(activePlayerIds(currentState.map))
     }
-    var outcomeOverlay by remember(worldMap, gameView.players) {
+    var outcomeOverlay by remember(worldMap, displayedView.players) {
         mutableStateOf<GameOutcomeOverlayState?>(null)
     }
     var showPlayerTurnDialog by remember(worldMap) {
@@ -69,21 +68,21 @@ fun GameScreen(
     var acknowledgedEliminatedActionIndex by remember(worldMap) {
         mutableStateOf<Int?>(null)
     }
-    var transitionPrompt by remember(worldMap, gameView.players) {
+    var transitionPrompt by remember(worldMap, displayedView.players) {
         mutableStateOf<PhaseTransitionPrompt?>(null)
     }
-    var dismissedTransitionPromptActionIndex by remember(worldMap, gameView.players) {
+    var dismissedTransitionPromptActionIndex by remember(worldMap, displayedView.players) {
         mutableStateOf<Int?>(null)
     }
-    val transitionPromptBaselineActionIndex by remember(worldMap, gameView.players) {
+    val transitionPromptBaselineActionIndex by remember(worldMap, displayedView.players) {
         mutableIntStateOf(sessionState.latestActionIndex)
     }
     var minimumUserScaleFactor by remember(worldMap) {
         mutableFloatStateOf(GameViewportConfig.MINIMUM_SCALE_FACTOR)
     }
-    val currentPlayerCards = UiLogic.currentPlayerCards(gameView)
+    val currentPlayerCards = UiLogic.currentPlayerCards(displayedView)
     val hasValidCardTrade = GameLogic.firstTradeableSet(currentPlayerCards) != null
-    val currentPlayerPalette = PlayerColorPalettes.colorsFor(gameView.playerById.getValue(currentState.playerId))
+    val currentPlayerPalette = PlayerColorPalettes.colorsFor(displayedView.playerById.getValue(currentState.playerId))
     val currentPlayerColor = Color(currentPlayerPalette.baseArgb)
     val currentPlayerDarkColor = Color(currentPlayerPalette.darkArgb)
     val currentPlayerTextColor = Color(currentPlayerPalette.textArgb)
@@ -92,7 +91,7 @@ fun GameScreen(
         WorldMapScene(
             worldMap = worldMap,
             currentState = currentState,
-            players = gameView.players,
+            players = displayedView.players,
             textMeasurer = textMeasurer,
         )
     }
@@ -163,7 +162,7 @@ fun GameScreen(
     }
 
     LaunchedEffect(displayedActions, animationCoordinator) {
-        animationCoordinator.update(gameView, displayedActions)
+        animationCoordinator.update(displayedView, displayedActions)
     }
 
     LaunchedEffect(mapState, displayedActions, animationCoordinator) {
@@ -182,11 +181,8 @@ fun GameScreen(
         ) {
             playerEliminatedDialog = PlayerEliminatedDialogState.from(
                 attack = eliminatedAttack,
-                eliminatedPlayerName = gameView.playerById[killedPlayerId]?.name ?: playerLabel(killedPlayerId),
+                eliminatedPlayerName = displayedView.playerById[killedPlayerId]?.name ?: playerLabel(killedPlayerId),
                 mapConfig = worldMap,
-                previousView = sessionState.allStepsReference
-                    .lastOrNull { step -> step.action.actionIndex < eliminatedAttack.actionIndex }
-                    ?.view,
             )
             acknowledgedEliminatedActionIndex = eliminatedAttack.actionIndex
             if (eliminatedAttack.resumedDraft) {
@@ -225,7 +221,7 @@ fun GameScreen(
                     return@LaunchedEffect
                 }
                 val overlay = GameOutcomeOverlayState.PlayerDefeated(
-                    playerLabel = gameView.playerById[defeatedPlayerId]?.name ?: playerLabel(defeatedPlayerId),
+                    playerLabel = displayedView.playerById[defeatedPlayerId]?.name ?: playerLabel(defeatedPlayerId),
                 )
                 outcomeOverlay = overlay
                 delay(3_000.milliseconds)
@@ -320,7 +316,7 @@ fun GameScreen(
                 onPlaybackSpeedChange = sessionController::setPlaybackSpeed,
             )
             ActionLogOverlay(
-                steps = sessionState.allStepsReference,
+                actions = sessionState.allActionsReference,
                 sessionPlayerId = sessionState.playerId,
                 currentPlayerId = currentState.playerId,
                 playerById = currentState.playerById,
@@ -337,7 +333,7 @@ fun GameScreen(
             )
         }
         PlayerSummaryOverlay(
-            summaries = playerSummaries(gameView, currentState),
+            summaries = playerSummaries(displayedView, currentState),
             currentPlayerId = currentState.playerId,
             modifier = Modifier.align(Alignment.CenterEnd),
         )
@@ -405,7 +401,7 @@ fun GameScreen(
             cards = currentPlayerCards,
             mapConfig = worldMap,
             playerColor = currentPlayerColor,
-            nextTradeBonus = gameView.nextCardTradeBonus,
+            nextTradeBonus = displayedView.nextCardTradeBonus,
             phase = currentState.phase,
             inputEnabled = inputEnabled,
             onDismiss = { showCardsDialog = false },
@@ -422,9 +418,9 @@ fun GameScreen(
             gainedCards = currentPlayerCards.filter { card -> card.id in gainedCardIds },
             ownedCards = currentPlayerCards.filterNot { card -> card.id in gainedCardIds },
             mapConfig = worldMap,
-            playersById = gameView.playerById,
+            playersById = displayedView.playerById,
             playerColor = currentPlayerColor,
-            nextTradeBonus = gameView.nextCardTradeBonus,
+            nextTradeBonus = displayedView.nextCardTradeBonus,
             phase = currentState.phase,
             inputEnabled = inputEnabled,
             onDismiss = { playerEliminatedDialog = null },
@@ -439,7 +435,7 @@ fun GameScreen(
             playerColor = currentPlayerColor,
             currentResources = currentState.resources,
             troopGain = currentState.resourceGain,
-            nextTradeBonus = gameView.nextCardTradeBonus,
+            nextTradeBonus = displayedView.nextCardTradeBonus,
             phase = currentState.phase,
             inputEnabled = inputEnabled,
             onDismiss = { showPlayerTurnDialog = false },
@@ -601,15 +597,14 @@ private data class PlayerEliminatedDialogState(
             attack: GameAction.AttackCountry,
             eliminatedPlayerName: String,
             mapConfig: MapConfig,
-            previousView: GameView?,
         ): PlayerEliminatedDialogState = PlayerEliminatedDialogState(
             actionIndex = attack.actionIndex,
             eliminatedPlayerName = eliminatedPlayerName,
             attackResult = CombatOverlayState.Result(
                 attackerCountryName = countryLabel(mapConfig, attack.attackerCountry),
                 defenderCountryName = countryLabel(mapConfig, attack.defenderCountry),
-                attackerPlayerId = previousView?.map?.get(attack.attackerCountry)?.ownerId,
-                defenderPlayerId = previousView?.map?.get(attack.defenderCountry)?.ownerId,
+                attackerPlayerId = attack.playerId,
+                defenderPlayerId = attack.defenderOwnerId,
                 attackerWon = attack.conquered,
                 percentWin = attack.winProbability * 100.0,
                 attackerLosses = attack.attackerLosses,

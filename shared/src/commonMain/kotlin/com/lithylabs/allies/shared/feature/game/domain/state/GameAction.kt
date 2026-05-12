@@ -52,6 +52,7 @@ sealed interface GameAction {
         val defenderLosses: Int = 0,
         val conquered: Boolean = false,
         val movedTroops: Int = 0,
+        val defenderOwnerId: String? = null,
         val killedPlayerId: String? = null,
         val conquestCards: List<String> = emptyList(),
         val resumedDraft: Boolean = false,

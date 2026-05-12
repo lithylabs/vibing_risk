@@ -30,7 +30,7 @@ class HudController(
         }
 
         val actionIndex = sessionState.latestActionIndex + 1
-        val action = when (sessionState.currentState.phase) {
+        val action = when (sessionState.displayedView.phase) {
             TurnPhase.Draft -> GameAction.EndDraft(actionIndex)
             TurnPhase.Attack -> GameAction.EndAttack(actionIndex)
             TurnPhase.Fortify -> {
@@ -75,16 +75,16 @@ class HudController(
             return
         }
 
-        if (sessionState.currentState.phase == TurnPhase.Draft) {
+        if (sessionState.displayedView.phase == TurnPhase.Draft) {
             val selectedCountry = mapController.mapStateValue.selectedCountry
             if (selectedCountry != null &&
-                sessionState.currentState.map[selectedCountry]?.ownerId == sessionState.currentState.playerId
+                sessionState.displayedView.map[selectedCountry]?.ownerId == sessionState.displayedView.playerId
             ) {
                 val draftedTroops = UiLogic.currentDraftTroopsByCountry(
                     actions = displayedActions(sessionState),
-                    currentState = sessionState.currentState,
+                    currentState = sessionState.displayedView,
                 )[selectedCountry] ?: 0
-                val maxTroops = draftedTroops + sessionState.currentState.resources
+                val maxTroops = draftedTroops + sessionState.displayedView.resources
                 val adjustedTroops = value.coerceIn(0, maxTroops)
                 val delta = adjustedTroops - draftedTroops
                 if (delta != 0) {
@@ -110,7 +110,7 @@ class HudController(
 
     fun attackSelectedTarget() {
         val sessionState = sessionController.state.value
-        if (!sessionState.inputEnabled || sessionState.currentState.phase != TurnPhase.Attack) {
+        if (!sessionState.inputEnabled || sessionState.displayedView.phase != TurnPhase.Attack) {
             return
         }
         val mapState = mapController.mapStateValue
@@ -127,7 +127,7 @@ class HudController(
 
     fun submitAttackMove() {
         val sessionState = sessionController.state.value
-        if (!sessionState.inputEnabled || sessionState.currentState.phase != TurnPhase.Attack) {
+        if (!sessionState.inputEnabled || sessionState.displayedView.phase != TurnPhase.Attack) {
             return
         }
         val latestAttack = latestConqueredAttack(sessionState) ?: return
@@ -165,7 +165,7 @@ class HudController(
 
     fun cancelFortify() {
         val sessionState = sessionController.state.value
-        if (!sessionState.inputEnabled || sessionState.currentState.phase != TurnPhase.Fortify) {
+        if (!sessionState.inputEnabled || sessionState.displayedView.phase != TurnPhase.Fortify) {
             return
         }
 
@@ -226,19 +226,18 @@ class HudController(
         }
 
     private fun combatOverlayFor(sessionState: PlayerSessionUiState): CombatOverlayState? {
-        val currentState = sessionState.currentState
+        val currentState = sessionState.displayedView
         if (currentState.phase != TurnPhase.Attack) {
             return null
         }
 
         val latestAction = displayedActions(sessionState).lastOrNull()
         if (latestAction is GameAction.AttackCountry) {
-            val previousView = previousViewBeforeAction(sessionState, latestAction.actionIndex)
             return CombatOverlayState.Result(
                 attackerCountryName = countryLabel(latestAction.attackerCountry),
                 defenderCountryName = countryLabel(latestAction.defenderCountry),
-                attackerPlayerId = previousView?.map?.get(latestAction.attackerCountry)?.ownerId,
-                defenderPlayerId = previousView?.map?.get(latestAction.defenderCountry)?.ownerId,
+                attackerPlayerId = latestAction.playerId,
+                defenderPlayerId = latestAction.defenderOwnerId,
                 attackerWon = latestAction.conquered,
                 percentWin = latestAction.winProbability * 100.0,
                 attackerLosses = latestAction.attackerLosses,
@@ -271,7 +270,7 @@ class HudController(
     }
 
     private fun troopSliderFor(sessionState: PlayerSessionUiState): ClientTroopSlider? {
-        val currentState = sessionState.currentState
+        val currentState = sessionState.displayedView
         val mapState = mapController.mapStateValue
         val conqueredAttack = latestConqueredAttack(sessionState)
         if (conqueredAttack != null) {
@@ -345,11 +344,11 @@ class HudController(
         sessionState: PlayerSessionUiState,
         actionIndex: Int = sessionState.latestActionIndex + 1,
     ): Boolean {
-        if (!sessionState.inputEnabled || sessionState.currentState.phase != TurnPhase.Fortify) {
+        if (!sessionState.inputEnabled || sessionState.displayedView.phase != TurnPhase.Fortify) {
             return false
         }
         val pendingTarget = mapController.pendingFortifyTarget(sessionState) ?: return false
-        val selectedCountryState = sessionState.currentState.map[pendingTarget.first] ?: return false
+        val selectedCountryState = sessionState.displayedView.map[pendingTarget.first] ?: return false
         val maxTroops = selectedCountryState.troopCount - 1
         if (maxTroops < 1) {
             return false
@@ -375,7 +374,7 @@ class HudController(
         return latestAttack
             ?.takeIf { it.conquered }
             ?.takeIf { !it.resumedDraft }
-            ?.takeIf { sessionState.currentState.phase == TurnPhase.Attack }
+            ?.takeIf { sessionState.displayedView.phase == TurnPhase.Attack }
             ?.takeIf { mapController.mapStateValue.selectedCountry == it.defenderCountry }
     }
 
@@ -390,15 +389,6 @@ class HudController(
         }
 
     private fun displayedActions(sessionState: PlayerSessionUiState): List<GameAction> =
-        sessionState.allStepsReference
-            .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
-            .map(GameViewStep::action)
-
-    private fun previousViewBeforeAction(
-        sessionState: PlayerSessionUiState,
-        actionIndex: Int,
-    ): GameView? =
-        sessionState.allStepsReference
-            .lastOrNull { step -> step.action.actionIndex < actionIndex }
-            ?.view
+        sessionState.allActionsReference
+            .filter { action -> action.actionIndex <= sessionState.displayedActionIndex }
 }

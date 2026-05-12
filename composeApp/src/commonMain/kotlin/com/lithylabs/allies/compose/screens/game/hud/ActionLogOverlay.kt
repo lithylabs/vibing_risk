@@ -17,7 +17,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 @Composable
 internal fun ActionLogOverlay(
-    steps: List<GameViewStep>,
+    actions: List<GameAction>,
     sessionPlayerId: String,
     currentPlayerId: String,
     playerById: Map<String, PlayerView>,
@@ -32,13 +32,13 @@ internal fun ActionLogOverlay(
     onSkipLatest: () -> Unit,
     onActionSelected: (Int) -> Unit,
 ) {
-    val firstActionIndex = steps.firstOrNull()?.action?.actionIndex ?: 0
+    val firstActionIndex = actions.firstOrNull()?.actionIndex ?: 0
     val viewedStepCount = remember(lastViewedActionIndex, viewsChangedVersion) {
-        steps.indexOfLast { step -> step.action.actionIndex <= lastViewedActionIndex } + 1
+        actions.indexOfLast { action -> action.actionIndex <= lastViewedActionIndex } + 1
     }
-    val visibleStepIndices = remember(steps, viewedStepCount, viewsChangedVersion) {
+    val visibleStepIndices = remember(actions, viewedStepCount, viewsChangedVersion) {
         (0 until viewedStepCount)
-            .filter { index -> !steps[index].action.isHiddenInActionLog() }
+            .filter { index -> !actions[index].isHiddenInActionLog() }
     }
     if (visibleStepIndices.isEmpty()) {
         return
@@ -132,10 +132,10 @@ internal fun ActionLogOverlay(
                 items(
                     count = visibleStepIndices.size,
                     key = { rowIndex ->
-                        steps[visibleStepIndices[visibleStepIndices.lastIndex - rowIndex]].action.actionIndex
+                        actions[visibleStepIndices[visibleStepIndices.lastIndex - rowIndex]].actionIndex
                     },
                 ) { rowIndex ->
-                    val action = steps[visibleStepIndices[visibleStepIndices.lastIndex - rowIndex]].action
+                    val action = actions[visibleStepIndices[visibleStepIndices.lastIndex - rowIndex]]
                     val isDisplayed = action.actionIndex == displayedActionIndex
                     val actionColor = playerBaseColor(
                         playerId = action.actionLogColorPlayerId(),

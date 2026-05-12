@@ -38,13 +38,13 @@ class MapController(
             return
         }
 
-        if (sessionState.currentState.phase == TurnPhase.Fortify && hasPendingFortify(sessionState)) {
+        if (sessionState.displayedView.phase == TurnPhase.Fortify && hasPendingFortify(sessionState)) {
             return
         }
 
         val result = UiLogic.clickCountry(
             uiState = mapState.toUiState(),
-            currentState = sessionState.currentState,
+            currentState = sessionState.displayedView,
             mapConfig = mapConfig,
             country = countryId,
             actionIndex = sessionState.latestActionIndex + 1,
@@ -70,7 +70,7 @@ class MapController(
             return
         }
 
-        if (sessionState.currentState.phase == TurnPhase.Fortify && hasPendingFortify(sessionState)) {
+        if (sessionState.displayedView.phase == TurnPhase.Fortify && hasPendingFortify(sessionState)) {
             return
         }
         clearSelection()
@@ -162,7 +162,6 @@ class MapController(
         }
 
     private fun displayedActions(sessionState: PlayerSessionUiState): List<GameAction> =
-        sessionState.allStepsReference
-            .filter { step -> step.action.actionIndex <= sessionState.displayedActionIndex }
-            .map(GameViewStep::action)
+        sessionState.allActionsReference
+            .filter { action -> action.actionIndex <= sessionState.displayedActionIndex }
 }
