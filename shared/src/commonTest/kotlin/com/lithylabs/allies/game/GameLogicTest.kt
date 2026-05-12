@@ -1,5 +1,6 @@
 package com.lithylabs.allies.game
 
+import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
@@ -12,7 +13,7 @@ import kotlin.test.*
 class GameLogicTest {
 
     @Test
-    fun `initializeBoard assigns every country and reaches troop target per player`() {
+    fun `createInitialStep assigns every country and reaches troop target per player`() {
         val mapConfig = MapConfig(
             width = 100.0,
             height = 100.0,
@@ -30,12 +31,13 @@ class GameLogicTest {
             humanIds = playerIds,
             random = Random(1234),
         )
-        val gameState = GameLogic.initializeBoard(
+        val initialStep = GameLogic.createInitialStep(
             mapConfig = mapConfig,
             players = players,
             initialTroopsPerPlayer = 16,
             random = Random(1234),
         )
+        val gameState = initialStep.gameState
 
         assertEquals(playerIds, gameState.players.map(PlayerState::id))
         assertEquals(playerIds.size, gameState.players.map { it.colorPaletteIndex }.distinct().size)
@@ -55,7 +57,7 @@ class GameLogicTest {
         assertEquals(playerIds.first(), gameState.currentPlayerId)
         assertEquals(
             GameAction.StartGame(0, playerId = playerIds.first()),
-            GameLogic.initialActions(gameState)[0],
+            initialStep.action,
         )
     }
 
@@ -69,7 +71,7 @@ class GameLogicTest {
     }
 
     @Test
-    fun `initializeBoard fails when player owns more countries than troop target`() {
+    fun `createInitialStep fails when player owns more countries than troop target`() {
         val mapConfig = MapConfig(
             width = 100.0,
             height = 100.0,
@@ -83,7 +85,7 @@ class GameLogicTest {
         )
 
         val error = runCatching {
-            GameLogic.initializeBoard(
+            GameLogic.createInitialStep(
                 mapConfig = mapConfig,
                 players = testPlayers(0, 1),
                 initialTroopsPerPlayer = 2,
@@ -95,9 +97,9 @@ class GameLogicTest {
     }
 
     @Test
-    fun `initializeBoard requires at least two players`() {
+    fun `createInitialStep requires at least two players`() {
         val error = runCatching {
-            GameLogic.initializeBoard(
+            GameLogic.createInitialStep(
                 mapConfig = testMapConfig(),
                 players = testPlayers(0),
                 random = Random(1),
@@ -108,9 +110,9 @@ class GameLogicTest {
     }
 
     @Test
-    fun `initializeBoard supports no more than six players`() {
+    fun `createInitialStep supports no more than six players`() {
         val error = runCatching {
-            GameLogic.initializeBoard(
+            GameLogic.createInitialStep(
                 mapConfig = testMapConfig(),
                 players = testPlayers(0, 1, 2, 3, 4, 5, 6),
                 random = Random(1),
@@ -121,17 +123,17 @@ class GameLogicTest {
     }
 
     @Test
-    fun `initializeBoard applies provided player controllers`() {
+    fun `createInitialStep applies provided player controllers`() {
         val players = GamePlayerFactory.createPlayers(
             humanIds = listOf("0"),
             aiControllers = listOf(PlayerController.RandomAi),
             random = Random(1),
         )
-        val gameState = GameLogic.initializeBoard(
+        val gameState = GameLogic.createInitialStep(
             mapConfig = testMapConfig(),
             players = players,
             random = Random(1),
-        )
+        ).gameState
 
         assertEquals(PlayerController.Human, gameState.player("0").controller)
         assertEquals(PlayerController.RandomAi, gameState.player("Ai0").controller)
@@ -143,7 +145,7 @@ class GameLogicTest {
     fun `adjust draft troops records action and projected state spends draft resources`() {
         val gameState = testGameState()
 
-        val applied = GameLogic.applyActionWithActions(
+        val applied = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = GameAction.AdjustDraftTroops(
@@ -164,7 +166,7 @@ class GameLogicTest {
     fun `negative draft adjustment refunds resources up to drafted troops this phase`() {
         val gameState = testGameState()
 
-        val drafted = GameLogic.applyActionWithActions(
+        val drafted = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = GameAction.AdjustDraftTroops(
@@ -173,7 +175,7 @@ class GameLogicTest {
                 numberTroops = 2,
             ),
         )
-        val refunded = GameLogic.applyActionWithActions(
+        val refunded = GameLogic.applyAction(
             gameState = drafted.gameState,
             mapConfig = testMapConfig(),
             action = GameAction.AdjustDraftTroops(
@@ -194,7 +196,7 @@ class GameLogicTest {
         val gameState = testGameState()
 
         assertFailsWithErrorCode(ErrorCode.GAME_INVALID_DRAFT_TROOPS) {
-            GameLogic.applyActionWithActions(
+            GameLogic.applyAction(
                 gameState = gameState,
                 mapConfig = testMapConfig(),
                 action = GameAction.AdjustDraftTroops(
@@ -210,8 +212,8 @@ class GameLogicTest {
     fun `turn advances draft attack fortify and next player`() {
         val draftedState = testGameState(startingResources = 0)
 
-        val attackState = GameLogic.endDraft(draftedState)
-        val fortifyState = GameLogic.endAttack(attackState)
+        val attackState = endDraft(draftedState)
+        val fortifyState = endAttack(attackState)
         val nextPlayerState = GameLogic.endTurn(fortifyState)
 
         assertEquals(TurnPhase.Attack, GameLogic.projectCurrentState(attackState).phase)
@@ -299,8 +301,8 @@ class GameLogicTest {
         )
         val draftedState = testGameState(startingResources = 0)
 
-        val attackState = GameLogic.endDraft(draftedState)
-        val fortifyState = GameLogic.endAttack(attackState)
+        val attackState = endDraft(draftedState)
+        val fortifyState = endAttack(attackState)
         val nextPlayerState = GameLogic.endTurn(fortifyState, mapConfig = mapConfig)
         val currentState = GameLogic.projectCurrentState(nextPlayerState)
 
@@ -331,7 +333,7 @@ class GameLogicTest {
             startingResources = 0,
         )
 
-        val applied = GameLogic.applyActionWithActions(
+        val applied = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = GameAction.AttackCountry(
@@ -375,7 +377,7 @@ class GameLogicTest {
             startingResources = 0,
         )
 
-        val applied = GameLogic.applyActionWithActions(
+        val applied = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = GameAction.AttackCountry(
@@ -405,7 +407,7 @@ class GameLogicTest {
             actions = listOf(GameAction.EndDraft(actionIndex = 0)),
             startingResources = 0,
         )
-        val attacked = GameLogic.applyActionWithActions(
+        val attacked = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = GameAction.AttackCountry(
@@ -418,7 +420,7 @@ class GameLogicTest {
         val attackedState = attacked.gameState
 
         val attackAction = attacked.actions.last() as GameAction.AttackCountry
-        val moved = GameLogic.applyActionWithActions(
+        val moved = GameLogic.applyAction(
             gameState = attackedState,
             mapConfig = testMapConfig(),
             action = GameAction.AdjustAttackMove(
@@ -465,7 +467,7 @@ class GameLogicTest {
         ).copy(
             cardDeck = listOf(card),
         )
-        val attacked = GameLogic.applyActionWithActions(
+        val attacked = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = GameAction.AttackCountry(
@@ -476,7 +478,7 @@ class GameLogicTest {
             random = GameLogicDiceSequenceRandom(6, 6, 5),
         )
         val attackedState = attacked.gameState
-        val fortify = GameLogic.applyActionWithActions(
+        val fortify = GameLogic.applyAction(
             gameState = attackedState,
             mapConfig = testMapConfig(),
             action = GameAction.EndAttack(actionIndex = 2),
@@ -518,7 +520,7 @@ class GameLogicTest {
             1 to defenderCards,
         )
 
-        val applied = GameLogic.applyActionWithActions(
+        val applied = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = GameAction.AttackCountry(
@@ -556,7 +558,7 @@ class GameLogicTest {
             1 to defenderCards,
         )
 
-        val applied = GameLogic.applyActionWithActions(
+        val applied = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = GameAction.AttackCountry(
@@ -587,7 +589,7 @@ class GameLogicTest {
         )
         val gameState = testGameState().withPlayerCards(0 to cards)
 
-        val applied = GameLogic.applyActionWithActions(
+        val applied = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = GameAction.TradeCards(
@@ -620,7 +622,7 @@ class GameLogicTest {
         )
         val gameState = testGameState().withPlayerCards(0 to cards)
 
-        val updatedState = GameLogic.applyActionWithActions(
+        val updatedState = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = GameAction.TradeCards(
@@ -648,7 +650,7 @@ class GameLogicTest {
         val gameState = testGameState(startingResources = 0).withPlayerCards(0 to cards)
 
         val error = runCatching {
-            GameLogic.endDraft(gameState)
+            endDraft(gameState)
         }.exceptionOrNull()
 
         assertErrorCode(ErrorCode.GAME_FORCED_CARD_TRADE_REQUIRED, error)
@@ -665,7 +667,7 @@ class GameLogicTest {
         )
 
         val error = runCatching {
-            GameLogic.applyActionWithActions(
+            GameLogic.applyAction(
                 gameState = gameState,
                 mapConfig = testMapConfig(),
                 action = GameAction.TradeCards(
@@ -689,7 +691,7 @@ class GameLogicTest {
         )
 
         val error = runCatching {
-            GameLogic.applyActionWithActions(
+            GameLogic.applyAction(
                 gameState = gameState,
                 mapConfig = testMapConfig(),
                 action = GameAction.TradeCards(
@@ -717,7 +719,7 @@ class GameLogicTest {
             startingResources = 0,
         )
 
-        val targeted = GameLogic.applyActionWithActions(
+        val targeted = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = GameAction.TargetFortifyCountry(
@@ -726,7 +728,7 @@ class GameLogicTest {
                 targetCountry = "c",
             ),
         )
-        val fortified = GameLogic.applyActionWithActions(
+        val fortified = GameLogic.applyAction(
             gameState = targeted.gameState,
             mapConfig = testMapConfig(),
             action = GameAction.FortifyCountry(
@@ -779,6 +781,20 @@ private fun assertErrorCode(
     assertNotNull(errorCodeException)
     assertEquals(errorCode, errorCodeException.errorCode)
 }
+
+private fun endDraft(gameState: GameState): GameState =
+    GameLogic.applyAction(
+        gameState = gameState,
+        mapConfig = DefaultMapConfig.value,
+        action = GameAction.EndDraft(gameState.nextActionIndex),
+    ).gameState
+
+private fun endAttack(gameState: GameState): GameState =
+    GameLogic.applyAction(
+        gameState = gameState,
+        mapConfig = DefaultMapConfig.value,
+        action = GameAction.EndAttack(gameState.nextActionIndex),
+    ).gameState
 
 private class GameLogicDiceSequenceRandom(
     vararg values: Int,

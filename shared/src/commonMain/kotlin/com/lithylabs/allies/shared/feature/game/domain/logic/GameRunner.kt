@@ -12,14 +12,6 @@ import kotlin.random.*
  * state transitions to [GameLogic].
  */
 object GameRunner {
-    fun createGame(
-        initialGameState: GameState,
-    ): List<GameStep> =
-        buildSteps(
-            initialGameState = initialGameState,
-            actions = GameLogic.initialActions(initialGameState),
-        )
-
     fun submitAction(
         existingSteps: List<GameStep>,
         mapConfig: MapConfig,
@@ -105,7 +97,7 @@ object GameRunner {
                 random = random,
             )
 
-            else -> GameLogic.applyActionWithActions(
+            else -> GameLogic.applyAction(
                 gameState = currentGameState,
                 mapConfig = mapConfig,
                 action = action,
@@ -131,20 +123,6 @@ object GameRunner {
         when (action) {
             is GameAction.StartGame -> action.playerId
             else -> currentTurnPlayerId
-        }
-
-    private fun buildSteps(
-        initialGameState: GameState,
-        actions: List<GameAction>,
-    ): List<GameStep> =
-        actions.mapIndexed { index, action ->
-            GameStep(
-                action = action,
-                gameState = GameLogic.projectActions(
-                    initialGameState = initialGameState,
-                    actions = actions.take(index + 1),
-                ),
-            )
         }
 
     private fun seedFor(gameId: String, actionIndex: Int): Int =

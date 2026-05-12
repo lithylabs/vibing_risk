@@ -55,7 +55,7 @@ fun testGameState(
     )
     var actionHistory = emptyList<GameAction>()
     actions.forEach { action ->
-        val applied = GameLogic.applyActionWithActions(
+        val applied = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = action,

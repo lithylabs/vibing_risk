@@ -101,22 +101,19 @@ class GameService(
         val resolvedInitialTroopsPerPlayer = initialTroopsPerPlayer.takeIf { it > 0 }
             ?: GameLogic.initialTroopsPerPlayer(players.size)
         val random = Random(gameId.hashCode())
-        val initialGameState = GameLogic.initializeBoard(
+        val initialStep = GameLogic.createInitialStep(
             mapConfig = mapConfig,
             players = players,
             initialTroopsPerPlayer = resolvedInitialTroopsPerPlayer,
             random = random,
         )
-        val initialSteps = GameRunner.createGame(initialGameState)
         val game = GameEntity(
             id = gameId,
-            initialGameState = initialGameState,
-            currentGameState = initialSteps.lastOrNull()?.gameState ?: initialGameState,
-            nextActionIndex = initialSteps.maxOfOrNull { it.action.actionIndex + 1 } ?: 0,
+            lastActionIndex = initialStep.action.actionIndex,
         )
         gameStore.createGame(
             game = game,
-            steps = initialSteps.map { step -> step.toEntity(gameId) },
+            steps = listOf(initialStep.toEntity(gameId)),
         )
         return game
     }
@@ -191,8 +188,7 @@ class GameService(
             steps = steps.map { step -> step.toEntity(game.id) },
         )
         val updatedGame = game.copy(
-            currentGameState = steps.lastOrNull()?.gameState ?: game.gameState,
-            nextActionIndex = steps.maxOfOrNull { it.action.actionIndex + 1 } ?: game.nextActionIndex,
+            lastActionIndex = steps.maxOfOrNull { it.action.actionIndex } ?: game.lastActionIndex,
         )
         gameStore.updateGame(updatedGame)
         return updatedGame

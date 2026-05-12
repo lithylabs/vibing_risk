@@ -1,5 +1,6 @@
 package com.lithylabs.allies.game
 
+import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
@@ -86,7 +87,7 @@ class JeffreyRuleAiTest {
             ai.firstStep(),
         )
 
-        val attackState = GameLogic.endDraft(draftState)
+        val attackState = endDraft(draftState)
         assertEquals(
             GameAction.EndAttack(actionIndex = 1),
             ai.nextStep(
@@ -97,7 +98,7 @@ class JeffreyRuleAiTest {
             ),
         )
 
-        val fortifyState = GameLogic.endAttack(attackState)
+        val fortifyState = endAttack(attackState)
         assertEquals(
             GameAction.EndTurn(actionIndex = 2),
             ai.nextStep(
@@ -243,3 +244,17 @@ private fun testJeffreySession(
             nextActionIndex = lastKnownActionIndex,
         ),
     )
+
+private fun endDraft(gameState: GameState): GameState =
+    GameLogic.applyAction(
+        gameState = gameState,
+        mapConfig = DefaultMapConfig.value,
+        action = GameAction.EndDraft(gameState.nextActionIndex),
+    ).gameState
+
+private fun endAttack(gameState: GameState): GameState =
+    GameLogic.applyAction(
+        gameState = gameState,
+        mapConfig = DefaultMapConfig.value,
+        action = GameAction.EndAttack(gameState.nextActionIndex),
+    ).gameState

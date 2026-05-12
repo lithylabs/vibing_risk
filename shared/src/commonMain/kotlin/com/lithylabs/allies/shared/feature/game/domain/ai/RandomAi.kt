@@ -71,7 +71,7 @@ object RandomAi : Ai {
             random = random,
         )
 
-        else -> GameLogic.applyActionWithActions(
+        else -> GameLogic.applyAction(
             gameState = gameState,
             mapConfig = mapConfig,
             action = action,

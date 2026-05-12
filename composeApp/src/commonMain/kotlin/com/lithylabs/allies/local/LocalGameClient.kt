@@ -28,7 +28,7 @@ class LocalGameClient(
             aiControllers = List(numberAis) { PlayerController.RandomAi },
             random = random,
         )
-        val initialGameState = GameLogic.initializeBoard(
+        val initialStep = GameLogic.createInitialStep(
             mapConfig = mapConfig,
             players = players,
             random = random,
@@ -36,7 +36,7 @@ class LocalGameClient(
         activeGame = LocalGameHandle(
             gameId = gameId,
             mapConfig = mapConfig,
-            steps = GameRunner.createGame(initialGameState).toMutableList(),
+            steps = mutableListOf(initialStep),
         )
         joinedGame = null
         viewListsByPlayerId.clear()

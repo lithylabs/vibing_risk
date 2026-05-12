@@ -18,10 +18,35 @@ object GameLogic {
         RiskCardSymbol.Cavalry,
         RiskCardSymbol.Artillery,
     )
-    fun initializeBoard(
+    fun createInitialStep(
         mapConfig: MapConfig,
         players: List<PlayerState>,
         initialTroopsPerPlayer: Int = 0,
+        random: Random,
+    ): GameStep {
+        val gameState = createInitialState(
+            mapConfig = mapConfig,
+            players = players,
+            initialTroopsPerPlayer = initialTroopsPerPlayer,
+            random = random,
+        )
+        val action = GameAction.StartGame(
+            actionIndex = 0,
+            playerId = gameState.currentPlayerId,
+        )
+        return GameStep(
+            action = action,
+            gameState = applyActionSideEffect(
+                gameState = applyActionResult(gameState, action),
+                action = action,
+            ),
+        )
+    }
+
+    private fun createInitialState(
+        mapConfig: MapConfig,
+        players: List<PlayerState>,
+        initialTroopsPerPlayer: Int,
         random: Random,
     ): GameState {
         if (players.size !in MIN_PLAYERS..MAX_PLAYERS) {
@@ -85,13 +110,6 @@ object GameLogic {
         )
     }
 
-    fun initialActions(gameState: GameState): List<GameAction> = listOf(
-        GameAction.StartGame(
-            actionIndex = 0,
-            playerId = gameState.currentPlayerId,
-        ),
-    )
-
     fun projectActions(
         initialGameState: GameState,
         actions: List<GameAction>,
@@ -121,20 +139,6 @@ object GameLogic {
         action: GameAction,
         random: Random = Random.Default,
         actionHistory: List<GameAction> = emptyList(),
-    ): GameState = applyActionWithActions(
-        gameState = gameState,
-        mapConfig = mapConfig,
-        action = action,
-        random = random,
-        actionHistory = actionHistory,
-    ).gameState
-
-    fun applyActionWithActions(
-        gameState: GameState,
-        mapConfig: MapConfig,
-        action: GameAction,
-        random: Random = Random.Default,
-        actionHistory: List<GameAction> = emptyList(),
     ): AppliedGameSteps {
         val currentState = projectCurrentState(gameState)
         validateActionEnvelope(currentState, action)
@@ -150,11 +154,6 @@ object GameLogic {
                 finalGameState = updatedState,
             )
         )
-    }
-
-    fun endDraft(gameState: GameState): GameState {
-        val actionIndex = gameState.nextActionIndex
-        return applyAction(gameState, mapConfig = emptyMapConfig(), action = GameAction.EndDraft(actionIndex))
     }
 
     fun currentDraftTroopsByCountry(
@@ -195,11 +194,6 @@ object GameLogic {
             }
         }
         return pendingTarget
-    }
-
-    fun endAttack(gameState: GameState): GameState {
-        val actionIndex = gameState.nextActionIndex
-        return applyAction(gameState, mapConfig = emptyMapConfig(), action = GameAction.EndAttack(actionIndex))
     }
 
     fun endTurn(
