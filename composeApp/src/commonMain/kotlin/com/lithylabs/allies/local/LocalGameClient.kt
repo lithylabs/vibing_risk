@@ -141,8 +141,7 @@ class LocalGameClient(
             playerIds = joinedConnection.playerIds,
         ).forEach { update ->
             val viewList = viewListsByPlayerId.getValue(update.playerId)
-            val firstActionIndex = update.steps.minOf { step -> step.action.actionIndex }
-            viewList.replaceFrom(firstActionIndex, update.steps)
+            viewList.reset(update.steps)
             eventBus.publish(
                 PlayerUpdateEvent(
                     playerId = update.playerId,
@@ -168,14 +167,16 @@ class LocalGameClient(
             playerIds = playerIds,
         ).forEach { update ->
             val viewList = viewListsByPlayerId.getValue(update.playerId)
-            viewList.append(update.steps)
-            eventBus.publish(
-                PlayerUpdateEvent(
-                    playerId = update.playerId,
-                    latestActionIndex = viewList.latestActionIndex,
-                    viewsChangedVersion = viewList.viewsChangedVersion,
+            val changed = viewList.reconcileAuthoritative(update.steps)
+            if (changed) {
+                eventBus.publish(
+                    PlayerUpdateEvent(
+                        playerId = update.playerId,
+                        latestActionIndex = viewList.latestActionIndex,
+                        viewsChangedVersion = viewList.viewsChangedVersion,
+                    )
                 )
-            )
+            }
         }
     }
 

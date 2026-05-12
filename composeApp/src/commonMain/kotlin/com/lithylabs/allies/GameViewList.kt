@@ -11,6 +11,8 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
  */
 class GameViewList(initialSteps: List<GameViewStep>) {
     private val mutableSteps: MutableList<GameViewStep> = initialSteps.toMutableList()
+    var optimisticFromActionIndex: Int? = null
+        private set
 
     val steps: List<GameViewStep>
         get() = mutableSteps
@@ -21,20 +23,89 @@ class GameViewList(initialSteps: List<GameViewStep>) {
     val latestActionIndex: Int
         get() = mutableSteps.lastOrNull()?.action?.actionIndex ?: -1
 
-    internal fun append(newSteps: List<GameViewStep>) {
-        if (newSteps.isEmpty()) {
-            return
+    internal fun appendOptimisticView(step: GameViewStep): Boolean {
+        println("appendOptimisticView: $step")
+        val expectedActionIndex = latestActionIndex + 1
+        val actionIndex = step.action.actionIndex
+        check(actionIndex == expectedActionIndex) {
+            "Expected optimistic action index $expectedActionIndex but got $actionIndex"
         }
-        mutableSteps += newSteps
+        if (optimisticFromActionIndex == null) {
+            optimisticFromActionIndex = actionIndex
+        }
+        mutableSteps += step
         viewsChangedVersion += 1
+        return true
     }
 
-    internal fun replaceFrom(
-        actionIndex: Int,
-        newSteps: List<GameViewStep>,
-    ) {
-        mutableSteps.removeAll { step -> step.action.actionIndex >= actionIndex }
-        mutableSteps += newSteps.sortedBy { step -> step.action.actionIndex }
+    internal fun reconcileAuthoritative(steps: List<GameViewStep>): Boolean {
+        require(steps.isNotEmpty()) { "Reconcile requires at least one step" }
+        requireContiguousSorted(steps, "Authoritative")
+
+        var changed = false
+        steps.forEach { incomingStep ->
+            val incomingActionIndex = incomingStep.action.actionIndex
+            val existingStep = mutableSteps.firstOrNull { step ->
+                step.action.actionIndex == incomingActionIndex
+            }
+            when {
+                existingStep != null -> check(existingStep == incomingStep) {
+                    "Authoritative step $incomingActionIndex differs from local view"
+                }
+
+                incomingActionIndex == latestActionIndex + 1 -> {
+                    mutableSteps += incomingStep
+                    changed = true
+                }
+
+                else -> error(
+                    "Authoritative step $incomingActionIndex cannot be reconciled after latest $latestActionIndex"
+                )
+            }
+        }
+
+        val previousOptimisticFromActionIndex = optimisticFromActionIndex
+        optimisticFromActionIndex = advancedOptimisticFrom(steps.last().action.actionIndex)
+        if (changed || optimisticFromActionIndex != previousOptimisticFromActionIndex) {
+            viewsChangedVersion += 1
+            return true
+        }
+        return false
+    }
+
+    internal fun reset(steps: List<GameViewStep>): Boolean {
+        require(steps.isNotEmpty()) { "Reset requires at least one step" }
+        requireContiguousSorted(steps, "Reset")
+        val firstActionIndex = steps.first().action.actionIndex
+        mutableSteps.removeAll { step -> step.action.actionIndex >= firstActionIndex }
+        mutableSteps += steps
+        optimisticFromActionIndex = null
         viewsChangedVersion += 1
+        return true
+    }
+
+    private fun advancedOptimisticFrom(lastAuthoritativeActionIndex: Int): Int? {
+        val optimisticStart = optimisticFromActionIndex ?: return null
+        if (lastAuthoritativeActionIndex < optimisticStart) {
+            return optimisticStart
+        }
+        val nextOptimisticActionIndex = lastAuthoritativeActionIndex + 1
+        return if (nextOptimisticActionIndex <= latestActionIndex) {
+            nextOptimisticActionIndex
+        } else {
+            null
+        }
+    }
+
+    private fun requireContiguousSorted(
+        steps: List<GameViewStep>,
+        label: String,
+    ) {
+        val isContiguousSorted = steps.zipWithNext().all { (first, second) ->
+            second.action.actionIndex == first.action.actionIndex + 1
+        }
+        require(isContiguousSorted) {
+            "$label steps must be contiguous and sorted"
+        }
     }
 }

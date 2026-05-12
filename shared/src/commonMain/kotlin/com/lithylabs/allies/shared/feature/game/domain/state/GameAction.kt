@@ -11,7 +11,10 @@ sealed interface GameAction {
     data class StartGame(
         override val actionIndex: Int,
         override val playerId: String = "0",
-    ) : GameAction
+    ) : GameAction {
+        override fun toString(): String =
+            gameActionToString(actionIndex, actionTypeName())
+    }
 
     @Serializable
     data class AdjustDraftTroops(
@@ -19,7 +22,10 @@ sealed interface GameAction {
         val country: String,
         val numberTroops: Int,
         override val playerId: String = "0",
-    ) : GameAction
+    ) : GameAction {
+        override fun toString(): String =
+            gameActionToString(actionIndex, actionTypeName())
+    }
 
     @Serializable
     data class TargetCountry(
@@ -27,7 +33,10 @@ sealed interface GameAction {
         val sourceCountry: String,
         val targetCountry: String,
         override val playerId: String = "0",
-    ) : GameAction
+    ) : GameAction {
+        override fun toString(): String =
+            gameActionToString(actionIndex, actionTypeName())
+    }
 
     @Serializable
     data class AttackCountry(
@@ -47,7 +56,10 @@ sealed interface GameAction {
         val conquestCards: List<String> = emptyList(),
         val resumedDraft: Boolean = false,
         override val playerId: String = "0",
-    ) : GameAction
+    ) : GameAction {
+        override fun toString(): String =
+            gameActionToString(actionIndex, actionTypeName())
+    }
 
     @Serializable
     data class AdjustAttackMove(
@@ -57,7 +69,10 @@ sealed interface GameAction {
         val remainingTroops: Int,
         val movedTroops: Int,
         override val playerId: String = "0",
-    ) : GameAction
+    ) : GameAction {
+        override fun toString(): String =
+            gameActionToString(actionIndex, actionTypeName())
+    }
 
     @Serializable
     data class TargetFortifyCountry(
@@ -65,13 +80,19 @@ sealed interface GameAction {
         val sourceCountry: String,
         val targetCountry: String,
         override val playerId: String = "0",
-    ) : GameAction
+    ) : GameAction {
+        override fun toString(): String =
+            gameActionToString(actionIndex, actionTypeName())
+    }
 
     @Serializable
     data class CancelFortify(
         override val actionIndex: Int,
         override val playerId: String = "0",
-    ) : GameAction
+    ) : GameAction {
+        override fun toString(): String =
+            gameActionToString(actionIndex, actionTypeName())
+    }
 
     @Serializable
     data class FortifyCountry(
@@ -80,7 +101,10 @@ sealed interface GameAction {
         val targetCountry: String,
         val numberTroops: Int = 1,
         override val playerId: String = "0",
-    ) : GameAction
+    ) : GameAction {
+        override fun toString(): String =
+            gameActionToString(actionIndex, actionTypeName())
+    }
 
     @Serializable
     data class TradeCards(
@@ -88,19 +112,28 @@ sealed interface GameAction {
         val cardIds: List<String>,
         val troopBonus: Int = 0,
         override val playerId: String = "0",
-    ) : GameAction
+    ) : GameAction {
+        override fun toString(): String =
+            gameActionToString(actionIndex, actionTypeName())
+    }
 
     @Serializable
     data class EndDraft(
         override val actionIndex: Int,
         override val playerId: String = "0",
-    ) : GameAction
+    ) : GameAction {
+        override fun toString(): String =
+            gameActionToString(actionIndex, actionTypeName())
+    }
 
     @Serializable
     data class EndAttack(
         override val actionIndex: Int,
         override val playerId: String = "0",
-    ) : GameAction
+    ) : GameAction {
+        override fun toString(): String =
+            gameActionToString(actionIndex, actionTypeName())
+    }
 
     @Serializable
     data class EndTurn(
@@ -108,8 +141,33 @@ sealed interface GameAction {
         override val playerId: String = "0",
         val nextPlayerId: String = playerId,
         val awardedCardId: String? = null,
-    ) : GameAction
+    ) : GameAction {
+        override fun toString(): String =
+            gameActionToString(actionIndex, actionTypeName())
+    }
 }
+
+fun GameAction.actionTypeName(): String =
+    when (this) {
+        is GameAction.StartGame -> "StartGame"
+        is GameAction.AdjustDraftTroops -> "AdjustDraftTroops"
+        is GameAction.TargetCountry -> "TargetCountry"
+        is GameAction.AttackCountry -> "AttackCountry"
+        is GameAction.AdjustAttackMove -> "AdjustAttackMove"
+        is GameAction.TargetFortifyCountry -> "TargetFortifyCountry"
+        is GameAction.CancelFortify -> "CancelFortify"
+        is GameAction.FortifyCountry -> "FortifyCountry"
+        is GameAction.TradeCards -> "TradeCards"
+        is GameAction.EndDraft -> "EndDraft"
+        is GameAction.EndAttack -> "EndAttack"
+        is GameAction.EndTurn -> "EndTurn"
+    }
+
+private fun gameActionToString(
+    actionIndex: Int,
+    actionType: String,
+): String =
+    "GameAction(actionIndex=$actionIndex, actionType=$actionType)"
 
 fun GameAction.withPlayerId(
     playerId: String,

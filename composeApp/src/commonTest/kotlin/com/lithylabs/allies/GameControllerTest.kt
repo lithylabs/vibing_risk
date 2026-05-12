@@ -329,7 +329,7 @@ class GameControllerTest {
         }
         runCurrent()
 
-        viewList.append(
+        viewList.reconcileAuthoritative(
             listOf(
                 step(GameAction.EndTurn(actionIndex = 1, playerId = "0", nextPlayerId = "1"), aiTurnState, 0),
                 step(GameAction.EndTurn(actionIndex = 2, playerId = "1", nextPlayerId = "0"), nextPlayerTurnState, 0),
@@ -588,7 +588,7 @@ private class TestGameEventSink(
         steps: List<GameViewStep>,
     ) {
         val viewList = viewListsByPlayerId.getValue(playerId)
-        viewList.append(steps)
+        viewList.reconcileAuthoritative(steps)
         eventBus.publish(
             PlayerUpdateEvent(
                 playerId = playerId,
@@ -610,7 +610,7 @@ private class TestGameEventSink(
         steps: List<GameViewStep>,
     ) {
         val viewList = viewListsByPlayerId.getValue(playerId)
-        viewList.replaceFrom(steps.minOf { step -> step.action.actionIndex }, steps)
+        viewList.reset(steps)
         eventBus.publish(
             PlayerUpdateEvent(
                 playerId = playerId,

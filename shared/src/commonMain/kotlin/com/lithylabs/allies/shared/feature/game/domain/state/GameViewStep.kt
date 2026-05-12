@@ -9,4 +9,7 @@ import kotlinx.serialization.*
 data class GameViewStep(
     val action: GameAction,
     val view: GameView,
-)
+) {
+    override fun toString(): String =
+        "GameViewStep(actionIndex=${action.actionIndex}, actionType=${action.actionTypeName()})"
+}

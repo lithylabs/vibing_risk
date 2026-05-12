@@ -179,15 +179,24 @@ class RemoteGameClient(
         update: PlayerGameUpdate,
     ) {
         printlnReceived(update.steps)
-        val newSteps = update.steps.filter { step ->
-            step.action.actionIndex > latestClientActionIndex(gameId)
-        }
-        if (newSteps.isEmpty()) {
+        if (update.steps.isEmpty()) {
             return
         }
-        replaceClientAuthoritativeStepsFrom(gameId, newSteps.first().action.actionIndex, newSteps)
-        notifyTurnChanges(newSteps.map(GameViewStep::action))
-        publishViewListChanged(gameId = gameId, playerId = update.playerId)
+        val changed = runCatching {
+            requireClientViewList(gameId).reconcileAuthoritative(update.steps)
+        }.getOrElse { error ->
+            resetFromReconcileFailure(
+                gameId = gameId,
+                playerId = update.playerId,
+                steps = update.steps,
+                error = error,
+            )
+            return
+        }
+        if (changed) {
+            notifyTurnChanges(update.steps.map(GameViewStep::action))
+            publishViewListChanged(gameId = gameId, playerId = update.playerId)
+        }
     }
 
     private suspend fun drainSubmitQueue(
@@ -238,8 +247,7 @@ class RemoteGameClient(
         )
         val authoritativeStep = submitResult.playerStep
         println("Received ${authoritativeStep.action.actionIndex}.")
-        val shouldReset = submitResult.rejected ||
-            isServerMismatch(queuedSubmit.optimisticViewerStep, authoritativeStep)
+        val shouldReset = submitResult.rejected
         val shouldContinue = if (shouldReset) {
             val resetReason = submitResult.errorMessage ?: SERVER_MISMATCH_MESSAGE
             println("Resetting ${queuedSubmit.action.actionIndex}: $resetReason")
@@ -252,13 +260,23 @@ class RemoteGameClient(
                 errorCode = submitResult.errorCode,
             )
         } else {
-            notifyTurnChanges(listOf(authoritativeStep.action))
-            replaceClientAuthoritativeStepsFrom(
-                gameId = gameId,
-                actionIndex = authoritativeStep.action.actionIndex,
-                newSteps = listOf(authoritativeStep),
-            )
-            publishViewListChanged(gameId = gameId, playerId = joinedGame.playerId)
+            val changed = runCatching {
+                requireClientViewList(gameId).reconcileAuthoritative(listOf(authoritativeStep))
+            }.getOrElse { error ->
+                resetToAuthoritativeStep(
+                    gameId = gameId,
+                    playerId = joinedGame.playerId,
+                    authoritativeStep = authoritativeStep,
+                    queuedSubmit = queuedSubmit,
+                    message = error.message ?: SERVER_MISMATCH_MESSAGE,
+                    errorCode = null,
+                )
+                return false
+            }
+            if (changed) {
+                notifyTurnChanges(listOf(authoritativeStep.action))
+                publishViewListChanged(gameId = gameId, playerId = joinedGame.playerId)
+            }
             queuedSubmit.completion.complete(authoritativeStep.action)
             flushBufferedUpdates(gameId = gameId)
             true
@@ -274,11 +292,7 @@ class RemoteGameClient(
         message: String,
         errorCode: String?,
     ): Boolean {
-        replaceClientAuthoritativeStepsFrom(
-            gameId = gameId,
-            actionIndex = authoritativeStep.action.actionIndex,
-            newSteps = listOf(authoritativeStep),
-        )
+        requireClientViewList(gameId).reset(listOf(authoritativeStep))
         recoverSubmittedPlayer(
             gameId = gameId,
             playerId = playerId,
@@ -350,6 +364,24 @@ class RemoteGameClient(
         )
     }
 
+    private fun resetFromReconcileFailure(
+        gameId: String,
+        playerId: String,
+        steps: List<GameViewStep>,
+        error: Throwable,
+    ) {
+        requireClientViewList(gameId).reset(steps)
+        eventBus.publish(
+            PlayerUpdateEvent(
+                playerId = playerId,
+                latestActionIndex = requireClientViewList(gameId).latestActionIndex,
+                viewsChangedVersion = requireClientViewList(gameId).viewsChangedVersion,
+                isReset = true,
+                message = error.message ?: SERVER_MISMATCH_MESSAGE,
+            )
+        )
+    }
+
     private fun notifyTurnChanges(actions: List<GameAction>) {
         actions
             .filterIsInstance<GameAction.EndTurn>()
@@ -357,48 +389,6 @@ class RemoteGameClient(
                 eventBus.publish(TurnChangedEvent(action.nextPlayerId))
             }
     }
-
-    private fun isServerMismatch(
-        optimisticStep: GameViewStep?,
-        authoritativeStep: GameViewStep,
-    ): Boolean {
-        if (optimisticStep == null) {
-            return false
-        }
-        return optimisticStep.action != authoritativeStep.action ||
-            optimisticStep.view.comparableState() != authoritativeStep.view.comparableState()
-    }
-
-    private data class ComparableGameView(
-        val map: Map<String, CountryView>,
-        val turnIndex: Int,
-        val roundNumber: Int,
-        val currentPlayerId: String,
-        val phase: TurnPhase,
-        val resources: Int,
-        val resourceGain: Int,
-        val nextCardTradeBonus: Int,
-        val visibleCards: List<com.lithylabs.allies.shared.feature.game.domain.state.cards.RiskCard>,
-        val nextActionIndex: Int,
-        val hasFortifiedThisTurn: Boolean,
-        val conqueredCountryThisTurn: Boolean,
-    )
-
-    private fun GameView.comparableState(): ComparableGameView =
-        ComparableGameView(
-            map = map,
-            turnIndex = turnIndex,
-            roundNumber = roundNumber,
-            currentPlayerId = currentPlayerId,
-            phase = phase,
-            resources = resources,
-            resourceGain = resourceGain,
-            nextCardTradeBonus = nextCardTradeBonus,
-            visibleCards = visibleCards,
-            nextActionIndex = nextActionIndex,
-            hasFortifiedThisTurn = hasFortifiedThisTurn,
-            conqueredCountryThisTurn = conqueredCountryThisTurn,
-        )
 
     private fun GameAction.canResolveOptimistically(): Boolean =
         this !is GameAction.EndTurn
@@ -425,13 +415,9 @@ class RemoteGameClient(
             continueAiTurns = false,
         ).actionStep
         val viewerStep = GameProjector.projectSteps(listOf(optimisticStep), playerId).single()
-        viewList.append(listOf(viewerStep))
+        viewList.appendOptimisticView(viewerStep)
         return viewerStep
     }
-
-    private fun latestClientActionIndex(gameId: String): Int =
-        requireClientViewList(gameId).steps.maxOfOrNull { step -> step.action.actionIndex }
-            ?: error("Remote game $gameId has no client view steps")
 
     private fun validateClientActionIndex(
         gameId: String,
@@ -445,14 +431,6 @@ class RemoteGameClient(
                 "received" to action.actionIndex,
             )
         }
-    }
-
-    private fun replaceClientAuthoritativeStepsFrom(
-        gameId: String,
-        actionIndex: Int,
-        newSteps: List<GameViewStep>,
-    ) {
-        requireClientViewList(gameId).replaceFrom(actionIndex, newSteps)
     }
 
     private fun publishViewListChanged(

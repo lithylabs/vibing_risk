@@ -1,0 +1,72 @@
+package com.lithylabs.allies
+
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import kotlin.test.*
+
+class GameViewListTest {
+    @Test
+    fun `optimistic append requires next action index`() {
+        val viewList = GameViewList(listOf(step(0)))
+
+        val error = assertFailsWith<IllegalStateException> {
+            viewList.appendOptimisticView(step(2))
+        }
+
+        assertEquals("Expected optimistic action index 1 but got 2", error.message)
+    }
+
+    @Test
+    fun `authoritative reconcile advances optimistic marker without replacing matching steps`() {
+        val optimisticStep = step(1)
+        val viewList = GameViewList(listOf(step(0)))
+        viewList.appendOptimisticView(optimisticStep)
+
+        val changed = viewList.reconcileAuthoritative(listOf(optimisticStep))
+
+        assertTrue(changed)
+        assertNull(viewList.optimisticFromActionIndex)
+        assertEquals(listOf(step(0), optimisticStep), viewList.steps)
+    }
+
+    @Test
+    fun `authoritative reconcile throws on mismatch`() {
+        val viewList = GameViewList(listOf(step(0)))
+        viewList.appendOptimisticView(step(1, resources = 1))
+
+        val error = assertFailsWith<IllegalStateException> {
+            viewList.reconcileAuthoritative(listOf(step(1, resources = 2)))
+        }
+
+        assertEquals("Authoritative step 1 differs from local view", error.message)
+    }
+
+    @Test
+    fun `reset replaces from first passed action index`() {
+        val viewList = GameViewList(listOf(step(0), step(1), step(2)))
+
+        viewList.reset(listOf(step(1, resources = 5)))
+
+        assertEquals(listOf(step(0), step(1, resources = 5)), viewList.steps)
+        assertNull(viewList.optimisticFromActionIndex)
+    }
+
+    private fun step(
+        actionIndex: Int,
+        resources: Int = 0,
+    ): GameViewStep =
+        GameViewStep(
+            action = GameAction.StartGame(actionIndex = actionIndex),
+            view = GameView(
+                players = listOf(PlayerView(id = "0", colorPaletteIndex = 0, controller = PlayerController.Human, cardCount = 0)),
+                map = mapOf("a" to CountryView(ownerId = "0", troopCount = 1)),
+                turnIndex = 0,
+                roundNumber = 1,
+                currentPlayerId = "0",
+                phase = TurnPhase.Draft,
+                resources = resources,
+                resourceGain = 0,
+                nextActionIndex = actionIndex + 1,
+            ),
+        )
+}

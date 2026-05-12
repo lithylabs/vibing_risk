@@ -478,52 +478,56 @@ object GameLogic {
         currentState: GameState,
         action: GameAction,
         random: Random,
-    ): GameAction = when (action) {
-        is GameAction.AttackCountry -> {
-            val attackerState = currentState.requireCountry(action.attackerCountry)
-            val defenderState = currentState.requireCountry(action.defenderCountry)
-            val availableAttackers = attackerState.troopCount - 1
-            val combatResult = CombatHandler.getResult(
-                attackerTotal = availableAttackers,
-                defenderTotal = defenderState.troopCount,
-                random = random,
-            )
-            val attackerLosses = if (combatResult.attackerWon) {
-                combatResult.attackerLosses.coerceAtMost(availableAttackers - 1)
-            } else {
-                combatResult.attackerLosses
-            }
-            val resolvedAttack = GameAction.AttackCountry(
-                actionIndex = action.actionIndex,
-                attackerCountry = action.attackerCountry,
-                defenderCountry = action.defenderCountry,
-                attackerTroops = attackerState.troopCount,
-                defenderTroops = defenderState.troopCount,
-                availableAttackers = availableAttackers,
-                combatTroops = availableAttackers,
-                winProbability = combatResult.percentWin / 100.0,
-                attackerLosses = attackerLosses,
-                defenderLosses = combatResult.defenderLosses,
-                conquered = combatResult.attackerWon,
-                movedTroops = if (combatResult.attackerWon) {
-                    attackerState.troopCount - attackerLosses - 1
+    ): GameAction {
+        val action = when (action) {
+            is GameAction.AttackCountry -> {
+                val attackerState = currentState.requireCountry(action.attackerCountry)
+                val defenderState = currentState.requireCountry(action.defenderCountry)
+                val availableAttackers = attackerState.troopCount - 1
+                val combatResult = CombatHandler.getResult(
+                    attackerTotal = availableAttackers,
+                    defenderTotal = defenderState.troopCount,
+                    random = random,
+                )
+                val attackerLosses = if (combatResult.attackerWon) {
+                    combatResult.attackerLosses.coerceAtMost(availableAttackers - 1)
                 } else {
-                    0
-                },
-            )
-            val transfer = eliminatedPlayerCardTransfer(gameState, currentState, resolvedAttack)
-            resolvedAttack.copy(
-                killedPlayerId = transfer?.defenderPlayerId,
-                conquestCards = transfer?.transferredCardIds.orEmpty(),
-                resumedDraft = transfer?.shouldResumeDraft == true,
-            )
-        }
+                    combatResult.attackerLosses
+                }
+                val resolvedAttack = GameAction.AttackCountry(
+                    actionIndex = action.actionIndex,
+                    attackerCountry = action.attackerCountry,
+                    defenderCountry = action.defenderCountry,
+                    attackerTroops = attackerState.troopCount,
+                    defenderTroops = defenderState.troopCount,
+                    availableAttackers = availableAttackers,
+                    combatTroops = availableAttackers,
+                    winProbability = combatResult.percentWin / 100.0,
+                    attackerLosses = attackerLosses,
+                    defenderLosses = combatResult.defenderLosses,
+                    conquered = combatResult.attackerWon,
+                    movedTroops = if (combatResult.attackerWon) {
+                        attackerState.troopCount - attackerLosses - 1
+                    } else {
+                        0
+                    },
+                )
+                val transfer = eliminatedPlayerCardTransfer(gameState, currentState, resolvedAttack)
+                resolvedAttack.copy(
+                    killedPlayerId = transfer?.defenderPlayerId,
+                    conquestCards = transfer?.transferredCardIds.orEmpty(),
+                    resumedDraft = transfer?.shouldResumeDraft == true,
+                )
+            }
 
-        is GameAction.TradeCards -> {
-            action.copy(troopBonus = gameState.nextCardTradeBonus)
-        }
+            is GameAction.TradeCards -> {
+                action.copy(troopBonus = gameState.nextCardTradeBonus)
+            }
 
-        else -> action
+            else -> action
+        }
+        println("Resolved action: $action")
+        return action
     }
 
     private fun applyActionResult(
