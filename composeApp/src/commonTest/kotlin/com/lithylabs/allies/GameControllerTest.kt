@@ -342,7 +342,7 @@ class GameControllerTest {
                 step(GameAction.EndTurn(actionIndex = 2, playerId = "1", nextPlayerId = "0"), nextPlayerTurnState, 0),
             )
         )
-        assertEquals(0, viewList.displayedActionIndex)
+        assertEquals(0, sessionController.state.value.displayedActionIndex)
 
         sessionController.onViewListChanged(
             latestActionIndex = viewList.latestActionIndex,
@@ -587,31 +587,30 @@ private class FakeGameClient(
     override suspend fun joinGame(
         gameId: String,
         playerId: String,
-    ): JoinedGameState =
-        joinedStatesByPlayerId.getValue(playerId).copy(
-            initialSteps = viewListsByPlayerId.getValue(playerId).steps,
-        )
+    ) {
+        joinedStatesByPlayerId.getValue(playerId)
+    }
 
     override fun gameViewList(playerId: String): GameViewList =
         viewListsByPlayerId.getValue(playerId)
 
+    override fun mapConfig(playerId: String): MapConfig =
+        joinedStatesByPlayerId.getValue(playerId).mapConfig
+
     override fun actions(playerId: String): List<GameAction> =
         gameViewList(playerId).actions
 
-    override fun displayedView(playerId: String): GameView =
-        gameViewList(playerId).displayedView
+    override fun authoritativeGameView(playerId: String): GameView =
+        gameViewList(playerId).authoritativeGameView
 
-    override fun displayedActionIndex(playerId: String): Int =
-        gameViewList(playerId).displayedActionIndex
+    override fun getGameView(playerId: String, actionIndex: Int): GameView? =
+        gameViewList(playerId).getGameView(actionIndex)
 
     override fun latestActionIndex(playerId: String): Int =
         gameViewList(playerId).latestActionIndex
 
     override fun viewChangedVersion(playerId: String): Int =
         gameViewList(playerId).viewsChangedVersion
-
-    override fun setDisplayActionIndex(playerId: String, actionIndex: Int): Boolean =
-        gameViewList(playerId).setDisplayActionIndex(actionIndex)
 
     override suspend fun leaveGame(gameId: String, playerIds: List<String>) = Unit
 

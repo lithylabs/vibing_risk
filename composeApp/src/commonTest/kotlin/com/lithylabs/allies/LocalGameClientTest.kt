@@ -11,18 +11,18 @@ import kotlin.test.*
 @OptIn(ExperimentalCoroutinesApi::class)
 class LocalGameClientTest {
     @Test
-    fun `create and join returns player views for human and ai`() = runTest {
+    fun `create and join initializes player views for human and ai`() = runTest {
         val service = LocalGameClient(playerId = "7")
 
         val gameId = service.createGame(playerId = "7", numberAis = 2, mapConfig = testMapConfig())
-        val joined = service.joinGame(
+        service.joinGame(
             gameId = gameId,
             playerId = "7",
         )
 
         assertTrue(gameId.matches(Regex("\\d{4}")))
-        assertEquals(gameId, joined.gameId)
-        assertEquals("7", joined.initialSteps.last().view.currentPlayerId)
+        assertEquals(testMapConfig(), service.mapConfig("7"))
+        assertEquals("7", service.authoritativeGameView("7").currentPlayerId)
     }
 
     @Test
@@ -38,7 +38,7 @@ class LocalGameClientTest {
             })
         }
         runCurrent()
-        val joined = service.joinGame(
+        service.joinGame(
             gameId = gameId,
             playerId = "0",
         )
@@ -46,9 +46,9 @@ class LocalGameClientTest {
             gameId = gameId,
             playerId = "Ai0",
         )
-        val currentView = joined.initialSteps.last().view
+        val currentView = service.authoritativeGameView("0")
         val ownedCountry = currentView.map.entries.first { it.value.ownerId == "0" }.key
-        val nextActionIndex = joined.initialSteps.last().action.actionIndex + 1
+        val nextActionIndex = currentView.nextActionIndex
 
         val resolvedAction = service.submitAction(
             gameId = gameId,
@@ -64,7 +64,7 @@ class LocalGameClientTest {
         assertNull(resolvedAction)
         assertEquals(setOf("0", "Ai0"), receivedPlayerIds.toSet())
         assertTrue(receivedPlayerIds.all { playerId ->
-            service.gameViewList(playerId).steps.last().view.phase == TurnPhase.Draft
+            service.authoritativeGameView(playerId).phase == TurnPhase.Draft
         })
     }
 
@@ -81,12 +81,12 @@ class LocalGameClientTest {
                 playerId = "7",
             )
         }
-        val joined = service.joinGame(
+        service.joinGame(
             gameId = secondGameId,
             playerId = "7",
         )
 
-        assertEquals(secondGameId, joined.gameId)
+        assertEquals(testMapConfig(), service.mapConfig("7"))
     }
 
     @Test
@@ -117,7 +117,7 @@ class LocalGameClientTest {
             })
         }
         runCurrent()
-        val joined = service.joinGame(
+        service.joinGame(
             gameId = gameId,
             playerId = "0",
         )
@@ -125,9 +125,9 @@ class LocalGameClientTest {
             gameId = gameId,
             playerId = "Ai0",
         )
-        val latestView = joined.initialSteps.last().view
+        val latestView = service.authoritativeGameView("0")
         val ownCountry = latestView.map.entries.first { it.value.ownerId == "0" }.key
-        val actionStart = joined.initialSteps.last().action.actionIndex + 1
+        val actionStart = latestView.nextActionIndex
 
         service.submitAction(
             gameId = gameId,
@@ -162,12 +162,12 @@ class LocalGameClientTest {
         runCurrent()
 
         assertTrue(receivedPlayerIds.isNotEmpty())
-        val allSteps = service.gameViewList("0").steps
-        assertTrue(allSteps.any { it.action is GameAction.EndTurn && it.action.playerId == "0" })
-        assertTrue(allSteps.any { it.action.playerId == "Ai0" }, "Expected at least one AI-authored step")
+        val allActions = service.actions("0")
+        assertTrue(allActions.any { it is GameAction.EndTurn && it.playerId == "0" })
+        assertTrue(allActions.any { it.playerId == "Ai0" }, "Expected at least one AI-authored action")
         assertTrue(receivedPlayerIds.any { playerId ->
-            playerId == "Ai0" && service.gameViewList(playerId).steps.any { step -> step.action.playerId == "Ai0" }
-        }, "Expected Ai0 to receive its own first AI turn steps")
+            playerId == "Ai0" && service.actions(playerId).any { action -> action.playerId == "Ai0" }
+        }, "Expected Ai0 to receive its own first AI turn actions")
     }
 }
 

@@ -73,11 +73,11 @@ class RemoteGameClientTest {
         runCurrent()
 
         assertTrue(receivedUpdates.isNotEmpty())
-        val optimisticStep = service.gameViewList("0").steps.last()
-        assertTrue(optimisticStep.action is GameAction.AdjustDraftTroops)
-        assertEquals("0", optimisticStep.view.map.getValue("a").ownerId)
-        assertEquals(2, optimisticStep.view.map.getValue("a").troopCount)
-        assertEquals(2, optimisticStep.view.resources)
+        assertTrue(service.actions("0").last() is GameAction.AdjustDraftTroops)
+        val optimisticView = service.authoritativeGameView("0")
+        assertEquals("0", optimisticView.map.getValue("a").ownerId)
+        assertEquals(2, optimisticView.map.getValue("a").troopCount)
+        assertEquals(2, optimisticView.resources)
     }
 
     @Test
@@ -239,7 +239,10 @@ class RemoteGameClientTest {
 
         assertEquals(1, recoveryEvents.size)
         assertEquals("0", recoveryEvents.single().playerId)
-        assertEquals(listOf(initialStep, lastGoodStep), service.gameViewList("0").steps)
+        assertEquals(listOf(initialStep.action, lastGoodStep.action), service.actions("0"))
+        assertEquals(lastGoodStep.view, service.authoritativeGameView("0"))
+        assertEquals(initialStep.view, service.getGameView("0", initialStep.action.actionIndex))
+        assertEquals(lastGoodStep.view, service.getGameView("0", lastGoodStep.action.actionIndex))
         assertEquals("debug failure", recoveryEvents.single().message)
     }
 }

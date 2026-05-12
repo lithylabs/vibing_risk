@@ -26,7 +26,9 @@ class GameViewListTest {
 
         assertTrue(changed)
         assertNull(viewList.optimisticFromActionIndex)
-        assertEquals(listOf(step(0), optimisticStep), viewList.steps)
+        assertEquals(listOf(step(0).action, optimisticStep.action), viewList.actions)
+        assertEquals(optimisticStep.view, viewList.authoritativeGameView)
+        assertEquals(optimisticStep.view, viewList.getGameView(1))
     }
 
     @Test
@@ -47,7 +49,9 @@ class GameViewListTest {
 
         viewList.reset(listOf(step(1, resources = 5)))
 
-        assertEquals(listOf(step(0), step(1, resources = 5)), viewList.steps)
+        assertEquals(listOf(step(0).action, step(1, resources = 5).action), viewList.actions)
+        assertEquals(step(1, resources = 5).view, viewList.authoritativeGameView)
+        assertEquals(step(1, resources = 5).view, viewList.getGameView(1))
         assertNull(viewList.optimisticFromActionIndex)
     }
 

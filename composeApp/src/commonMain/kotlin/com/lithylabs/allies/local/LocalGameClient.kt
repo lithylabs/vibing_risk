@@ -46,7 +46,7 @@ class LocalGameClient(
     override suspend fun joinGame(
         gameId: String,
         playerId: String,
-    ): JoinedGameState {
+    ) {
         val game = requireGame(gameId)
         joinedGame = joinedGame
             ?.takeIf { it.gameId == gameId }
@@ -57,36 +57,33 @@ class LocalGameClient(
                 gameId = gameId,
                 playerIds = listOf(playerId),
             )
-        val viewList = viewListsByPlayerId.getOrPut(playerId) {
+        viewListsByPlayerId.getOrPut(playerId) {
             GameViewList(GameProjector.projectSteps(game.steps, playerId))
         }
-        return JoinedGameState(
-            gameId = gameId,
-            mapConfig = game.mapConfig,
-            initialSteps = viewList.steps,
-        )
     }
 
     override fun gameViewList(playerId: String): GameViewList =
         viewListsByPlayerId[playerId] ?: error("Player $playerId has not joined a local game")
 
+    override fun mapConfig(playerId: String): MapConfig {
+        gameViewList(playerId)
+        return activeGame?.mapConfig ?: error("Player $playerId has not joined a local game")
+    }
+
     override fun actions(playerId: String): List<GameAction> =
         gameViewList(playerId).actions
 
-    override fun displayedView(playerId: String): GameView =
-        gameViewList(playerId).displayedView
+    override fun authoritativeGameView(playerId: String): GameView =
+        gameViewList(playerId).authoritativeGameView
 
-    override fun displayedActionIndex(playerId: String): Int =
-        gameViewList(playerId).displayedActionIndex
+    override fun getGameView(playerId: String, actionIndex: Int): GameView? =
+        gameViewList(playerId).getGameView(actionIndex)
 
     override fun latestActionIndex(playerId: String): Int =
         gameViewList(playerId).latestActionIndex
 
     override fun viewChangedVersion(playerId: String): Int =
         gameViewList(playerId).viewsChangedVersion
-
-    override fun setDisplayActionIndex(playerId: String, actionIndex: Int): Boolean =
-        gameViewList(playerId).setDisplayActionIndex(actionIndex)
 
     override suspend fun leaveGame(gameId: String, playerIds: List<String>) {
         if (joinedGame?.gameId == gameId) {

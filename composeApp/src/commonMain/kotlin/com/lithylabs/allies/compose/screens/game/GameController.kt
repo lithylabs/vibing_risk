@@ -69,10 +69,11 @@ class GameControllerImpl(
         }
         joinJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching {
-                playerIds.associateWith { playerId ->
+                playerIds.forEach { playerId ->
                     gameClient.joinGame(gameId, playerId)
                 }
-            }.onSuccess(::initializeGame).onFailure { error ->
+                initializeGame(playerIds)
+            }.onFailure { error ->
                 _state.update {
                     it.copy(
                         message = GameUiMessage(
@@ -101,25 +102,24 @@ class GameControllerImpl(
         }
     }
 
-    private fun initializeGame(joinedStatesByPlayerId: Map<String, JoinedGameState>) {
-        if (joinedStatesByPlayerId.isEmpty()) {
+    private fun initializeGame(joinedPlayerIds: List<String>) {
+        if (joinedPlayerIds.isEmpty()) {
             error("No players joined game $gameId")
         }
-        val requiresReadyHandoff = joinedStatesByPlayerId.size > 1
+        val requiresReadyHandoff = joinedPlayerIds.size > 1
         sessionsByPlayerId.clear()
-        sessionsByPlayerId.putAll(joinedStatesByPlayerId.mapValues { (playerId, joinedState) ->
+        sessionsByPlayerId.putAll(joinedPlayerIds.associateWith { playerId ->
             PlayerSessionControllerImpl(
                 playerId = playerId,
-                mapConfig = joinedState.mapConfig,
+                mapConfig = gameClient.mapConfig(playerId),
                 requiresReadyHandoff = requiresReadyHandoff,
                 gameClient = gameClient,
                 gameController = this,
                 scope = viewModelScope,
             )
         })
-        val activePlayerId = joinedStatesByPlayerId.values
-            .firstNotNullOfOrNull { joinedState -> joinedState.initialSteps.lastOrNull()?.view?.currentPlayerId }
-            ?: playerIds.first()
+        val activePlayerId = joinedPlayerIds
+            .firstNotNullOfOrNull { playerId -> gameClient.authoritativeGameView(playerId).currentPlayerId }
         val activeSession = sessionsByPlayerId[activePlayerId]
             ?: sessionsByPlayerId.getValue(playerIds.first())
         _state.update {

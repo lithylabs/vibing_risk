@@ -42,7 +42,7 @@ class RemoteGameClient(
     override suspend fun joinGame(
         gameId: String,
         playerId: String,
-    ): JoinedGameState {
+    ) {
         if (joinedGame?.gameId == gameId) {
             error("Remote joinGame can only be called once per remote game $gameId")
         }
@@ -74,7 +74,6 @@ class RemoteGameClient(
             playerId = playerId,
             subscription = subscription,
         )
-        return joinedState.copy(initialSteps = viewList.steps)
     }
 
     override fun gameViewList(playerId: String): GameViewList {
@@ -86,23 +85,25 @@ class RemoteGameClient(
         return requireClientViewList(joinedGame.gameId)
     }
 
+    override fun mapConfig(playerId: String): MapConfig {
+        gameViewList(playerId)
+        return mapConfig ?: error("Player $playerId has not joined a remote game")
+    }
+
     override fun actions(playerId: String): List<GameAction> =
         gameViewList(playerId).actions
 
-    override fun displayedView(playerId: String): GameView =
-        gameViewList(playerId).displayedView
+    override fun authoritativeGameView(playerId: String): GameView =
+        gameViewList(playerId).authoritativeGameView
 
-    override fun displayedActionIndex(playerId: String): Int =
-        gameViewList(playerId).displayedActionIndex
+    override fun getGameView(playerId: String, actionIndex: Int): GameView? =
+        gameViewList(playerId).getGameView(actionIndex)
 
     override fun latestActionIndex(playerId: String): Int =
         gameViewList(playerId).latestActionIndex
 
     override fun viewChangedVersion(playerId: String): Int =
         gameViewList(playerId).viewsChangedVersion
-
-    override fun setDisplayActionIndex(playerId: String, actionIndex: Int): Boolean =
-        gameViewList(playerId).setDisplayActionIndex(actionIndex)
 
     override suspend fun leaveGame(gameId: String, playerIds: List<String>) {
         try {
@@ -418,8 +419,7 @@ class RemoteGameClient(
         if (action !is GameAction.AttackCountry) {
             return true
         }
-        val view = requireClientViewList(gameId).steps.lastOrNull()?.view
-            ?: error("Remote game $gameId has no client view steps")
+        val view = requireClientViewList(gameId).authoritativeGameView
         val defenderPlayerId = view.map[action.defenderCountry]?.ownerId ?: return true
         val defenderCountryCount = view.map.values.count { country -> country.ownerId == defenderPlayerId }
         val defenderCardCount = view.playerById[defenderPlayerId]?.cardCount ?: 0
@@ -432,13 +432,14 @@ class RemoteGameClient(
         action: GameAction,
     ): GameViewStep {
         val viewList = requireClientViewList(gameId)
-        val latestViewStep = viewList.steps.lastOrNull()
-            ?: error("Remote game $gameId has no client view steps")
+        val latestAction = viewList.actions.lastOrNull()
+            ?: error("Remote game $gameId has no client actions")
+        val latestView = viewList.authoritativeGameView
         val resolvedMapConfig = mapConfig
             ?: error("Remote game $gameId has no map config")
         val optimisticLatestStep = GameStep(
-            action = latestViewStep.action,
-            gameState = GameProjector.projectOptimisticState(latestViewStep.view, viewerPlayerId = playerId),
+            action = latestAction,
+            gameState = GameProjector.projectOptimisticState(latestView, viewerPlayerId = playerId),
         )
         val optimisticStep = GameRunner.submitAction(
             latestStep = optimisticLatestStep,
@@ -456,8 +457,7 @@ class RemoteGameClient(
         gameId: String,
         action: GameAction,
     ) {
-        val expectedActionIndex = requireClientViewList(gameId).steps.lastOrNull()?.view?.nextActionIndex
-            ?: error("Remote game $gameId has no client view steps")
+        val expectedActionIndex = requireClientViewList(gameId).authoritativeGameView.nextActionIndex
         if (action.actionIndex != expectedActionIndex) {
             ErrorCode.GAME_INVALID_ACTION_INDEX.raise(
                 "expected" to expectedActionIndex,

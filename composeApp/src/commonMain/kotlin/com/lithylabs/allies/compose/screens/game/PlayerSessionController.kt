@@ -64,7 +64,7 @@ class PlayerSessionControllerImpl(
                     ReplayState.Ready(
                         playerId = playerId,
                         fromActionIndex = it.lastViewedActionIndex + 1,
-                        toActionIndex = it.latestActionIndex,
+                        toActionIndex = latestActionIndex,
                     )
                 } else {
                     ReplayState.Idle
@@ -152,14 +152,13 @@ class PlayerSessionControllerImpl(
     override fun showAction(actionIndex: Int) {
         replayJob?.cancel()
         replayJob = null
-        if (!showActionView(actionIndex, isAnimating = false)) {
-            return
-        }
+        val displayedActionIndex = showActionView(actionIndex, isAnimating = false)
+            ?: return
         _state.update {
             it.copy(
                 isStepAnimating = false,
                 replayState = ReplayState.ViewingHistory(
-                    displayedActionIndex = gameClient.displayedActionIndex(playerId),
+                    displayedActionIndex = displayedActionIndex,
                     latestActionIndex = it.latestActionIndex,
                 ),
             )
@@ -288,8 +287,8 @@ class PlayerSessionControllerImpl(
     }
 
     private fun initialState(): PlayerSessionUiState {
-        val initialDisplayedView = gameClient.displayedView(playerId)
-        val initialDisplayedActionIndex = gameClient.displayedActionIndex(playerId)
+        val initialDisplayedActionIndex = currentLatestActionIndex()
+        val initialDisplayedView = gameClient.authoritativeGameView(playerId)
         return PlayerSessionUiState(
             playerId = playerId,
             mapConfig = mapConfig,
@@ -323,21 +322,17 @@ class PlayerSessionControllerImpl(
         }
     }
 
-    private fun showActionView(actionIndex: Int, isAnimating: Boolean): Boolean {
-        if (!gameClient.setDisplayActionIndex(playerId, actionIndex)) {
-            return false
-        }
-        val displayedView = gameClient.displayedView(playerId)
-        val displayedActionIndex = gameClient.displayedActionIndex(playerId)
+    private fun showActionView(actionIndex: Int, isAnimating: Boolean): Int? {
+        val displayedView = gameClient.getGameView(playerId, actionIndex) ?: return null
         _state.update {
             it.copy(
                 displayedView = displayedView,
-                displayedActionIndex = displayedActionIndex,
+                displayedActionIndex = actionIndex,
                 isStepAnimating = isAnimating,
                 mode = modeFor(displayedView),
             )
         }
-        return true
+        return actionIndex
     }
 
     private fun maybeAutoStartReplay() {

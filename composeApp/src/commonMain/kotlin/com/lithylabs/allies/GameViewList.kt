@@ -6,28 +6,22 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
  * Stable read-only reference to a player-visible game timeline.
  *
  * The backing list is mutable and owned by the [GameClient]. UI/controller code must treat
- * [steps] as read-only and use lightweight event metadata to know when this stable reference
+ * [actions] as read-only and use lightweight event metadata to know when this stable reference
  * has changed.
  */
 class GameViewList(initialSteps: List<GameViewStep>) {
     private val mutableSteps: MutableList<GameViewStep> = initialSteps.toMutableList()
     private val mutableActions: MutableList<GameAction> = initialSteps.mapTo(mutableListOf()) { step -> step.action }
-    private var mutableDisplayedStep: GameViewStep = initialSteps.lastOrNull()
+    private var mutableAuthoritativeGameView: GameView = initialSteps.lastOrNull()?.view
         ?: error("GameViewList requires at least one step")
     var optimisticFromActionIndex: Int? = null
         private set
 
-    val steps: List<GameViewStep>
-        get() = mutableSteps
-
     val actions: List<GameAction>
         get() = mutableActions
 
-    val displayedView: GameView
-        get() = mutableDisplayedStep.view
-
-    val displayedActionIndex: Int
-        get() = mutableDisplayedStep.action.actionIndex
+    val authoritativeGameView: GameView
+        get() = mutableAuthoritativeGameView
 
     var viewsChangedVersion: Int = 0
         private set
@@ -47,6 +41,7 @@ class GameViewList(initialSteps: List<GameViewStep>) {
         }
         mutableSteps += step
         mutableActions += step.action
+        mutableAuthoritativeGameView = step.view
         viewsChangedVersion += 1
         return true
     }
@@ -69,6 +64,7 @@ class GameViewList(initialSteps: List<GameViewStep>) {
                 incomingActionIndex == latestActionIndex + 1 -> {
                     mutableSteps += incomingStep
                     mutableActions += incomingStep.action
+                    mutableAuthoritativeGameView = incomingStep.view
                     changed = true
                 }
 
@@ -95,18 +91,14 @@ class GameViewList(initialSteps: List<GameViewStep>) {
         mutableActions.removeAll { action -> action.actionIndex >= firstActionIndex }
         mutableSteps += steps
         mutableActions += steps.map { step -> step.action }
-        mutableDisplayedStep = mutableSteps.last()
+        mutableAuthoritativeGameView = mutableSteps.last().view
         optimisticFromActionIndex = null
         viewsChangedVersion += 1
         return true
     }
 
-    internal fun setDisplayActionIndex(actionIndex: Int): Boolean {
-        val displayedStep = mutableSteps.lastOrNull { step -> step.action.actionIndex <= actionIndex }
-            ?: return false
-        mutableDisplayedStep = displayedStep
-        return true
-    }
+    fun getGameView(actionIndex: Int): GameView? =
+        mutableSteps.firstOrNull { step -> step.action.actionIndex == actionIndex }?.view
 
     private fun advancedOptimisticFrom(lastAuthoritativeActionIndex: Int): Int? {
         val optimisticStart = optimisticFromActionIndex ?: return null
