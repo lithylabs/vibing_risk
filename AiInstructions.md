@@ -51,6 +51,14 @@ explicitly asks to rename packages.
   `GameState`/`GameStep` values to player-visible `GameView`/`GameViewStep` 
   values.
 
+## Game Timeline Design
+
+- The latest `GameStep` is the source of truth for current game state. `GameEntity` is metadata only.
+- Gameplay/submit paths must not require loading full step history; full history may exceed storage page limits.
+- When prior context is needed, pass explicit bounded context (`previousAction`, `aiActionsThisTurn`, step windows), not an assumed complete action history.
+- Review/replay/history loading should be treated as a paged/windowed timeline problem, separate from continue-play.
+- Remote optimistic updates are only valid when the client can reproduce the server result without hidden information.
+
 # Architecture Guidelines
 * Prefer StateFlow as the notification mechanism for UI/session state.  Do not 
 publish state snapshots through the event bus when consumers can observe the 
