@@ -312,7 +312,7 @@ private class FakeRemoteGameApi(
             gameState = GameProjector.projectOptimisticState(authoritativeBaseStep.view, viewerPlayerId),
         )
         val submittedStep = GameRunner.submitAction(
-            existingSteps = listOf(serverStep),
+            latestStep = serverStep,
             mapConfig = mapConfig,
             gameId = gameId,
             action = action,

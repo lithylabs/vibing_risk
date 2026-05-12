@@ -9,12 +9,12 @@ object ContinentAi : Ai {
         gameState: GameState,
         mapConfig: MapConfig,
         random: Random,
-        actionHistory: List<GameAction>,
+        aiActionsThisTurn: List<GameAction>,
     ): GameAction =
         RandomAi.nextAction(
             gameState = gameState,
             mapConfig = mapConfig,
             random = random,
-            actionHistory = actionHistory,
+            aiActionsThisTurn = aiActionsThisTurn,
         )
 }

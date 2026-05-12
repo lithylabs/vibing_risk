@@ -53,16 +53,16 @@ fun testGameState(
         playerResources = startingResources,
         playerResourceGain = 3,
     )
-    var actionHistory = emptyList<GameAction>()
+    var previousAction: GameAction? = null
     actions.forEach { action ->
         val applied = GameLogic.applyAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             action = action,
-            actionHistory = actionHistory,
+            previousAction = previousAction,
         )
         gameState = applied.gameState
-        actionHistory = actionHistory + listOf(applied.action)
+        previousAction = applied.action
     }
     return gameState
 }

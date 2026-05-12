@@ -16,6 +16,9 @@ class InMemoryGameStore : GameStore {
     ): List<GameStepEntity> =
         getSteps(gameId).filter { step -> step.actionIndex > afterActionIndex }
 
+    override fun getLatestStep(gameId: String): GameStepEntity? =
+        gameSteps[gameId].orEmpty().maxByOrNull(GameStepEntity::actionIndex)
+
     override fun createGame(
         game: GameEntity,
         steps: List<GameStepEntity>,

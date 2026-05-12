@@ -124,10 +124,10 @@ class GameService(
     ): SubmitActionResponse {
         println("starting action ${action.actionIndex}")
         val game = gameStore.getGame(gameId)
-        val existingSteps = gameStore.getSteps(gameId).map(GameStepEntity::step)
+        val latestStep = latestStep(gameId)
         try {
             val submitResult = GameRunner.submitAction(
-                existingSteps = existingSteps,
+                latestStep = latestStep,
                 mapConfig = DefaultMapConfig.value,
                 gameId = gameId,
                 action = action,
@@ -151,7 +151,7 @@ class GameService(
                 playerStep = GameProjector.projectStep(actionStep, viewerPlayerId),
             )
         } catch (e: ErrorCodeException) {
-            println("failed action ${existingSteps.lastOrNull()?.action?.actionIndex ?: -1}")
+            println("failed action ${latestStep.action.actionIndex}")
             e.printStackTrace()
             return SubmitActionResponse(
                 playerStep = lastGoodStep(
@@ -164,7 +164,7 @@ class GameService(
                 errorParams = e.params,
             )
         } catch (e: Exception) {
-            println("failed action ${existingSteps.lastOrNull()?.action?.actionIndex ?: -1}")
+            println("failed action ${latestStep.action.actionIndex}")
             e.printStackTrace()
             return SubmitActionResponse(
                 playerStep = lastGoodStep(
@@ -188,6 +188,10 @@ class GameService(
         val updatedGame = game.copy(
             lastActionIndex = steps.maxOfOrNull { it.action.actionIndex } ?: game.lastActionIndex,
         )
+        val lastStepActionIndex = steps.lastOrNull()?.action?.actionIndex ?: game.lastActionIndex
+        check(updatedGame.lastActionIndex == lastStepActionIndex) {
+            "Updated game lastActionIndex ${updatedGame.lastActionIndex} does not match last step actionIndex $lastStepActionIndex"
+        }
         gameStore.updateGame(updatedGame)
         return updatedGame
     }
@@ -210,12 +214,13 @@ class GameService(
         gameId: String,
         viewerPlayerId: String,
     ): GameViewStep {
-        val step = gameStore.getSteps(gameId)
-            .map(GameStepEntity::step)
-            .lastOrNull()
-            ?: ErrorCode.GAME_NOT_FOUND.raise("gameId" to gameId)
+        val step = latestStep(gameId)
         return GameProjector.projectStep(step, viewerPlayerId)
     }
+
+    private fun latestStep(gameId: String): GameStep =
+        gameStore.getLatestStep(gameId)?.step
+            ?: ErrorCode.GAME_NOT_FOUND.raise("gameId" to gameId)
 
     private fun randomUuidString(): String {
         val bytes = Random.nextBytes(16)

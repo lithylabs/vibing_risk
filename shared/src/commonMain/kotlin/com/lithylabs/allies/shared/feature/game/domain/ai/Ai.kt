@@ -9,6 +9,6 @@ interface Ai {
         gameState: GameState,
         mapConfig: MapConfig,
         random: Random = Random.Default,
-        actionHistory: List<GameAction> = emptyList(),
+        aiActionsThisTurn: List<GameAction> = emptyList(),
     ): GameAction
 }

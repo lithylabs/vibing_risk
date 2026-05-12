@@ -80,7 +80,7 @@ class LocalGameClient(
         val game = requireGame(gameId)
         val submitResult = runCatching {
             GameRunner.submitAction(
-                existingSteps = game.steps,
+                latestStep = game.steps.last(),
                 mapConfig = game.mapConfig,
                 gameId = gameId,
                 action = action,

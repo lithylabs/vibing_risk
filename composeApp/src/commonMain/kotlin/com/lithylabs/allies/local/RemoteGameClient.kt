@@ -103,7 +103,7 @@ class RemoteGameClient(
         val joinedGame = joinedGame?.takeIf { it.gameId == gameId }
             ?: error("Remote game $gameId was not joined")
         validateClientActionIndex(gameId, action)
-        val optimisticStep = if (action.canResolveOptimistically()) {
+        val optimisticStep = if (canResolveOptimistically(gameId, action)) {
             runCatching {
                 submitOptimisticAction(
                     gameId = gameId,
@@ -390,8 +390,23 @@ class RemoteGameClient(
             }
     }
 
-    private fun GameAction.canResolveOptimistically(): Boolean =
-        this !is GameAction.EndTurn
+    private fun canResolveOptimistically(
+        gameId: String,
+        action: GameAction,
+    ): Boolean {
+        if (action is GameAction.EndTurn) {
+            return false
+        }
+        if (action !is GameAction.AttackCountry) {
+            return true
+        }
+        val view = requireClientViewList(gameId).steps.lastOrNull()?.view
+            ?: error("Remote game $gameId has no client view steps")
+        val defenderPlayerId = view.map[action.defenderCountry]?.ownerId ?: return true
+        val defenderCountryCount = view.map.values.count { country -> country.ownerId == defenderPlayerId }
+        val defenderCardCount = view.playerById[defenderPlayerId]?.cardCount ?: 0
+        return defenderCountryCount > 1 || defenderCardCount == 0
+    }
 
     private fun submitOptimisticAction(
         gameId: String,
@@ -408,7 +423,7 @@ class RemoteGameClient(
             gameState = GameProjector.projectOptimisticState(latestViewStep.view, viewerPlayerId = playerId),
         )
         val optimisticStep = GameRunner.submitAction(
-            existingSteps = listOf(optimisticLatestStep),
+            latestStep = optimisticLatestStep,
             mapConfig = resolvedMapConfig,
             gameId = gameId,
             action = action,

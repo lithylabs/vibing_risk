@@ -25,6 +25,18 @@ class DynamoGameStore(
             ?: ErrorCode.GAME_NOT_FOUND.raise("gameId" to gameId)
 
     override fun getSteps(gameId: String): List<GameStepEntity> =
+        querySteps(gameId = gameId)
+
+    override fun getStepsAfter(
+        gameId: String,
+        afterActionIndex: Int,
+    ): List<GameStepEntity> =
+        querySteps(
+            gameId = gameId,
+            afterActionIndex = afterActionIndex,
+        )
+
+    override fun getLatestStep(gameId: String): GameStepEntity? =
         dynamoDbClient.query(
             QueryRequest.builder()
                 .tableName(gameStepTableName)
@@ -34,27 +46,11 @@ class DynamoGameStore(
                         ":gameId" to attributeValue(gameId),
                     )
                 )
-                .scanIndexForward(true)
+                .scanIndexForward(false)
+                .limit(1)
+                .consistentRead(true)
                 .build()
-        ).items().map { item -> item.toGameStepEntity() }
-
-    override fun getStepsAfter(
-        gameId: String,
-        afterActionIndex: Int,
-    ): List<GameStepEntity> =
-        dynamoDbClient.query(
-            QueryRequest.builder()
-                .tableName(gameStepTableName)
-                .keyConditionExpression("gameId = :gameId AND actionIndex > :afterActionIndex")
-                .expressionAttributeValues(
-                    mapOf(
-                        ":gameId" to attributeValue(gameId),
-                        ":afterActionIndex" to numberAttributeValue(afterActionIndex),
-                    )
-                )
-                .scanIndexForward(true)
-                .build()
-        ).items().map { item -> item.toGameStepEntity() }
+        ).items().firstOrNull()?.toGameStepEntity()
 
     override fun createGame(
         game: GameEntity,
@@ -97,6 +93,38 @@ class DynamoGameStore(
 
     override fun updateGame(game: GameEntity) {
         putGame(game)
+    }
+
+    private fun querySteps(
+        gameId: String,
+        afterActionIndex: Int? = null,
+    ): List<GameStepEntity> {
+        val items = mutableListOf<Map<String, AttributeValue>>()
+        var exclusiveStartKey: Map<String, AttributeValue>? = null
+        do {
+            val expressionAttributeValues = mutableMapOf(
+                ":gameId" to attributeValue(gameId),
+            )
+            val keyConditionExpression = if (afterActionIndex == null) {
+                "gameId = :gameId"
+            } else {
+                expressionAttributeValues[":afterActionIndex"] = numberAttributeValue(afterActionIndex)
+                "gameId = :gameId AND actionIndex > :afterActionIndex"
+            }
+            val response = dynamoDbClient.query(
+                QueryRequest.builder()
+                    .tableName(gameStepTableName)
+                    .keyConditionExpression(keyConditionExpression)
+                    .expressionAttributeValues(expressionAttributeValues)
+                    .scanIndexForward(true)
+                    .consistentRead(true)
+                    .exclusiveStartKey(exclusiveStartKey)
+                    .build()
+            )
+            items += response.items()
+            exclusiveStartKey = response.lastEvaluatedKey().takeIf { it.isNotEmpty() }
+        } while (exclusiveStartKey != null)
+        return items.map { item -> item.toGameStepEntity() }
     }
 
     private fun putGame(game: GameEntity) {

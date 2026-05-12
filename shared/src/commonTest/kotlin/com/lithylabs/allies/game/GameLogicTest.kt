@@ -183,7 +183,7 @@ class GameLogicTest {
                 country = "a",
                 numberTroops = -1,
             ),
-            actionHistory = listOf(drafted.action),
+            previousAction = drafted.action,
         )
         val currentState = GameProjector.projectCurrentState(refunded.gameState)
 
@@ -430,7 +430,7 @@ class GameLogicTest {
                 remainingTroops = attackAction.attackerTroops - attackAction.attackerLosses - 1,
                 movedTroops = 1,
             ),
-            actionHistory = listOf(GameAction.EndDraft(actionIndex = 0)) + listOf(attacked.action),
+            previousAction = attacked.action,
         )
         val updatedState = moved.gameState
         val moveAction = moved.action as GameAction.AdjustAttackMove
@@ -468,7 +468,7 @@ class GameLogicTest {
             gameState = attackedState,
             mapConfig = testMapConfig(),
             action = GameAction.EndAttack(actionIndex = 2),
-            actionHistory = listOf(GameAction.EndDraft(actionIndex = 0)) + listOf(attacked.action),
+            previousAction = attacked.action,
         )
         val fortifyState = fortify.gameState
 
@@ -723,10 +723,7 @@ class GameLogicTest {
                 sourceCountry = "a",
                 targetCountry = "c",
             ),
-            actionHistory = listOf(
-                GameAction.EndDraft(actionIndex = 0),
-                GameAction.EndAttack(actionIndex = 1),
-            ) + listOf(targeted.action),
+            previousAction = targeted.action,
         )
         val currentState = GameProjector.projectCurrentState(fortified.gameState)
 

@@ -121,11 +121,11 @@ object GameLogic {
         mapConfig: MapConfig,
         action: GameAction,
         random: Random = Random.Default,
-        actionHistory: List<GameAction> = emptyList(),
+        previousAction: GameAction? = null,
     ): GameStep {
         val currentState = gameState
         validateActionEnvelope(currentState, action)
-        validateActionRules(gameState, actionHistory, currentState, mapConfig, action)
+        validateActionRules(gameState, previousAction, currentState, mapConfig, action)
         val resolvedAction = resolveAction(gameState, currentState, action, random)
         val updatedState = applyActionResult(gameState, mapConfig, resolvedAction)
         return GameStep(
@@ -171,11 +171,9 @@ object GameLogic {
         playerId: String,
     ): Int = calculateResourceGain(countries, playerId) + MapLogic.continentBonus(mapConfig, countries, playerId)
 
-    fun nextActionIndex(actionHistory: List<GameAction> = emptyList()): Int = actionHistory.size
-
     private fun validateActionRules(
         gameState: GameState,
-        actionHistory: List<GameAction>,
+        previousAction: GameAction?,
         currentState: GameState,
         mapConfig: MapConfig,
         action: GameAction,
@@ -214,7 +212,7 @@ object GameLogic {
 
             is GameAction.AdjustAttackMove -> {
                 requirePhase(currentState, TurnPhase.Attack, "AdjustAttackMove")
-                val previousAttackMove = previousAttackMoveAction(actionHistory.lastOrNull(), action)
+                val previousAttackMove = previousAttackMoveAction(previousAction, action)
                 if (previousAttackMove == null) {
                     ErrorCode.GAME_INVALID_ATTACK_MOVE.raise()
                 }

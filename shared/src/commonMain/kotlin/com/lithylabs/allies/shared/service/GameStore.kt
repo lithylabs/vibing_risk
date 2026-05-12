@@ -10,6 +10,8 @@ interface GameStore {
         afterActionIndex: Int,
     ): List<GameStepEntity>
 
+    fun getLatestStep(gameId: String): GameStepEntity?
+
     fun createGame(
         game: GameEntity,
         steps: List<GameStepEntity>,
