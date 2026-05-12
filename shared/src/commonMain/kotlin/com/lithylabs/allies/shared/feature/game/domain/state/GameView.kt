@@ -11,6 +11,7 @@ data class GameView(
     val turnIndex: Int,
     val roundNumber: Int,
     val currentPlayerId: String,
+    val viewerPlayerId: String = currentPlayerId,
     val phase: TurnPhase,
     val resources: Int,
     val resourceGain: Int,

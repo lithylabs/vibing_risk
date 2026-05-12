@@ -37,6 +37,7 @@ object GameProjector {
             turnIndex = gameState.turnIndex,
             roundNumber = gameState.roundNumber,
             currentPlayerId = gameState.currentPlayerId,
+            viewerPlayerId = viewerPlayerId,
             phase = gameState.phase,
             resources = gameState.playerResources,
             resourceGain = gameState.playerResourceGain,
@@ -75,7 +76,7 @@ object GameProjector {
 
     fun projectOptimisticState(
         gameView: GameView,
-        viewerPlayerId: String = gameView.currentPlayerId,
+        viewerPlayerId: String = gameView.viewerPlayerId,
     ): GameState =
         GameState(
             players = gameView.players.map { player ->

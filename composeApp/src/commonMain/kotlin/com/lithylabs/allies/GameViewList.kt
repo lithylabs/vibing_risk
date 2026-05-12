@@ -1,5 +1,6 @@
 package com.lithylabs.allies
 
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 
 /**
@@ -99,6 +100,29 @@ class GameViewList(initialSteps: List<GameViewStep>) {
 
     fun getGameView(actionIndex: Int): GameView? =
         mutableSteps.firstOrNull { step -> step.action.actionIndex == actionIndex }?.view
+            ?: reconstructGameView(actionIndex)
+
+    private fun reconstructGameView(actionIndex: Int): GameView? {
+        if (actionIndex == latestActionIndex) {
+            return authoritativeGameView
+        }
+        if (actionIndex > latestActionIndex) {
+            return null
+        }
+        return actions
+            .asReversed()
+            .filter { action -> action.actionIndex > actionIndex }
+            .fold(authoritativeGameView as GameView?) { view, action ->
+                view ?: return null
+                GameActionApplier.reverseApplyAction(
+                    gameView = view,
+                    action = action,
+                    previousAction = actions.lastOrNull { previousAction ->
+                        previousAction.actionIndex < action.actionIndex
+                    },
+                )
+            }
+    }
 
     private fun advancedOptimisticFrom(lastAuthoritativeActionIndex: Int): Int? {
         val optimisticStart = optimisticFromActionIndex ?: return null

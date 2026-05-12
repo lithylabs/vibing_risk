@@ -45,6 +45,9 @@ class GameLogicTest {
         assertTrue(gameState.map.keys.containsAll(mapConfig.countries.map { it.id }))
         assertEquals(mapConfig.countries.size + 2, gameState.cardDeck.size)
         assertTrue(gameState.cardDeck.mapNotNull { it.countryId }.containsAll(mapConfig.countries.map { it.id }))
+        gameState.cardDeck.forEach { card ->
+            assertEquals(card, RiskCardIds.parse(card.id))
+        }
         playerIds.forEach { playerId ->
             val countries = gameState.map.values.filter { it.ownerId == playerId }
             assertTrue(countries.isNotEmpty())
@@ -68,6 +71,22 @@ class GameLogicTest {
         assertEquals(30, GameLogic.initialTroopsPerPlayer(4))
         assertEquals(25, GameLogic.initialTroopsPerPlayer(5))
         assertEquals(20, GameLogic.initialTroopsPerPlayer(6))
+    }
+
+    @Test
+    fun `risk card ids reconstruct country cards and reject legacy country ids`() {
+        val cardId = RiskCardIds.country("country:a", RiskCardSymbol.Cavalry)
+        val wildId = RiskCardIds.wild(1)
+
+        assertEquals(
+            RiskCard(id = cardId, symbol = RiskCardSymbol.Cavalry, countryId = "country:a"),
+            RiskCardIds.parse(cardId),
+        )
+        assertEquals(
+            RiskCard(id = wildId, symbol = RiskCardSymbol.Wild),
+            RiskCardIds.parse(wildId),
+        )
+        assertNull(RiskCardIds.parse("country:a"))
     }
 
     @Test
@@ -160,6 +179,261 @@ class GameLogicTest {
         assertEquals(4, currentState.map.getValue("a").troopCount)
         assertEquals(2, currentState.playerResources)
         assertIs<GameAction.AdjustDraftTroops>(applied.action)
+    }
+
+    @Test
+    fun `game view applier matches projected state for draft adjustment`() {
+        val gameState = testGameState()
+        val mapConfig = testMapConfig()
+        val action = GameAction.AdjustDraftTroops(
+            actionIndex = gameState.nextActionIndex,
+            country = "a",
+            numberTroops = 1,
+        )
+
+        val appliedState = GameActionApplier.applyAction(gameState, mapConfig, action)
+        val appliedView = GameActionApplier.applyAction(
+            gameView = GameProjector.projectView(gameState, viewerPlayerId = "0"),
+            mapConfig = mapConfig,
+            action = action,
+        )
+
+        assertEquals(GameProjector.projectView(appliedState, viewerPlayerId = "0"), appliedView)
+    }
+
+    @Test
+    fun `game view applier matches projected state for phase transition`() {
+        val gameState = testGameState(startingResources = 0)
+        val mapConfig = testMapConfig()
+        val action = GameAction.EndDraft(actionIndex = gameState.nextActionIndex)
+
+        val appliedState = GameActionApplier.applyAction(gameState, mapConfig, action)
+        val appliedView = GameActionApplier.applyAction(
+            gameView = GameProjector.projectView(gameState, viewerPlayerId = "0"),
+            mapConfig = mapConfig,
+            action = action,
+        )
+
+        assertEquals(GameProjector.projectView(appliedState, viewerPlayerId = "0"), appliedView)
+    }
+
+    @Test
+    fun `game view reverse applier restores draft adjustment`() {
+        val gameState = testGameState()
+        val gameView = GameProjector.projectView(gameState, viewerPlayerId = "0")
+        val action = GameAction.AdjustDraftTroops(
+            actionIndex = gameState.nextActionIndex,
+            country = "a",
+            numberTroops = 1,
+        )
+        val appliedView = GameActionApplier.applyAction(gameView, testMapConfig(), action)
+
+        val reversedView = GameActionApplier.reverseApplyAction(appliedView, action)
+
+        assertEquals(gameView, reversedView)
+    }
+
+    @Test
+    fun `game view reverse applier restores conquered attack map`() {
+        val gameState = testGameState(
+            actions = listOf(GameAction.EndDraft(actionIndex = 0)),
+            startingResources = 0,
+        )
+        val gameView = GameProjector.projectView(gameState, viewerPlayerId = "0")
+        val action = GameAction.AttackCountry(
+            actionIndex = gameState.nextActionIndex,
+            attackerCountry = "a",
+            defenderCountry = "b",
+            attackerTroops = 3,
+            defenderTroops = 1,
+            attackerLosses = 0,
+            defenderLosses = 1,
+            conquered = true,
+            movedTroops = 2,
+            defenderOwnerId = "1",
+        )
+        val appliedView = GameActionApplier.applyAction(gameView, testMapConfig(), action)
+
+        val reversedView = GameActionApplier.reverseApplyAction(appliedView, action)
+
+        assertEquals(gameView.map, reversedView?.map)
+        assertEquals(gameView.phase, reversedView?.phase)
+        assertEquals(gameView.nextActionIndex, reversedView?.nextActionIndex)
+    }
+
+    @Test
+    fun `game view reverse applier restores attack display when conquest cards moved`() {
+        val defenderCards = listOf(
+            RiskCard(id = RiskCardIds.country("b", RiskCardSymbol.Cavalry), symbol = RiskCardSymbol.Cavalry, countryId = "b"),
+            RiskCard(id = RiskCardIds.country("c", RiskCardSymbol.Artillery), symbol = RiskCardSymbol.Artillery, countryId = "c"),
+        )
+        val gameState = testGameState(
+            actions = listOf(GameAction.EndDraft(actionIndex = 0)),
+            startingResources = 0,
+        ).withPlayerCards(1 to defenderCards)
+        val gameView = GameProjector.projectView(gameState, viewerPlayerId = "0")
+        val action = GameAction.AttackCountry(
+            actionIndex = gameState.nextActionIndex,
+            attackerCountry = "a",
+            defenderCountry = "b",
+            attackerTroops = 3,
+            defenderTroops = 1,
+            attackerLosses = 0,
+            defenderLosses = 1,
+            conquered = true,
+            movedTroops = 2,
+            defenderOwnerId = "1",
+            killedPlayerId = "1",
+            conquestCards = defenderCards.map(RiskCard::id),
+            resumedDraft = true,
+            playerId = "0",
+        )
+        val appliedView = GameActionApplier.applyAction(gameView, testMapConfig(), action)
+
+        val reversedView = GameActionApplier.reverseApplyAction(appliedView, action)
+
+        assertEquals(gameView.map, reversedView?.map)
+        assertEquals(TurnPhase.Attack, reversedView?.phase)
+        assertEquals(gameView.players, reversedView?.players)
+    }
+
+    @Test
+    fun `game view reverse applier restores end draft phase for display`() {
+        val gameState = testGameState(startingResources = 0)
+        val gameView = GameProjector.projectView(gameState, viewerPlayerId = "0").copy(
+            map = mapOf(
+                "a" to CountryView(ownerId = "0", troopCount = 5, draftedTroops = 2),
+                "b" to CountryView(ownerId = "1", troopCount = 1),
+                "c" to CountryView(ownerId = "0", troopCount = 3),
+            ),
+        )
+        val action = GameAction.EndDraft(actionIndex = gameState.nextActionIndex)
+        val appliedView = GameActionApplier.applyAction(gameView, testMapConfig(), action)
+
+        val reversedView = GameActionApplier.reverseApplyAction(appliedView, action)
+
+        assertEquals(TurnPhase.Draft, reversedView?.phase)
+        assertEquals(0, reversedView?.map?.getValue("a")?.draftedTroops)
+        assertEquals(appliedView.map, reversedView?.map)
+    }
+
+    @Test
+    fun `game view reverse applier restores end turn display`() {
+        val awardedCard = RiskCard(id = RiskCardIds.country("a", RiskCardSymbol.Infantry), symbol = RiskCardSymbol.Infantry, countryId = "a")
+        val gameState = testGameState(
+            actions = listOf(
+                GameAction.EndDraft(actionIndex = 0),
+                GameAction.EndAttack(actionIndex = 1),
+            ),
+            startingResources = 0,
+        ).copy(
+            playerConquered = true,
+            cardDeck = listOf(awardedCard),
+        )
+        val gameView = GameProjector.projectView(gameState, viewerPlayerId = "0")
+        val action = GameAction.EndTurn(
+            actionIndex = gameState.nextActionIndex,
+            playerId = "0",
+            nextPlayerId = "1",
+            awardedCardId = awardedCard.id,
+        )
+        val appliedView = GameActionApplier.applyAction(gameView, testMapConfig(), action)
+
+        val reversedView = GameActionApplier.reverseApplyAction(appliedView, action)
+
+        assertEquals("0", reversedView?.currentPlayerId)
+        assertEquals(TurnPhase.Fortify, reversedView?.phase)
+        assertEquals(gameView.turnIndex, reversedView?.turnIndex)
+        assertEquals(gameView.roundNumber, reversedView?.roundNumber)
+        assertEquals(gameView.players, reversedView?.players)
+        assertEquals(gameView.visibleCards, reversedView?.visibleCards)
+        assertEquals(gameView.nextActionIndex, reversedView?.nextActionIndex)
+        assertEquals(0, reversedView?.resources)
+        assertEquals(0, reversedView?.resourceGain)
+        assertTrue(reversedView?.conqueredCountryThisTurn == true)
+    }
+
+    @Test
+    fun `game view reverse applier restores end turn wrapped round for display`() {
+        val gameState = testGameState(
+            actions = listOf(
+                GameAction.EndDraft(actionIndex = 0),
+                GameAction.EndAttack(actionIndex = 1),
+            ),
+            startingResources = 0,
+        ).copy(
+            currentPlayerId = "1",
+            turnIndex = 1,
+            roundNumber = 1,
+        )
+        val gameView = GameProjector.projectView(gameState, viewerPlayerId = "1")
+        val action = GameAction.EndTurn(
+            actionIndex = gameState.nextActionIndex,
+            playerId = "1",
+            nextPlayerId = "0",
+        )
+        val appliedView = GameActionApplier.applyAction(gameView, testMapConfig(), action)
+
+        val reversedView = GameActionApplier.reverseApplyAction(appliedView, action)
+
+        assertEquals("1", reversedView?.currentPlayerId)
+        assertEquals(TurnPhase.Fortify, reversedView?.phase)
+        assertEquals(1, reversedView?.turnIndex)
+        assertEquals(1, reversedView?.roundNumber)
+    }
+
+    @Test
+    fun `game view reverse applier restores trade cards from card ids`() {
+        val cards = listOf(
+            RiskCard(id = RiskCardIds.country("a", RiskCardSymbol.Infantry), symbol = RiskCardSymbol.Infantry, countryId = "a"),
+            RiskCard(id = RiskCardIds.country("b", RiskCardSymbol.Cavalry), symbol = RiskCardSymbol.Cavalry, countryId = "b"),
+            RiskCard(id = RiskCardIds.country("c", RiskCardSymbol.Artillery), symbol = RiskCardSymbol.Artillery, countryId = "c"),
+        )
+        val gameState = testGameState().withPlayerCards(0 to cards)
+            .copy(nextCardTradeBonus = 6)
+        val gameView = GameProjector.projectView(gameState, viewerPlayerId = "0")
+        val action = GameAction.TradeCards(
+            actionIndex = gameState.nextActionIndex,
+            cardIds = cards.map(RiskCard::id),
+            troopBonus = 6,
+        )
+        val appliedView = GameActionApplier.applyAction(gameView, testMapConfig(), action)
+
+        val reversedView = GameActionApplier.reverseApplyAction(appliedView, action)
+
+        assertEquals(gameView, reversedView)
+    }
+
+    @Test
+    fun `game view applier keeps opponent visible cards private during trade`() {
+        val tradedCards = listOf(
+            RiskCard(id = RiskCardIds.country("a", RiskCardSymbol.Infantry), symbol = RiskCardSymbol.Infantry, countryId = "a"),
+            RiskCard(id = RiskCardIds.country("b", RiskCardSymbol.Cavalry), symbol = RiskCardSymbol.Cavalry, countryId = "b"),
+            RiskCard(id = RiskCardIds.country("c", RiskCardSymbol.Artillery), symbol = RiskCardSymbol.Artillery, countryId = "c"),
+        )
+        val viewerCards = listOf(
+            RiskCard(id = RiskCardIds.country("viewer", RiskCardSymbol.Infantry), symbol = RiskCardSymbol.Infantry, countryId = "viewer"),
+        )
+        val gameState = testGameState().withPlayerCards(
+            0 to tradedCards,
+            1 to viewerCards,
+        )
+        val action = GameAction.TradeCards(
+            actionIndex = gameState.nextActionIndex,
+            cardIds = tradedCards.map(RiskCard::id),
+            troopBonus = gameState.nextCardTradeBonus,
+            playerId = "0",
+        )
+
+        val appliedState = GameActionApplier.applyAction(gameState, testMapConfig(), action)
+        val appliedView = GameActionApplier.applyAction(
+            gameView = GameProjector.projectView(gameState, viewerPlayerId = "1"),
+            mapConfig = testMapConfig(),
+            action = action,
+        )
+
+        assertEquals(GameProjector.projectView(appliedState, viewerPlayerId = "1"), appliedView)
+        assertEquals(viewerCards, appliedView.visibleCards)
     }
 
     @Test
@@ -447,7 +721,7 @@ class GameLogicTest {
 
     @Test
     fun `conquering during attack awards one card at end of turn`() {
-        val card = RiskCard(id = "country:a", symbol = RiskCardSymbol.Infantry, countryId = "a")
+        val card = RiskCard(id = RiskCardIds.country("a", RiskCardSymbol.Infantry), symbol = RiskCardSymbol.Infantry, countryId = "a")
         val gameState = testGameState(
             actions = listOf(GameAction.EndDraft(actionIndex = 0)),
             startingResources = 0,
@@ -571,9 +845,9 @@ class GameLogicTest {
     @Test
     fun `trade cards adds draft resources country bonus discards cards and advances bonus`() {
         val cards = listOf(
-            RiskCard(id = "infantry", symbol = RiskCardSymbol.Infantry, countryId = "a"),
-            RiskCard(id = "cavalry", symbol = RiskCardSymbol.Cavalry, countryId = "b"),
-            RiskCard(id = "artillery", symbol = RiskCardSymbol.Artillery, countryId = "c"),
+            RiskCard(id = RiskCardIds.country("a", RiskCardSymbol.Infantry), symbol = RiskCardSymbol.Infantry, countryId = "a"),
+            RiskCard(id = RiskCardIds.country("b", RiskCardSymbol.Cavalry), symbol = RiskCardSymbol.Cavalry, countryId = "b"),
+            RiskCard(id = RiskCardIds.country("c", RiskCardSymbol.Artillery), symbol = RiskCardSymbol.Artillery, countryId = "c"),
         )
         val gameState = testGameState().withPlayerCards(0 to cards)
 
@@ -604,9 +878,9 @@ class GameLogicTest {
     @Test
     fun `trade cards ignores wild cards for country bonus`() {
         val cards = listOf(
-            RiskCard(id = "infantry", symbol = RiskCardSymbol.Infantry, countryId = "a"),
-            RiskCard(id = "artillery", symbol = RiskCardSymbol.Artillery, countryId = "c"),
-            RiskCard(id = "wild", symbol = RiskCardSymbol.Wild),
+            RiskCard(id = RiskCardIds.country("a", RiskCardSymbol.Infantry), symbol = RiskCardSymbol.Infantry, countryId = "a"),
+            RiskCard(id = RiskCardIds.country("c", RiskCardSymbol.Artillery), symbol = RiskCardSymbol.Artillery, countryId = "c"),
+            RiskCard(id = RiskCardIds.wild(0), symbol = RiskCardSymbol.Wild),
         )
         val gameState = testGameState().withPlayerCards(0 to cards)
 
