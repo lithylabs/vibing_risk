@@ -1,12 +1,11 @@
 package com.lithylabs.allies.shared.service
 
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
-import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlinx.serialization.*
 
 data class SubmitActionResult(
-    val actionStep: GameStep,
-    val aiSteps: List<GameStep>,
+    val playerAction: AppliedGameAction,
+    val aiActions: List<AppliedGameAction>,
 )
 
 @Serializable

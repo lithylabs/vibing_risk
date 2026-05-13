@@ -8,28 +8,30 @@ import kotlin.random.*
 /**
  * Runs game timelines by applying submitted player actions and any automatic AI follow-up actions.
  *
- * The runner coordinates deterministic randomness and step creation, but leaves validation and
+ * The runner coordinates deterministic randomness and action execution, but leaves validation and
  * state transitions to [GameLogic].
  */
 object GameRunner {
     fun submitAction(
-        latestStep: GameStep,
+        currentGameState: GameState,
+        previousAction: GameAction?,
         mapConfig: MapConfig,
         gameId: String,
         action: GameAction,
         continueAiTurns: Boolean = true,
     ): SubmitActionResult {
         val random = Random(seedFor(gameId, action.actionIndex))
-        val actionStep = applyAction(
-            currentGameState = latestStep.gameState,
-            previousAction = latestStep.action,
+        val playerAction = applyAction(
+            currentGameState = currentGameState,
+            previousAction = previousAction,
             mapConfig = mapConfig,
             action = action,
             random = random,
         )
-        val aiSteps = if (continueAiTurns) {
+        val aiActions = if (continueAiTurns) {
             runAiActionsAfter(
-                latestStep = actionStep,
+                currentGameState = playerAction.gameState,
+                previousAction = playerAction.action,
                 mapConfig = mapConfig,
                 random = random,
             )
@@ -37,56 +39,58 @@ object GameRunner {
             emptyList()
         }
         return SubmitActionResult(
-            actionStep = actionStep,
-            aiSteps = aiSteps,
+            playerAction = playerAction,
+            aiActions = aiActions,
         )
     }
 
     private fun runAiActionsAfter(
-        latestStep: GameStep,
+        currentGameState: GameState,
+        previousAction: GameAction?,
         mapConfig: MapConfig,
         random: Random,
-    ): List<GameStep> {
-        var latestStep = latestStep
-        val aiSteps = mutableListOf<GameStep>()
+    ): List<AppliedGameAction> {
+        var currentGameState = currentGameState
+        var previousAction = previousAction
+        val aiActions = mutableListOf<AppliedGameAction>()
         var processedAiActions = 0
         var aiPlayerId: String? = null
         val aiActionsThisTurn = mutableListOf<GameAction>()
 
-        while (isCurrentPlayerAi(latestStep.gameState)) {
+        while (isCurrentPlayerAi(currentGameState)) {
             if (processedAiActions >= MAX_AI_ACTIONS_PER_SUBMISSION) {
                 ErrorCode.GAME_AI_ACTION_LIMIT.raise("maxActions" to MAX_AI_ACTIONS_PER_SUBMISSION)
             }
 
-            val gameState = latestStep.gameState
-            val currentPlayerId = GameProjector.projectCurrentState(gameState).currentPlayerId
+            val currentPlayerId = GameProjector.projectCurrentState(currentGameState).currentPlayerId
             if (currentPlayerId != aiPlayerId) {
                 aiPlayerId = currentPlayerId
                 aiActionsThisTurn.clear()
             }
-            val ai = gameState.player(currentPlayerId).controller.ai
+            val ai = currentGameState.player(currentPlayerId).controller.ai
                 ?: ErrorCode.GAME_CURRENT_PLAYER_NOT_AI.raise("playerId" to currentPlayerId)
             val action = ai.nextAction(
-                gameState = gameState,
+                gameState = currentGameState,
                 mapConfig = mapConfig,
                 random = random,
                 aiActionsThisTurn = aiActionsThisTurn,
             )
 
-            val step = applyAction(
-                currentGameState = gameState,
-                previousAction = latestStep.action,
+            val applied = applyAction(
+                currentGameState = currentGameState,
+                previousAction = previousAction,
                 mapConfig = mapConfig,
                 action = action,
                 random = random,
             )
-            latestStep = step
-            aiSteps += step
-            aiActionsThisTurn += step.action
+            currentGameState = applied.gameState
+            previousAction = applied.action
+            aiActions += applied
+            aiActionsThisTurn += applied.action
             processedAiActions += 1
         }
 
-        return aiSteps
+        return aiActions
     }
 
     private fun applyAction(
@@ -95,17 +99,17 @@ object GameRunner {
         mapConfig: MapConfig,
         action: GameAction,
         random: Random,
-    ): GameStep {
+    ): AppliedGameAction {
         val turnPlayerId = currentGameState.currentPlayerId
-        val step = GameLogic.applyAction(
+        val applied = GameLogic.applyAction(
             gameState = currentGameState,
             mapConfig = mapConfig,
             action = action,
             random = random,
             previousAction = previousAction,
         )
-        val resolvedAction = step.action.withPlayerId(turnPlayerIdFor(step.action, turnPlayerId))
-        return step.copy(action = resolvedAction)
+        val resolvedAction = applied.action.withPlayerId(turnPlayerIdFor(applied.action, turnPlayerId))
+        return applied.copy(action = resolvedAction)
     }
 
     private fun isCurrentPlayerAi(gameState: GameState): Boolean {

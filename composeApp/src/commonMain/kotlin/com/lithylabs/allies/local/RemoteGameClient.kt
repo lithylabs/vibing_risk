@@ -437,17 +437,15 @@ class RemoteGameClient(
         val latestView = viewList.authoritativeGameView
         val resolvedMapConfig = mapConfig
             ?: error("Remote game $gameId has no map config")
-        val optimisticLatestStep = GameStep(
-            action = latestAction,
-            gameState = GameProjector.projectOptimisticState(latestView, viewerPlayerId = playerId),
-        )
-        val optimisticStep = GameRunner.submitAction(
-            latestStep = optimisticLatestStep,
+        val optimisticAction = GameRunner.submitAction(
+            currentGameState = GameProjector.projectOptimisticState(latestView, viewerPlayerId = playerId),
+            previousAction = latestAction,
             mapConfig = resolvedMapConfig,
             gameId = gameId,
             action = action,
             continueAiTurns = false,
-        ).actionStep
+        ).playerAction
+        val optimisticStep = optimisticAction.toGameStep()
         val viewerStep = GameProjector.projectSteps(listOf(optimisticStep), playerId).single()
         viewList.appendOptimisticView(viewerStep)
         return viewerStep
@@ -502,6 +500,12 @@ class RemoteGameClient(
             println("Received $firstActionIndex-$lastActionIndex.")
         }
     }
+
+    private fun AppliedGameAction.toGameStep(): GameStep =
+        GameStep(
+            action = action,
+            gameState = gameState,
+        )
 
     private data class QueuedSubmit(
         val action: GameAction,

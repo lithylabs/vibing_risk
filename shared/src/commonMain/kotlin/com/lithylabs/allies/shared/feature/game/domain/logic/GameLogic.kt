@@ -17,12 +17,12 @@ object GameLogic {
         RiskCardSymbol.Cavalry,
         RiskCardSymbol.Artillery,
     )
-    fun createInitialStep(
+    fun createInitialAction(
         mapConfig: MapConfig,
         players: List<PlayerState>,
         initialTroopsPerPlayer: Int = 0,
         random: Random,
-    ): GameStep {
+    ): AppliedGameAction {
         val gameState = createInitialState(
             mapConfig = mapConfig,
             players = players,
@@ -33,7 +33,7 @@ object GameLogic {
             actionIndex = 0,
             playerId = gameState.currentPlayerId,
         )
-        return GameStep(
+        return AppliedGameAction(
             action = action,
             gameState = GameActionApplier.applyAction(gameState, mapConfig, action),
         )
@@ -121,13 +121,13 @@ object GameLogic {
         action: GameAction,
         random: Random = Random.Default,
         previousAction: GameAction? = null,
-    ): GameStep {
+    ): AppliedGameAction {
         val currentState = gameState
         validateActionEnvelope(currentState, action)
         validateActionRules(gameState, previousAction, currentState, mapConfig, action)
         val resolvedAction = resolveAction(gameState, currentState, action, random)
         val updatedState = GameActionApplier.applyAction(gameState, mapConfig, resolvedAction)
-        return GameStep(
+        return AppliedGameAction(
             action = resolvedAction,
             gameState = updatedState,
         )

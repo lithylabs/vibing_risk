@@ -13,7 +13,7 @@ import kotlin.test.*
 class GameLogicTest {
 
     @Test
-    fun `createInitialStep assigns every country and reaches troop target per player`() {
+    fun `createInitialAction assigns every country and reaches troop target per player`() {
         val mapConfig = MapConfig(
             width = 100.0,
             height = 100.0,
@@ -31,7 +31,7 @@ class GameLogicTest {
             humanIds = playerIds,
             random = Random(1234),
         )
-        val initialStep = GameLogic.createInitialStep(
+        val initialStep = GameLogic.createInitialAction(
             mapConfig = mapConfig,
             players = players,
             initialTroopsPerPlayer = 16,
@@ -90,7 +90,7 @@ class GameLogicTest {
     }
 
     @Test
-    fun `createInitialStep fails when player owns more countries than troop target`() {
+    fun `createInitialAction fails when player owns more countries than troop target`() {
         val mapConfig = MapConfig(
             width = 100.0,
             height = 100.0,
@@ -104,7 +104,7 @@ class GameLogicTest {
         )
 
         val error = runCatching {
-            GameLogic.createInitialStep(
+            GameLogic.createInitialAction(
                 mapConfig = mapConfig,
                 players = testPlayers(0, 1),
                 initialTroopsPerPlayer = 2,
@@ -116,9 +116,9 @@ class GameLogicTest {
     }
 
     @Test
-    fun `createInitialStep requires at least two players`() {
+    fun `createInitialAction requires at least two players`() {
         val error = runCatching {
-            GameLogic.createInitialStep(
+            GameLogic.createInitialAction(
                 mapConfig = testMapConfig(),
                 players = testPlayers(0),
                 random = Random(1),
@@ -129,9 +129,9 @@ class GameLogicTest {
     }
 
     @Test
-    fun `createInitialStep supports no more than six players`() {
+    fun `createInitialAction supports no more than six players`() {
         val error = runCatching {
-            GameLogic.createInitialStep(
+            GameLogic.createInitialAction(
                 mapConfig = testMapConfig(),
                 players = testPlayers(0, 1, 2, 3, 4, 5, 6),
                 random = Random(1),
@@ -142,13 +142,13 @@ class GameLogicTest {
     }
 
     @Test
-    fun `createInitialStep applies provided player controllers`() {
+    fun `createInitialAction applies provided player controllers`() {
         val players = GamePlayerFactory.createPlayers(
             humanIds = listOf("0"),
             aiControllers = listOf(PlayerController.RandomAi),
             random = Random(1),
         )
-        val gameState = GameLogic.createInitialStep(
+        val gameState = GameLogic.createInitialAction(
             mapConfig = testMapConfig(),
             players = players,
             random = Random(1),

@@ -28,16 +28,16 @@ object RandomAi : Ai {
             if (GameProjector.projectCurrentState(updatedState).currentPlayerId != playerId) {
                 return updatedState
             }
-            val step = applyAction(
+            val applied = applyAction(
                 gameState = updatedState,
                 mapConfig = mapConfig,
                 action = nextAction(updatedState, mapConfig, random, updatedActions),
                 random = random,
                 previousAction = previousAction,
             )
-            updatedState = step.gameState
-            updatedActions = updatedActions + step.action
-            previousAction = step.action
+            updatedState = applied.gameState
+            updatedActions = updatedActions + applied.action
+            previousAction = applied.action
         }
         return updatedState
     }
@@ -66,7 +66,7 @@ object RandomAi : Ai {
         action: GameAction,
         random: Random = Random.Default,
         previousAction: GameAction? = null,
-    ): GameStep =
+    ): AppliedGameAction =
         GameLogic.applyAction(
             gameState = gameState,
             mapConfig = mapConfig,

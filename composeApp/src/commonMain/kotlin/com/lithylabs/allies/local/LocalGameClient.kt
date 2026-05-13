@@ -28,7 +28,7 @@ class LocalGameClient(
             aiControllers = List(numberAis) { PlayerController.RandomAi },
             random = random,
         )
-        val initialStep = GameLogic.createInitialStep(
+        val initialAction = GameLogic.createInitialAction(
             mapConfig = mapConfig,
             players = players,
             random = random,
@@ -36,7 +36,7 @@ class LocalGameClient(
         activeGame = LocalGameHandle(
             gameId = gameId,
             mapConfig = mapConfig,
-            steps = mutableListOf(initialStep),
+            steps = mutableListOf(initialAction.toGameStep()),
         )
         joinedGame = null
         viewListsByPlayerId.clear()
@@ -94,8 +94,10 @@ class LocalGameClient(
     override suspend fun submitAction(gameId: String, action: GameAction): GameAction? {
         val game = requireGame(gameId)
         val submitResult = runCatching {
+            val latestStep = game.steps.last()
             GameRunner.submitAction(
-                latestStep = game.steps.last(),
+                currentGameState = latestStep.gameState,
+                previousAction = latestStep.action,
                 mapConfig = game.mapConfig,
                 gameId = gameId,
                 action = action,
@@ -108,8 +110,8 @@ class LocalGameClient(
             )
             return null
         }
-        val actionStep = submitResult.actionStep
-        val aiSteps = submitResult.aiSteps
+        val actionStep = submitResult.playerAction.toGameStep()
+        val aiSteps = submitResult.aiActions.map { applied -> applied.toGameStep() }
         val newSteps = listOf(actionStep) + aiSteps
         if (newSteps.isNotEmpty()) {
             game.steps += newSteps
@@ -200,6 +202,12 @@ class LocalGameClient(
             playerId = playerId,
             latestGameView = GameProjector.projectView(last().gameState, playerId),
             actions = map(GameStep::action),
+        )
+
+    private fun AppliedGameAction.toGameStep(): GameStep =
+        GameStep(
+            action = action,
+            gameState = gameState,
         )
 
     private fun notifyTurnChanges(actions: List<GameAction>) {

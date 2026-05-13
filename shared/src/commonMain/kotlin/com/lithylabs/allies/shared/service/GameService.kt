@@ -97,12 +97,13 @@ class GameService(
         initialTroopsPerPlayer: Int = 0,
     ): GameEntity {
         val random = Random(gameId.hashCode())
-        val initialStep = GameLogic.createInitialStep(
+        val initialAction = GameLogic.createInitialAction(
             mapConfig = mapConfig,
             players = players,
             initialTroopsPerPlayer = initialTroopsPerPlayer,
             random = random,
         )
+        val initialStep = initialAction.toGameStep()
         val game = GameEntity(
             id = gameId,
             lastActionIndex = initialStep.action.actionIndex,
@@ -125,18 +126,19 @@ class GameService(
         val latestStep = latestStep(gameId)
         try {
             val submitResult = GameRunner.submitAction(
-                latestStep = latestStep,
+                currentGameState = latestStep.gameState,
+                previousAction = latestStep.action,
                 mapConfig = DefaultMapConfig.value,
                 gameId = gameId,
                 action = action,
                 continueAiTurns = continueAiTurns,
             )
-            val actionStep = submitResult.actionStep
+            val actionStep = submitResult.playerAction.toGameStep()
             val acceptedActionGame = appendStepsAndUpdateGame(
                 game = game,
                 steps = listOf(actionStep),
             )
-            val aiSteps = submitResult.aiSteps
+            val aiSteps = submitResult.aiActions.map { applied -> applied.toGameStep() }
             if (aiSteps.isNotEmpty()) {
                 appendStepsAndUpdateGame(
                     game = acceptedActionGame,
@@ -246,6 +248,12 @@ class GameService(
             playerId = playerId,
             latestGameView = GameProjector.projectView(gameState, playerId),
             actions = listOf(action),
+        )
+
+    private fun AppliedGameAction.toGameStep(): GameStep =
+        GameStep(
+            action = action,
+            gameState = gameState,
         )
 
     private fun randomUuidString(): String {

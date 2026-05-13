@@ -310,22 +310,19 @@ private class FakeRemoteGameApi(
     ): SubmitActionResponse {
         submittedActions += action
         submitResult?.let { return it }
-        val serverStep = GameStep(
-            action = authoritativeBaseStep.action,
-            gameState = GameProjector.projectOptimisticState(authoritativeBaseStep.view, viewerPlayerId),
-        )
-        val submittedStep = GameRunner.submitAction(
-            latestStep = serverStep,
+        val submittedAction = GameRunner.submitAction(
+            currentGameState = GameProjector.projectOptimisticState(authoritativeBaseStep.view, viewerPlayerId),
+            previousAction = authoritativeBaseStep.action,
             mapConfig = mapConfig,
             gameId = gameId,
             action = action,
             continueAiTurns = false,
-        ).actionStep
+        ).playerAction
         return SubmitActionResponse(
             update = PlayerGameUpdate(
                 playerId = viewerPlayerId,
-                latestGameView = GameProjector.projectView(submittedStep.gameState, viewerPlayerId),
-                actions = listOf(submittedStep.action),
+                latestGameView = GameProjector.projectView(submittedAction.gameState, viewerPlayerId),
+                actions = listOf(submittedAction.action),
             ),
         )
     }
