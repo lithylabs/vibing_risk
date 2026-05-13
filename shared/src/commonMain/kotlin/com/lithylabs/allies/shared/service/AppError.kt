@@ -53,6 +53,7 @@ enum class ErrorCode(
     GAME_AI_ACTION_LIMIT(Server, "AI processing exceeded {maxActions} actions."),
     GAME_CURRENT_PLAYER_NOT_AI(Server, "Current player {playerId} is not controlled by an AI."),
     ACTION_GAME_MISMATCH(Server, "Action gameId {actionGameId} does not match {gameId}."),
+    GAME_PROGRESS_CONFLICT(Server, "Game {gameId} changed before action {actionIndex} could be saved."),
     AWS_REGION_MISSING(Server, "AWS_REGION must be configured."),
     DYNAMODB_CREDENTIALS_INVALID(Server, "DynamoDB credentials are invalid. For local development, set DYNAMODB_ENDPOINT; for AWS, refresh or replace the AWS credentials."),
     GAME_TABLE_MISSING(Server, "GAME_TABLE_NAME must be configured."),

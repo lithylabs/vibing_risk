@@ -17,10 +17,9 @@ interface GameStore {
         actions: List<GameActionEntity>,
     )
 
-    fun appendActions(
-        gameId: String,
+    fun saveProgress(
+        expectedLastActionIndex: Int,
+        game: GameEntity,
         actions: List<GameActionEntity>,
     )
-
-    fun updateGame(game: GameEntity)
 }

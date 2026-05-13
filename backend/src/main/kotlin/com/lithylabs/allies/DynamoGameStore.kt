@@ -58,10 +58,70 @@ class DynamoGameStore(
         actions: List<GameActionEntity>,
     ) {
         putGame(game)
-        appendActions(game.id, actions)
+        putActions(game.id, actions)
     }
 
-    override fun appendActions(
+    override fun saveProgress(
+        expectedLastActionIndex: Int,
+        game: GameEntity,
+        actions: List<GameActionEntity>,
+    ) {
+        requireActionsMatchGame(game.id, actions)
+        val writeItems = actions.map { action ->
+            TransactWriteItem.builder()
+                .put(
+                    Put.builder()
+                        .tableName(gameActionTableName)
+                        .item(action.toItem())
+                        .conditionExpression("attribute_not_exists(gameId) AND attribute_not_exists(actionIndex)")
+                        .build()
+                )
+                .build()
+        } + TransactWriteItem.builder()
+            .put(
+                Put.builder()
+                    .tableName(gameTableName)
+                    .item(game.toItem())
+                    .conditionExpression("lastActionIndex = :expectedLastActionIndex")
+                    .expressionAttributeValues(
+                        mapOf(
+                            ":expectedLastActionIndex" to numberAttributeValue(expectedLastActionIndex),
+                        )
+                    )
+                    .build()
+            )
+            .build()
+
+        try {
+            dynamoDbClient.transactWriteItems(
+                TransactWriteItemsRequest.builder()
+                    .transactItems(writeItems)
+                    .build()
+            )
+        } catch (_: TransactionCanceledException) {
+            ErrorCode.GAME_PROGRESS_CONFLICT.raise(
+                "gameId" to game.id,
+                "actionIndex" to actions.firstOrNull()?.actionIndex,
+            )
+        }
+    }
+
+    private fun putActions(
+        gameId: String,
+        actions: List<GameActionEntity>,
+    ) {
+        requireActionsMatchGame(gameId, actions)
+        actions.forEach { action ->
+            dynamoDbClient.putItem(
+                PutItemRequest.builder()
+                    .tableName(gameActionTableName)
+                    .item(action.toItem())
+                    .build()
+            )
+        }
+    }
+
+    private fun requireActionsMatchGame(
         gameId: String,
         actions: List<GameActionEntity>,
     ) {
@@ -72,28 +132,7 @@ class DynamoGameStore(
                     "gameId" to gameId,
                 )
             }
-            dynamoDbClient.putItem(
-                PutItemRequest.builder()
-                    .tableName(gameActionTableName)
-                    .item(
-                        mapOf(
-                            "gameId" to attributeValue(action.gameId),
-                            "actionIndex" to numberAttributeValue(action.actionIndex),
-                            "action" to attributeValue(
-                                json.encodeToString(
-                                    GameActionEntity.serializer(),
-                                    action,
-                                )
-                            ),
-                        )
-                    )
-                    .build()
-            )
         }
-    }
-
-    override fun updateGame(game: GameEntity) {
-        putGame(game)
     }
 
     private fun queryActions(
@@ -132,27 +171,40 @@ class DynamoGameStore(
         dynamoDbClient.putItem(
             PutItemRequest.builder()
                 .tableName(gameTableName)
-                .item(
-                    mapOf(
-                        "gameId" to attributeValue(game.id),
-                        "lastActionIndex" to numberAttributeValue(game.lastActionIndex),
-                        "initialGameState" to attributeValue(
-                            json.encodeToString(
-                                GameState.serializer(),
-                                game.initialGameState,
-                            )
-                        ),
-                        "currentGameState" to attributeValue(
-                            json.encodeToString(
-                                GameState.serializer(),
-                                game.currentGameState,
-                            )
-                        ),
-                    )
-                )
+                .item(game.toItem())
                 .build()
         )
     }
+
+    private fun GameEntity.toItem(): Map<String, AttributeValue> =
+        mapOf(
+            "gameId" to attributeValue(id),
+            "lastActionIndex" to numberAttributeValue(lastActionIndex),
+            "initialGameState" to attributeValue(
+                json.encodeToString(
+                    GameState.serializer(),
+                    initialGameState,
+                )
+            ),
+            "currentGameState" to attributeValue(
+                json.encodeToString(
+                    GameState.serializer(),
+                    currentGameState,
+                )
+            ),
+        )
+
+    private fun GameActionEntity.toItem(): Map<String, AttributeValue> =
+        mapOf(
+            "gameId" to attributeValue(gameId),
+            "actionIndex" to numberAttributeValue(actionIndex),
+            "action" to attributeValue(
+                json.encodeToString(
+                    GameActionEntity.serializer(),
+                    this,
+                )
+            ),
+        )
 
     private fun Map<String, AttributeValue>.toGameEntity(): GameEntity =
         GameEntity(

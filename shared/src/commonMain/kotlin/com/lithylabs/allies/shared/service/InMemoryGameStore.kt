@@ -27,19 +27,37 @@ class InMemoryGameStore : GameStore {
         gameActions[game.id] = actions.sortedBy(GameActionEntity::actionIndex).toMutableList()
     }
 
-    override fun appendActions(
-        gameId: String,
+    override fun saveProgress(
+        expectedLastActionIndex: Int,
+        game: GameEntity,
         actions: List<GameActionEntity>,
     ) {
-        val existingActions = gameActions.getOrPut(gameId) { mutableListOf() }
+        val existingGame = getGame(game.id)
+        if (existingGame.lastActionIndex != expectedLastActionIndex) {
+            ErrorCode.GAME_PROGRESS_CONFLICT.raise(
+                "gameId" to game.id,
+                "actionIndex" to actions.firstOrNull()?.actionIndex,
+            )
+        }
+        actions.forEach { action ->
+            if (action.gameId != game.id) {
+                ErrorCode.ACTION_GAME_MISMATCH.raise(
+                    "actionGameId" to action.gameId,
+                    "gameId" to game.id,
+                )
+            }
+        }
+        val existingActions = gameActions.getOrPut(game.id) { mutableListOf() }
+        actions.forEach { action ->
+            if (existingActions.any { existing -> existing.actionIndex == action.actionIndex }) {
+                ErrorCode.GAME_PROGRESS_CONFLICT.raise(
+                    "gameId" to game.id,
+                    "actionIndex" to action.actionIndex,
+                )
+            }
+        }
         existingActions += actions
         existingActions.sortBy(GameActionEntity::actionIndex)
-    }
-
-    override fun updateGame(game: GameEntity) {
-        if (!games.containsKey(game.id)) {
-            ErrorCode.GAME_NOT_FOUND.raise("gameId" to game.id)
-        }
         games[game.id] = game
     }
 }

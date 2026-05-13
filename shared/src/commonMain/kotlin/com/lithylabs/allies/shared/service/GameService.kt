@@ -180,16 +180,17 @@ class GameService(
         game: GameEntity,
         appliedActions: List<AppliedGameAction>,
     ): GameEntity {
-        gameStore.appendActions(
-            gameId = game.id,
-            actions = appliedActions.map { applied -> applied.action.toEntity(game.id) },
-        )
+        val actions = appliedActions.map { applied -> applied.action.toEntity(game.id) }
         val latestAppliedAction = appliedActions.lastOrNull()
         val updatedGame = game.copy(
             lastActionIndex = latestAppliedAction?.action?.actionIndex ?: game.lastActionIndex,
             currentGameState = latestAppliedAction?.gameState ?: game.currentGameState,
         )
-        gameStore.updateGame(updatedGame)
+        gameStore.saveProgress(
+            expectedLastActionIndex = game.lastActionIndex,
+            game = updatedGame,
+            actions = actions,
+        )
         return updatedGame
     }
 
