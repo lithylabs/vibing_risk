@@ -17,16 +17,20 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 @Composable
 internal fun PlayerEliminatedDialog(
     eliminatedPlayerName: String,
-    attackResult: CombatOverlayState.Result,
+    attackCountryName: String,
+    conqueredCountryName: String,
+    movableTroops: Int,
     gainedCards: List<RiskCard>,
     ownedCards: List<RiskCard>,
     mapConfig: MapConfig,
-    playersById: Map<String, PlayerView>,
     playerColor: Color,
+    troopSlider: ClientTroopSlider?,
     nextTradeBonus: Int,
     phase: TurnPhase,
     inputEnabled: Boolean,
     onDismiss: () -> Unit,
+    onTroopSliderChange: (Int) -> Unit,
+    onSubmitAttackMove: () -> Unit,
     onTrade: (List<RiskCard>) -> Unit,
 ) {
     var selectedCardIds by remember(gainedCards, ownedCards) { mutableStateOf(emptySet<String>()) }
@@ -85,13 +89,20 @@ internal fun PlayerEliminatedDialog(
                     )
                 }
 
-                AttackResultSummary(
-                    result = attackResult,
-                    playersById = playersById,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                )
+                troopSlider?.let { slider ->
+                    AttackMoveSection(
+                        attackCountryName = attackCountryName,
+                        conqueredCountryName = conqueredCountryName,
+                        movableTroops = movableTroops,
+                        troopSlider = slider,
+                        onTroopSliderChange = onTroopSliderChange,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    )
+                }
+
+                HorizontalDivider()
 
                 CardTradeHeader(
                     nextTradeBonus = displayedNextTradeBonus,
@@ -134,8 +145,16 @@ internal fun PlayerEliminatedDialog(
                 }
 
                 Button(
-                    enabled = !mustTradeCards,
-                    onClick = onDismiss,
+                    enabled = troopSlider != null || !mustTradeCards,
+                    onClick = {
+                        if (troopSlider != null) {
+                            onSubmitAttackMove()
+                            if (mustTradeCards) {
+                                return@Button
+                            }
+                        }
+                        onDismiss()
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
@@ -143,12 +162,91 @@ internal fun PlayerEliminatedDialog(
                     Text(
                         when {
                             mustTradeCards -> "Trade Required"
+                            troopSlider != null -> "Move Troops"
                             phase == TurnPhase.Draft -> "Start Draft"
                             else -> "Continue"
                         }
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AttackMoveSection(
+    attackCountryName: String,
+    conqueredCountryName: String,
+    movableTroops: Int,
+    troopSlider: ClientTroopSlider,
+    modifier: Modifier = Modifier,
+    onTroopSliderChange: (Int) -> Unit,
+) {
+    val movedTroops = troopSlider.value.coerceIn(troopSlider.min, troopSlider.max)
+    val remainingTroops = (movableTroops - movedTroops).coerceAtLeast(1)
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            TroopMoveCountBox(
+                label = attackCountryName,
+                value = remainingTroops,
+                modifier = Modifier.weight(1f),
+            )
+            TroopMoveCountBox(
+                label = conqueredCountryName,
+                value = movedTroops,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Text(
+            text = "Pick troops to move",
+            style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        CompactTroopSlider(
+            state = troopSlider,
+            onValueChange = onTroopSliderChange,
+        )
+    }
+}
+
+@Composable
+private fun TroopMoveCountBox(
+    label: String,
+    value: Int,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.height(78.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value.toString(),
+                style = MaterialTheme.typography.headlineSmall,
+                maxLines = 1,
+            )
         }
     }
 }

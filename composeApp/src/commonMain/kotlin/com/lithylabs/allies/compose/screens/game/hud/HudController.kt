@@ -152,6 +152,44 @@ class HudController(
         )
     }
 
+    fun submitAttackMove(
+        attackerCountry: String,
+        defenderCountry: String,
+        movableTroops: Int,
+    ) {
+        val sessionState = sessionController.state.value
+        if (!sessionState.inputEnabled || movableTroops <= 1) {
+            return
+        }
+        val movedTroops = mapController.mapStateValue.troopSliderValue.coerceIn(1, movableTroops - 1)
+        val latestMove = displayedActions(sessionState)
+            .filterIsInstance<GameAction.AdjustAttackMove>()
+            .lastOrNull { action ->
+                action.attackerCountry == attackerCountry &&
+                    action.defenderCountry == defenderCountry
+            }
+        val latestAttack = displayedActions(sessionState)
+            .filterIsInstance<GameAction.AttackCountry>()
+            .lastOrNull { action ->
+                action.conquered &&
+                    action.attackerCountry == attackerCountry &&
+                    action.defenderCountry == defenderCountry
+            }
+        val currentMovedTroops = latestMove?.movedTroops ?: latestAttack?.movedTroops
+        if (movedTroops == currentMovedTroops) {
+            return
+        }
+        sessionController.submitAction(
+            GameAction.AdjustAttackMove(
+                actionIndex = sessionState.latestActionIndex + 1,
+                attackerCountry = attackerCountry,
+                defenderCountry = defenderCountry,
+                remainingTroops = movableTroops - movedTroops,
+                movedTroops = movedTroops,
+            )
+        )
+    }
+
     fun submitFortify() {
         val sessionState = sessionController.state.value
         if (mapController.pendingFortifyTarget(sessionState) == null) {

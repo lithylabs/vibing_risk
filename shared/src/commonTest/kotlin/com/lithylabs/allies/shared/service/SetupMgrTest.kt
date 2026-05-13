@@ -20,6 +20,7 @@ class SetupMgrTest {
         assertNotNull(startedSetup.startedGameId)
         val game = fixture.gameStore.getGame(startedSetup.startedGameId)
         assertEquals(6, game.currentGameState.players.size)
+        assertEquals("annie", game.currentGameState.player(playerId).name)
         assertEquals(1, fixture.gameStore.getActions(startedSetup.startedGameId).size)
     }
 

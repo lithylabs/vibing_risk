@@ -8,6 +8,7 @@ object GamePlayerFactory {
 
     fun createPlayers(
         humanIds: List<String> = GameLogic.DEFAULT_PLAYER_IDS,
+        humanNamesById: Map<String, String> = emptyMap(),
         aiControllers: List<PlayerController> = emptyList(),
         random: Random = Random.Default,
     ): List<PlayerState> {
@@ -32,6 +33,7 @@ object GamePlayerFactory {
                     playerId = playerId,
                     colorPaletteIndex = colorPaletteIndex,
                     controller = controller,
+                    name = humanNamesById[playerId],
                 )
             }
     }
@@ -52,12 +54,13 @@ object GamePlayerFactory {
         playerId: String,
         colorPaletteIndex: Int,
         controller: PlayerController,
+        name: String?,
     ): PlayerState =
         PlayerState(
             id = playerId,
             colorPaletteIndex = colorPaletteIndex,
             controller = controller,
-            name = PlayerNames.nameFor(
+            name = name ?: PlayerNames.nameFor(
                 playerId = playerId,
                 colorPaletteIndex = colorPaletteIndex,
                 controller = controller,

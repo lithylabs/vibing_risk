@@ -12,10 +12,13 @@ class PlayerStartAnimationHandler : GameActionAnimationHandler {
             is GameAction.EndTurn -> context.currentGameView.currentPlayerId
             else -> return
         }
+        if (playerId == context.localPlayerId) {
+            return
+        }
 
         context.worldMapScene.createPlayerStartActor(
             playerId = playerId,
-            isLocalPlayer = playerId == context.localPlayerId,
+            isLocalPlayer = false,
             animationDurationMillis = context.animationDurationMillis,
             onFinished = { actor -> context.actorManager.remove(actor) },
         )?.let { actor -> context.actorManager.add(actor) }

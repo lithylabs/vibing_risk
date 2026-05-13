@@ -92,6 +92,10 @@ class SetupMgr(
 
     private fun startSetup(setup: GameSetup): GameSetup {
         val humanGamePlayerIds = setup.players.map(GameSetupPlayer::id)
+        val humanNamesById = humanGamePlayerIds.associateWith { playerId ->
+            loginMgr.player(playerId)?.name
+                ?: ErrorCode.PLAYER_LOGIN_REQUIRED.raise("playerId" to playerId)
+        }
         val aiCount = when {
             humanGamePlayerIds.size >= REMOTE_PLAYER_TARGET -> 0
             humanGamePlayerIds.size >= 4 -> 0
@@ -100,6 +104,7 @@ class SetupMgr(
         val gameId = nextGameId()
         val players = GamePlayerFactory.createPlayers(
             humanIds = humanGamePlayerIds,
+            humanNamesById = humanNamesById,
             aiControllers = List(aiCount) { PlayerController.RandomAi },
             random = kotlin.random.Random(gameId.hashCode()),
         )

@@ -720,6 +720,51 @@ class GameLogicTest {
     }
 
     @Test
+    fun `conquered moved troops can be adjusted after resumed draft elimination`() {
+        val gameState = testGameState(
+            actions = listOf(GameAction.EndDraft(actionIndex = 0)),
+            startingResources = 0,
+        )
+        val attacked = GameLogic.applyAction(
+            gameState = gameState,
+            mapConfig = testMapConfig(),
+            action = GameAction.AttackCountry(
+                actionIndex = 1,
+                attackerCountry = "a",
+                defenderCountry = "b",
+            ),
+            random = GameLogicDiceSequenceRandom(6, 6, 5),
+        )
+        val attackAction = (attacked.action as GameAction.AttackCountry).copy(resumedDraft = true)
+        val resumedDraftState = GameActionApplier.applyAction(
+            gameState = gameState,
+            mapConfig = testMapConfig(),
+            action = attackAction,
+        )
+
+        val moved = GameLogic.applyAction(
+            gameState = resumedDraftState,
+            mapConfig = testMapConfig(),
+            action = GameAction.AdjustAttackMove(
+                actionIndex = 2,
+                attackerCountry = attackAction.attackerCountry,
+                defenderCountry = attackAction.defenderCountry,
+                remainingTroops = attackAction.attackerTroops - attackAction.attackerLosses - 1,
+                movedTroops = 1,
+            ),
+            previousAction = attackAction,
+        )
+        val currentState = GameProjector.projectCurrentState(moved.gameState)
+
+        assertEquals(TurnPhase.Draft, currentState.phase)
+        assertEquals(1, currentState.map.getValue("b").troopCount)
+        assertEquals(
+            attackAction.attackerTroops - attackAction.attackerLosses - 1,
+            currentState.map.getValue("a").troopCount,
+        )
+    }
+
+    @Test
     fun `conquering during attack awards one card at end of turn`() {
         val card = RiskCard(id = RiskCardIds.country("a", RiskCardSymbol.Infantry), symbol = RiskCardSymbol.Infantry, countryId = "a")
         val gameState = testGameState(

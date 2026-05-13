@@ -871,7 +871,7 @@ private fun FortifySplitTroopsBody(
 }
 
 @Composable
-private fun CompactTroopSlider(
+internal fun CompactTroopSlider(
     state: ClientTroopSlider,
     onValueChange: (Int) -> Unit,
     onDefaultClick: (() -> Unit)? = null,

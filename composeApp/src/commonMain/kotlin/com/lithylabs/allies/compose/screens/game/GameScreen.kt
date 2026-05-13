@@ -182,7 +182,6 @@ fun GameScreen(
             playerEliminatedDialog = PlayerEliminatedDialogState.from(
                 attack = eliminatedAttack,
                 eliminatedPlayerName = displayedView.playerById[killedPlayerId]?.name ?: playerLabel(killedPlayerId),
-                mapConfig = worldMap,
             )
             acknowledgedEliminatedActionIndex = eliminatedAttack.actionIndex
             if (eliminatedAttack.resumedDraft) {
@@ -271,10 +270,10 @@ fun GameScreen(
                 targetPhase = TurnPhase.Attack,
             )
 
-            TurnPhase.Attack -> PhaseTransitionPrompt(
-                actionIndex = sessionState.latestActionIndex,
-                targetPhase = TurnPhase.Fortify,
-            )
+            TurnPhase.Attack -> {
+                hudController.endPhase()
+                null
+            }
 
             TurnPhase.Fortify -> {
                 hudController.endPhase()
@@ -412,18 +411,44 @@ fun GameScreen(
     if (currentPlayerEliminatedDialog != null) {
         val dialogState = currentPlayerEliminatedDialog
         val gainedCardIds = dialogState.gainedCardIds.toSet()
+        val eliminatedPlayerColor = displayedView.playerById[dialogState.eliminatedPlayerId]
+            ?.let(PlayerColorPalettes::colorsFor)
+            ?.baseArgb
+            ?.let(::Color)
+            ?: currentPlayerColor
+        val maxMoveTroops = dialogState.movableTroops - 1
+        val attackMoveSlider = if (maxMoveTroops >= 1) {
+            ClientTroopSlider(
+                label = "Move troops",
+                min = 1,
+                max = maxMoveTroops,
+                value = mapState.troopSliderValue.coerceIn(1, maxMoveTroops),
+            )
+        } else {
+            null
+        }
         PlayerEliminatedDialog(
             eliminatedPlayerName = dialogState.eliminatedPlayerName,
-            attackResult = dialogState.attackResult,
+            attackCountryName = countryLabel(worldMap, dialogState.attackerCountryId),
+            conqueredCountryName = countryLabel(worldMap, dialogState.conqueredCountryId),
+            movableTroops = dialogState.movableTroops,
             gainedCards = currentPlayerCards.filter { card -> card.id in gainedCardIds },
             ownedCards = currentPlayerCards.filterNot { card -> card.id in gainedCardIds },
             mapConfig = worldMap,
-            playersById = displayedView.playerById,
-            playerColor = currentPlayerColor,
+            playerColor = eliminatedPlayerColor,
+            troopSlider = attackMoveSlider,
             nextTradeBonus = displayedView.nextCardTradeBonus,
             phase = currentState.phase,
             inputEnabled = inputEnabled,
             onDismiss = { playerEliminatedDialog = null },
+            onTroopSliderChange = mapController::setTroopSliderValue,
+            onSubmitAttackMove = {
+                hudController.submitAttackMove(
+                    attackerCountry = dialogState.attackerCountryId,
+                    defenderCountry = dialogState.conqueredCountryId,
+                    movableTroops = dialogState.movableTroops,
+                )
+            },
             onTrade = { cards -> hudController.tradeCards(cards) },
         )
     } else if (showPlayerTurnDialog) {
@@ -588,28 +613,24 @@ private fun playerLabel(playerId: String): String = "Player $playerId"
 
 private data class PlayerEliminatedDialogState(
     val actionIndex: Int,
+    val eliminatedPlayerId: String,
     val eliminatedPlayerName: String,
-    val attackResult: CombatOverlayState.Result,
+    val attackerCountryId: String,
+    val conqueredCountryId: String,
+    val movableTroops: Int,
     val gainedCardIds: List<String>,
 ) {
     companion object {
         fun from(
             attack: GameAction.AttackCountry,
             eliminatedPlayerName: String,
-            mapConfig: MapConfig,
         ): PlayerEliminatedDialogState = PlayerEliminatedDialogState(
             actionIndex = attack.actionIndex,
+            eliminatedPlayerId = attack.killedPlayerId ?: attack.defenderOwnerId.orEmpty(),
             eliminatedPlayerName = eliminatedPlayerName,
-            attackResult = CombatOverlayState.Result(
-                attackerCountryName = countryLabel(mapConfig, attack.attackerCountry),
-                defenderCountryName = countryLabel(mapConfig, attack.defenderCountry),
-                attackerPlayerId = attack.playerId,
-                defenderPlayerId = attack.defenderOwnerId,
-                attackerWon = attack.conquered,
-                percentWin = attack.winProbability * 100.0,
-                attackerLosses = attack.attackerLosses,
-                defenderLosses = attack.defenderLosses,
-            ),
+            attackerCountryId = attack.attackerCountry,
+            conqueredCountryId = attack.defenderCountry,
+            movableTroops = attack.attackerTroops - attack.attackerLosses,
             gainedCardIds = attack.conquestCards,
         )
     }

@@ -210,10 +210,18 @@ object GameLogic {
             }
 
             is GameAction.AdjustAttackMove -> {
-                requirePhase(currentState, TurnPhase.Attack, "AdjustAttackMove")
                 val previousAttackMove = previousAttackMoveAction(previousAction, action)
                 if (previousAttackMove == null) {
                     ErrorCode.GAME_INVALID_ATTACK_MOVE.raise()
+                }
+                if (
+                    currentState.phase != TurnPhase.Attack &&
+                    currentState.phase != TurnPhase.Draft
+                ) {
+                    ErrorCode.GAME_INVALID_ACTION_PHASE.raise(
+                        "action" to "AdjustAttackMove",
+                        "phase" to currentState.phase,
+                    )
                 }
                 val movableTroops = previousAttackMove.remainingTroops + previousAttackMove.movedTroops
                 if (action.remainingTroops < 1) {
