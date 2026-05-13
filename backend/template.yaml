@@ -9,7 +9,7 @@ Globals:
       AllowMethods: "'OPTIONS,POST'"
 
 Resources:
-  AlliesPlayerTable:
+  VrPlayerTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
@@ -37,7 +37,7 @@ Resources:
           Projection:
             ProjectionType: ALL
 
-  AlliesGameTable:
+  VrGameTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
@@ -48,7 +48,7 @@ Resources:
         - AttributeName: gameId
           KeyType: HASH
 
-  AlliesGameStepTable:
+  VrGameActionTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
@@ -63,7 +63,7 @@ Resources:
         - AttributeName: actionIndex
           KeyType: RANGE
 
-  AlliesGameSetupTable:
+  VrGameSetupTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
@@ -144,20 +144,20 @@ Resources:
       Timeout: 15
       Environment:
         Variables:
-          PLAYER_TABLE_NAME: !Ref AlliesPlayerTable
-          GAME_TABLE_NAME: !Ref AlliesGameTable
-          GAME_STEP_TABLE_NAME: !Ref AlliesGameStepTable
-          GAME_SETUP_TABLE_NAME: !Ref AlliesGameSetupTable
+          PLAYER_TABLE_NAME: !Ref VrPlayerTable
+          GAME_TABLE_NAME: !Ref VrGameTable
+          GAME_ACTION_TABLE_NAME: !Ref VrGameActionTable
+          GAME_SETUP_TABLE_NAME: !Ref VrGameSetupTable
           DYNAMODB_ENDPOINT: ""
       Policies:
         - DynamoDBCrudPolicy:
-            TableName: !Ref AlliesPlayerTable
+            TableName: !Ref VrPlayerTable
         - DynamoDBCrudPolicy:
-            TableName: !Ref AlliesGameTable
+            TableName: !Ref VrGameTable
         - DynamoDBCrudPolicy:
-            TableName: !Ref AlliesGameStepTable
+            TableName: !Ref VrGameActionTable
         - DynamoDBCrudPolicy:
-            TableName: !Ref AlliesGameSetupTable
+            TableName: !Ref VrGameSetupTable
       Events:
         GameApi:
           Type: Api
@@ -168,21 +168,21 @@ Resources:
       SkipBuild: true
 
 Outputs:
-  AlliesPlayerTableName:
+  VrPlayerTableName:
     Description: DynamoDB table name for player identity data
-    Value: !Ref AlliesPlayerTable
+    Value: !Ref VrPlayerTable
 
-  AlliesGameTableName:
+  VrGameTableName:
     Description: DynamoDB table name for game state snapshots
-    Value: !Ref AlliesGameTable
+    Value: !Ref VrGameTable
 
-  AlliesGameStepTableName:
-    Description: DynamoDB table name for ordered game steps
-    Value: !Ref AlliesGameStepTable
+  VrGameActionTableName:
+    Description: DynamoDB table name for ordered game actions
+    Value: !Ref VrGameActionTable
 
-  AlliesGameSetupTableName:
+  VrGameSetupTableName:
     Description: DynamoDB table name for matchmaking setups
-    Value: !Ref AlliesGameSetupTable
+    Value: !Ref VrGameSetupTable
 
   WasmSiteBucketName:
     Description: S3 bucket for the WASM static site

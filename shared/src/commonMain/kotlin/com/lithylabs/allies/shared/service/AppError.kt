@@ -52,11 +52,11 @@ enum class ErrorCode(
     GAME_CURRENT_PLAYER_NOT_FOUND(Server, "Current player {playerId} is not in player list."),
     GAME_AI_ACTION_LIMIT(Server, "AI processing exceeded {maxActions} actions."),
     GAME_CURRENT_PLAYER_NOT_AI(Server, "Current player {playerId} is not controlled by an AI."),
-    STEP_GAME_MISMATCH(Server, "Step gameId {stepGameId} does not match {gameId}."),
+    ACTION_GAME_MISMATCH(Server, "Action gameId {actionGameId} does not match {gameId}."),
     AWS_REGION_MISSING(Server, "AWS_REGION must be configured."),
     DYNAMODB_CREDENTIALS_INVALID(Server, "DynamoDB credentials are invalid. For local development, set DYNAMODB_ENDPOINT; for AWS, refresh or replace the AWS credentials."),
     GAME_TABLE_MISSING(Server, "GAME_TABLE_NAME must be configured."),
-    GAME_STEP_TABLE_MISSING(Server, "GAME_STEP_TABLE_NAME must be configured."),
+    GAME_ACTION_TABLE_MISSING(Server, "GAME_ACTION_TABLE_NAME must be configured."),
     GAME_SETUP_TABLE_MISSING(Server, "GAME_SETUP_TABLE_NAME must be configured."),
     PLAYER_TABLE_MISSING(Server, "PLAYER_TABLE_NAME must be configured."),
     INTERNAL_SERVER_ERROR(Server, "Request failed.");

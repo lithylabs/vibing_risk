@@ -3,23 +3,23 @@ package com.lithylabs.allies.shared.service
 interface GameStore {
     fun getGame(gameId: String): GameEntity
 
-    fun getSteps(gameId: String): List<GameStepEntity>
+    fun getActions(gameId: String): List<GameActionEntity>
 
-    fun getStepsAfter(
+    fun getActionsAfter(
         gameId: String,
         afterActionIndex: Int,
-    ): List<GameStepEntity>
+    ): List<GameActionEntity>
 
-    fun getLatestStep(gameId: String): GameStepEntity?
+    fun getLatestAction(gameId: String): GameActionEntity?
 
     fun createGame(
         game: GameEntity,
-        steps: List<GameStepEntity>,
+        actions: List<GameActionEntity>,
     )
 
-    fun appendSteps(
+    fun appendActions(
         gameId: String,
-        steps: List<GameStepEntity>,
+        actions: List<GameActionEntity>,
     )
 
     fun updateGame(game: GameEntity)

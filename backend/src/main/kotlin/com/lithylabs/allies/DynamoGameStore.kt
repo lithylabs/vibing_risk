@@ -1,5 +1,6 @@
 package com.lithylabs.allies
 
+import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
 import kotlinx.serialization.json.*
 import software.amazon.awssdk.auth.credentials.*
@@ -10,7 +11,7 @@ import java.net.*
 
 class DynamoGameStore(
     private val gameTableName: String = ServerConfig.GameTable ?: ErrorCode.GAME_TABLE_MISSING.raise(),
-    private val gameStepTableName: String = ServerConfig.GameStepTable ?: ErrorCode.GAME_STEP_TABLE_MISSING.raise(),
+    private val gameActionTableName: String = ServerConfig.GameActionTable ?: ErrorCode.GAME_ACTION_TABLE_MISSING.raise(),
     private val dynamoDbClient: DynamoDbClient = createClient(),
     private val json: Json = Json { classDiscriminator = "type" },
 ) : GameStore {
@@ -24,22 +25,22 @@ class DynamoGameStore(
         ).item().takeIf(Map<String, AttributeValue>::isNotEmpty)?.toGameEntity()
             ?: ErrorCode.GAME_NOT_FOUND.raise("gameId" to gameId)
 
-    override fun getSteps(gameId: String): List<GameStepEntity> =
-        querySteps(gameId = gameId)
+    override fun getActions(gameId: String): List<GameActionEntity> =
+        queryActions(gameId = gameId)
 
-    override fun getStepsAfter(
+    override fun getActionsAfter(
         gameId: String,
         afterActionIndex: Int,
-    ): List<GameStepEntity> =
-        querySteps(
+    ): List<GameActionEntity> =
+        queryActions(
             gameId = gameId,
             afterActionIndex = afterActionIndex,
         )
 
-    override fun getLatestStep(gameId: String): GameStepEntity? =
+    override fun getLatestAction(gameId: String): GameActionEntity? =
         dynamoDbClient.query(
             QueryRequest.builder()
-                .tableName(gameStepTableName)
+                .tableName(gameActionTableName)
                 .keyConditionExpression("gameId = :gameId")
                 .expressionAttributeValues(
                     mapOf(
@@ -50,38 +51,38 @@ class DynamoGameStore(
                 .limit(1)
                 .consistentRead(true)
                 .build()
-        ).items().firstOrNull()?.toGameStepEntity()
+        ).items().firstOrNull()?.toGameActionEntity()
 
     override fun createGame(
         game: GameEntity,
-        steps: List<GameStepEntity>,
+        actions: List<GameActionEntity>,
     ) {
         putGame(game)
-        appendSteps(game.id, steps)
+        appendActions(game.id, actions)
     }
 
-    override fun appendSteps(
+    override fun appendActions(
         gameId: String,
-        steps: List<GameStepEntity>,
+        actions: List<GameActionEntity>,
     ) {
-        steps.forEach { step ->
-            if (step.gameId != gameId) {
-                ErrorCode.STEP_GAME_MISMATCH.raise(
-                    "stepGameId" to step.gameId,
+        actions.forEach { action ->
+            if (action.gameId != gameId) {
+                ErrorCode.ACTION_GAME_MISMATCH.raise(
+                    "actionGameId" to action.gameId,
                     "gameId" to gameId,
                 )
             }
             dynamoDbClient.putItem(
                 PutItemRequest.builder()
-                    .tableName(gameStepTableName)
+                    .tableName(gameActionTableName)
                     .item(
                         mapOf(
-                            "gameId" to attributeValue(step.gameId),
-                            "actionIndex" to numberAttributeValue(step.actionIndex),
-                            "step" to attributeValue(
+                            "gameId" to attributeValue(action.gameId),
+                            "actionIndex" to numberAttributeValue(action.actionIndex),
+                            "action" to attributeValue(
                                 json.encodeToString(
-                                    GameStepEntity.serializer(),
-                                    step,
+                                    GameActionEntity.serializer(),
+                                    action,
                                 )
                             ),
                         )
@@ -95,10 +96,10 @@ class DynamoGameStore(
         putGame(game)
     }
 
-    private fun querySteps(
+    private fun queryActions(
         gameId: String,
         afterActionIndex: Int? = null,
-    ): List<GameStepEntity> {
+    ): List<GameActionEntity> {
         val items = mutableListOf<Map<String, AttributeValue>>()
         var exclusiveStartKey: Map<String, AttributeValue>? = null
         do {
@@ -113,7 +114,7 @@ class DynamoGameStore(
             }
             val response = dynamoDbClient.query(
                 QueryRequest.builder()
-                    .tableName(gameStepTableName)
+                    .tableName(gameActionTableName)
                     .keyConditionExpression(keyConditionExpression)
                     .expressionAttributeValues(expressionAttributeValues)
                     .scanIndexForward(true)
@@ -124,7 +125,7 @@ class DynamoGameStore(
             items += response.items()
             exclusiveStartKey = response.lastEvaluatedKey().takeIf { it.isNotEmpty() }
         } while (exclusiveStartKey != null)
-        return items.map { item -> item.toGameStepEntity() }
+        return items.map { item -> item.toGameActionEntity() }
     }
 
     private fun putGame(game: GameEntity) {
@@ -135,6 +136,18 @@ class DynamoGameStore(
                     mapOf(
                         "gameId" to attributeValue(game.id),
                         "lastActionIndex" to numberAttributeValue(game.lastActionIndex),
+                        "initialGameState" to attributeValue(
+                            json.encodeToString(
+                                GameState.serializer(),
+                                game.initialGameState,
+                            )
+                        ),
+                        "currentGameState" to attributeValue(
+                            json.encodeToString(
+                                GameState.serializer(),
+                                game.currentGameState,
+                            )
+                        ),
                     )
                 )
                 .build()
@@ -144,12 +157,19 @@ class DynamoGameStore(
     private fun Map<String, AttributeValue>.toGameEntity(): GameEntity =
         GameEntity(
             id = getValue("gameId").s(),
-            lastActionIndex = this["lastActionIndex"]?.n()?.toInt()
-                ?: (getValue("nextActionIndex").n().toInt() - 1),
+            lastActionIndex = getValue("lastActionIndex").n().toInt(),
+            initialGameState = json.decodeFromString(
+                GameState.serializer(),
+                getValue("initialGameState").s(),
+            ),
+            currentGameState = json.decodeFromString(
+                GameState.serializer(),
+                getValue("currentGameState").s(),
+            ),
         )
 
-    private fun Map<String, AttributeValue>.toGameStepEntity(): GameStepEntity =
-        json.decodeFromString(GameStepEntity.serializer(), getValue("step").s())
+    private fun Map<String, AttributeValue>.toGameActionEntity(): GameActionEntity =
+        json.decodeFromString(GameActionEntity.serializer(), getValue("action").s())
 
     companion object {
         private fun attributeValue(value: String): AttributeValue =

@@ -103,14 +103,15 @@ class GameService(
             initialTroopsPerPlayer = initialTroopsPerPlayer,
             random = random,
         )
-        val initialStep = initialAction.toGameStep()
         val game = GameEntity(
             id = gameId,
-            lastActionIndex = initialStep.action.actionIndex,
+            lastActionIndex = initialAction.action.actionIndex,
+            initialGameState = initialAction.gameState,
+            currentGameState = initialAction.gameState,
         )
         gameStore.createGame(
             game = game,
-            steps = listOf(initialStep.toEntity(gameId)),
+            actions = listOf(initialAction.action.toEntity(gameId)),
         )
         return game
     }
@@ -123,35 +124,33 @@ class GameService(
     ): SubmitActionResponse {
         println("starting action ${action.actionIndex}")
         val game = gameStore.getGame(gameId)
-        val latestStep = latestStep(gameId)
+        val latestAction = latestAction(gameId)
         try {
             val submitResult = GameRunner.submitAction(
-                currentGameState = latestStep.gameState,
-                previousAction = latestStep.action,
+                currentGameState = game.currentGameState,
+                previousAction = latestAction,
                 mapConfig = DefaultMapConfig.value,
                 gameId = gameId,
                 action = action,
                 continueAiTurns = continueAiTurns,
             )
-            val actionStep = submitResult.playerAction.toGameStep()
-            val acceptedActionGame = appendStepsAndUpdateGame(
+            val acceptedActionGame = appendActionsAndUpdateGame(
                 game = game,
-                steps = listOf(actionStep),
+                appliedActions = listOf(submitResult.playerAction),
             )
-            val aiSteps = submitResult.aiActions.map { applied -> applied.toGameStep() }
-            if (aiSteps.isNotEmpty()) {
-                appendStepsAndUpdateGame(
+            if (submitResult.aiActions.isNotEmpty()) {
+                appendActionsAndUpdateGame(
                     game = acceptedActionGame,
-                    steps = aiSteps,
+                    appliedActions = submitResult.aiActions,
                 )
             }
 
             println("finished action ${action.actionIndex}")
             return SubmitActionResponse(
-                update = actionStep.toPlayerGameUpdate(viewerPlayerId),
+                update = submitResult.playerAction.toPlayerGameUpdate(viewerPlayerId),
             )
         } catch (e: ErrorCodeException) {
-            println("failed action ${latestStep.action.actionIndex}")
+            println("failed action ${latestAction.actionIndex}")
             e.printStackTrace()
             return SubmitActionResponse(
                 update = lastGoodUpdate(
@@ -164,7 +163,7 @@ class GameService(
                 errorParams = e.params,
             )
         } catch (e: Exception) {
-            println("failed action ${latestStep.action.actionIndex}")
+            println("failed action ${latestAction.actionIndex}")
             e.printStackTrace()
             return SubmitActionResponse(
                 update = lastGoodUpdate(
@@ -177,21 +176,19 @@ class GameService(
         }
     }
 
-    private fun appendStepsAndUpdateGame(
+    private fun appendActionsAndUpdateGame(
         game: GameEntity,
-        steps: List<GameStep>,
+        appliedActions: List<AppliedGameAction>,
     ): GameEntity {
-        gameStore.appendSteps(
+        gameStore.appendActions(
             gameId = game.id,
-            steps = steps.map { step -> step.toEntity(game.id) },
+            actions = appliedActions.map { applied -> applied.action.toEntity(game.id) },
         )
+        val latestAppliedAction = appliedActions.lastOrNull()
         val updatedGame = game.copy(
-            lastActionIndex = steps.maxOfOrNull { it.action.actionIndex } ?: game.lastActionIndex,
+            lastActionIndex = latestAppliedAction?.action?.actionIndex ?: game.lastActionIndex,
+            currentGameState = latestAppliedAction?.gameState ?: game.currentGameState,
         )
-        val lastStepActionIndex = steps.lastOrNull()?.action?.actionIndex ?: game.lastActionIndex
-        check(updatedGame.lastActionIndex == lastStepActionIndex) {
-            "Updated game lastActionIndex ${updatedGame.lastActionIndex} does not match last step actionIndex $lastStepActionIndex"
-        }
         gameStore.updateGame(updatedGame)
         return updatedGame
     }
@@ -200,14 +197,15 @@ class GameService(
         gameId: String,
         playerId: String,
     ): JoinedGameState {
-        val gameSteps = gameStore.getSteps(gameId).map(GameStepEntity::step)
+        val game = gameStore.getGame(gameId)
+        val actions = gameStore.getActions(gameId).map(GameActionEntity::action)
         return JoinedGameState(
             gameId = gameId,
             mapConfig = DefaultMapConfig.value,
             initialUpdate = PlayerGameUpdate(
                 playerId = playerId,
-                latestGameView = GameProjector.projectView(gameSteps.last().gameState, playerId),
-                actions = gameSteps.map { step -> step.action },
+                latestGameView = GameProjector.projectView(game.currentGameState, playerId),
+                actions = actions,
             ),
         )
     }
@@ -218,8 +216,12 @@ class GameService(
         gameId: String,
         viewerPlayerId: String,
     ): PlayerGameUpdate {
-        val step = latestStep(gameId)
-        return step.toPlayerGameUpdate(viewerPlayerId)
+        val game = gameStore.getGame(gameId)
+        return PlayerGameUpdate(
+            playerId = viewerPlayerId,
+            latestGameView = GameProjector.projectView(game.currentGameState, viewerPlayerId),
+            actions = listOfNotNull(gameStore.getLatestAction(gameId)?.action),
+        )
     }
 
     private fun gameUpdate(
@@ -227,33 +229,27 @@ class GameService(
         playerId: String,
         afterActionIndex: Int,
     ): PlayerGameUpdate {
-        val latestStep = latestStep(gameId)
-        val actions = gameStore.getStepsAfter(
+        val game = gameStore.getGame(gameId)
+        val actions = gameStore.getActionsAfter(
             gameId = gameId,
             afterActionIndex = afterActionIndex,
-        ).map { stepEntity -> stepEntity.step.action }
+        ).map(GameActionEntity::action)
         return PlayerGameUpdate(
             playerId = playerId,
-            latestGameView = GameProjector.projectView(latestStep.gameState, playerId),
+            latestGameView = GameProjector.projectView(game.currentGameState, playerId),
             actions = actions,
         )
     }
 
-    private fun latestStep(gameId: String): GameStep =
-        gameStore.getLatestStep(gameId)?.step
+    private fun latestAction(gameId: String): GameAction =
+        gameStore.getLatestAction(gameId)?.action
             ?: ErrorCode.GAME_NOT_FOUND.raise("gameId" to gameId)
 
-    private fun GameStep.toPlayerGameUpdate(playerId: String): PlayerGameUpdate =
+    private fun AppliedGameAction.toPlayerGameUpdate(playerId: String): PlayerGameUpdate =
         PlayerGameUpdate(
             playerId = playerId,
             latestGameView = GameProjector.projectView(gameState, playerId),
             actions = listOf(action),
-        )
-
-    private fun AppliedGameAction.toGameStep(): GameStep =
-        GameStep(
-            action = action,
-            gameState = gameState,
         )
 
     private fun randomUuidString(): String {

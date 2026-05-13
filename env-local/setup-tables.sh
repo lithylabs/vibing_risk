@@ -13,12 +13,15 @@ while getopts ":d" opt; do
   esac
 done
 
-PLAYER_TABLE_NAME="${PLAYER_TABLE_NAME:-AlliesPlayerTable}"
-GAME_TABLE_NAME="${GAME_TABLE_NAME:-AlliesGameTable}"
-GAME_STEP_TABLE_NAME="${GAME_STEP_TABLE_NAME:-AlliesGameStepTable}"
-GAME_SETUP_TABLE_NAME="${GAME_SETUP_TABLE_NAME:-AlliesGameSetupTable}"
+PLAYER_TABLE_NAME="${PLAYER_TABLE_NAME:-VrPlayerTable}"
+GAME_TABLE_NAME="${GAME_TABLE_NAME:-VrGameTable}"
+GAME_ACTION_TABLE_NAME="${GAME_ACTION_TABLE_NAME:-VrGameActionTable}"
+GAME_SETUP_TABLE_NAME="${GAME_SETUP_TABLE_NAME:-VrGameSetupTable}"
 ENDPOINT_URL="${DYNAMODB_ENDPOINT:-http://localhost:8000}"
 AWS_REGION="${AWS_REGION:-us-west-2}"
+export AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-local}"
+export AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-local}"
+export AWS_SESSION_TOKEN="${AWS_SESSION_TOKEN:-local}"
 
 if ! command -v aws >/dev/null 2>&1; then
   echo "aws CLI is required to create local DynamoDB tables." >&2
@@ -113,19 +116,19 @@ create_game_table() {
   echo "Created table $GAME_TABLE_NAME at $ENDPOINT_URL."
 }
 
-create_game_step_table() {
+create_game_action_table() {
   if [[ "$DELETE_EXISTING" != "true" ]] && aws dynamodb describe-table \
-    --table-name "$GAME_STEP_TABLE_NAME" \
+    --table-name "$GAME_ACTION_TABLE_NAME" \
     --endpoint-url "$ENDPOINT_URL" \
     --region "$AWS_REGION" >/dev/null 2>&1; then
-    echo "Table $GAME_STEP_TABLE_NAME already exists."
+    echo "Table $GAME_ACTION_TABLE_NAME already exists."
     return
   fi
 
-  delete_table_if_exists "$GAME_STEP_TABLE_NAME"
+  delete_table_if_exists "$GAME_ACTION_TABLE_NAME"
 
   aws dynamodb create-table \
-    --table-name "$GAME_STEP_TABLE_NAME" \
+    --table-name "$GAME_ACTION_TABLE_NAME" \
     --billing-mode PAY_PER_REQUEST \
     --attribute-definitions \
       AttributeName=gameId,AttributeType=S \
@@ -136,7 +139,7 @@ create_game_step_table() {
     --endpoint-url "$ENDPOINT_URL" \
     --region "$AWS_REGION"
 
-  echo "Created table $GAME_STEP_TABLE_NAME at $ENDPOINT_URL."
+  echo "Created table $GAME_ACTION_TABLE_NAME at $ENDPOINT_URL."
 }
 
 create_game_setup_table() {
@@ -179,5 +182,5 @@ create_game_setup_table() {
 
 create_player_table
 create_game_table
-create_game_step_table
+create_game_action_table
 create_game_setup_table

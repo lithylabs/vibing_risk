@@ -4,15 +4,15 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlinx.serialization.*
 
 @Serializable
-data class GameStepEntity(
+data class GameActionEntity(
     val gameId: String,
     val actionIndex: Int,
-    val step: GameStep,
+    val action: GameAction,
 )
 
-fun GameStep.toEntity(gameId: String): GameStepEntity =
-    GameStepEntity(
+fun GameAction.toEntity(gameId: String): GameActionEntity =
+    GameActionEntity(
         gameId = gameId,
-        actionIndex = action.actionIndex,
-        step = this,
+        actionIndex = actionIndex,
+        action = this,
     )

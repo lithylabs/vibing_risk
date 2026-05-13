@@ -2,38 +2,38 @@ package com.lithylabs.allies.shared.service
 
 class InMemoryGameStore : GameStore {
     private val games = mutableMapOf<String, GameEntity>()
-    private val gameSteps = mutableMapOf<String, MutableList<GameStepEntity>>()
+    private val gameActions = mutableMapOf<String, MutableList<GameActionEntity>>()
 
     override fun getGame(gameId: String): GameEntity =
         games[gameId] ?: ErrorCode.GAME_NOT_FOUND.raise("gameId" to gameId)
 
-    override fun getSteps(gameId: String): List<GameStepEntity> =
-        gameSteps[gameId].orEmpty().sortedBy(GameStepEntity::actionIndex)
+    override fun getActions(gameId: String): List<GameActionEntity> =
+        gameActions[gameId].orEmpty().sortedBy(GameActionEntity::actionIndex)
 
-    override fun getStepsAfter(
+    override fun getActionsAfter(
         gameId: String,
         afterActionIndex: Int,
-    ): List<GameStepEntity> =
-        getSteps(gameId).filter { step -> step.actionIndex > afterActionIndex }
+    ): List<GameActionEntity> =
+        getActions(gameId).filter { action -> action.actionIndex > afterActionIndex }
 
-    override fun getLatestStep(gameId: String): GameStepEntity? =
-        gameSteps[gameId].orEmpty().maxByOrNull(GameStepEntity::actionIndex)
+    override fun getLatestAction(gameId: String): GameActionEntity? =
+        gameActions[gameId].orEmpty().maxByOrNull(GameActionEntity::actionIndex)
 
     override fun createGame(
         game: GameEntity,
-        steps: List<GameStepEntity>,
+        actions: List<GameActionEntity>,
     ) {
         games[game.id] = game
-        gameSteps[game.id] = steps.sortedBy(GameStepEntity::actionIndex).toMutableList()
+        gameActions[game.id] = actions.sortedBy(GameActionEntity::actionIndex).toMutableList()
     }
 
-    override fun appendSteps(
+    override fun appendActions(
         gameId: String,
-        steps: List<GameStepEntity>,
+        actions: List<GameActionEntity>,
     ) {
-        val existingSteps = gameSteps.getOrPut(gameId) { mutableListOf() }
-        existingSteps += steps
-        existingSteps.sortBy(GameStepEntity::actionIndex)
+        val existingActions = gameActions.getOrPut(gameId) { mutableListOf() }
+        existingActions += actions
+        existingActions.sortBy(GameActionEntity::actionIndex)
     }
 
     override fun updateGame(game: GameEntity) {
