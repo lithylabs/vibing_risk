@@ -70,9 +70,10 @@ object GameProjector {
         playerIds.map { playerId ->
             PlayerGameUpdate(
                 playerId = playerId,
-                steps = projectSteps(steps, playerId),
+                latestGameView = projectView(steps.last().gameState, playerId),
+                actions = steps.map { step -> step.action },
             )
-        }.filter { update -> update.steps.isNotEmpty() }
+        }.filter { update -> update.actions.isNotEmpty() }
 
     fun projectOptimisticState(
         gameView: GameView,

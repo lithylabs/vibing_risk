@@ -44,19 +44,11 @@ class GameControllerTest {
             map = initialState.map + ("a" to CountryState(ownerId = "0", troopCount = 4)),
             playerResources = 2,
         )
-        val joinedState = JoinedGameState(
-            gameId = "test",
-            mapConfig = testMapConfig(),
-            initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
-        )
+        val joinedState = joinedGameState("0", step(initialStartGame(initialState), initialState, 0))
         val gameClient = FakeGameClient(
             joinedStatesByPlayerId = mapOf(
                 "0" to joinedState,
-                "1" to JoinedGameState(
-                    gameId = "test",
-                    mapConfig = testMapConfig(),
-                    initialSteps = listOf(step(initialStartGame(initialState), initialState, 1)),
-                ),
+                "1" to joinedGameState("1", step(initialStartGame(initialState), initialState, 1)),
             ),
         ) { action, updateListener ->
             if (action !is GameAction.AdjustDraftTroops) {
@@ -96,11 +88,7 @@ class GameControllerTest {
                 ("a" to CountryState(ownerId = "0", troopCount = 2)) +
                 ("b" to CountryState(ownerId = "0", troopCount = 1)),
         )
-        val joinedState = JoinedGameState(
-            gameId = "test",
-            mapConfig = testMapConfig(),
-            initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
-        )
+        val joinedState = joinedGameState("0", step(initialStartGame(initialState), initialState, 0))
         val gameClient = FakeGameClient(joinedState) { action, updateListener ->
             if (action !is GameAction.AttackCountry) {
                 error("unsupported")
@@ -141,11 +129,7 @@ class GameControllerTest {
     @Test
     fun `targeted attack shows combat odds overlay`() {
         val initialState = testGameState(startingResources = 0).copy(phase = TurnPhase.Attack)
-        val joinedState = JoinedGameState(
-            gameId = "test",
-            mapConfig = testMapConfig(),
-            initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
-        )
+        val joinedState = joinedGameState("0", step(initialStartGame(initialState), initialState, 0))
         val gameClient = FakeGameClient(joinedState) { action, _ ->
             if (action !is GameAction.TargetCountry) {
                 error("unsupported")
@@ -179,13 +163,10 @@ class GameControllerTest {
             defenderLosses = 1,
             conquered = true,
         )
-        val joinedState = JoinedGameState(
-            gameId = "test",
-            mapConfig = testMapConfig(),
-            initialSteps = listOf(
-                step(initialStartGame(initialState), initialState, 0),
-                step(attack, initialState, 0),
-            ),
+        val joinedState = joinedGameState(
+            "0",
+            step(initialStartGame(initialState), initialState, 0),
+            step(attack, initialState, 0),
         )
         val harness = GameControllerHarness(
             gameClient = FakeGameClient(joinedState) { _, _ -> null },
@@ -208,11 +189,7 @@ class GameControllerTest {
         val resetState = initialState.copy(
             map = initialState.map + ("a" to CountryState(ownerId = "0", troopCount = 5)),
         )
-        val joinedState = JoinedGameState(
-            gameId = "test",
-            mapConfig = testMapConfig(),
-            initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
-        )
+        val joinedState = joinedGameState("0", step(initialStartGame(initialState), initialState, 0))
         val gameClient = FakeGameClient(joinedState) { action, updateListener ->
             updateListener.onReset("0", listOf(step(action, resetState, 0)))
             action
@@ -246,24 +223,21 @@ class GameControllerTest {
                 ("a" to CountryState(ownerId = "0", troopCount = 2)) +
                 ("b" to CountryState(ownerId = "0", troopCount = 1)),
         )
-        val joinedState = JoinedGameState(
-            gameId = "test",
-            mapConfig = testMapConfig(),
-            initialSteps = listOf(
-                step(initialStartGame(initialState), initialState, 0),
-                step(
-                    GameAction.AttackCountry(
-                        actionIndex = 1,
-                        attackerCountry = "a",
-                        defenderCountry = "b",
-                        attackerTroops = 3,
-                        attackerLosses = 0,
-                        conquered = true,
-                        movedTroops = 1,
-                    ),
-                    conqueredState,
-                    0,
+        val joinedState = joinedGameState(
+            "0",
+            step(initialStartGame(initialState), initialState, 0),
+            step(
+                GameAction.AttackCountry(
+                    actionIndex = 1,
+                    attackerCountry = "a",
+                    defenderCountry = "b",
+                    attackerTroops = 3,
+                    attackerLosses = 0,
+                    conquered = true,
+                    movedTroops = 1,
                 ),
+                conqueredState,
+                0,
             ),
         )
         val gameClient = FakeGameClient(joinedState) { action, _ ->
@@ -312,11 +286,7 @@ class GameControllerTest {
             phase = TurnPhase.Draft,
         )
         val gameClient = FakeGameClient(
-            JoinedGameState(
-                gameId = "test",
-                mapConfig = testMapConfig(),
-                initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
-            )
+            joinedGameState("0", step(initialStartGame(initialState), initialState, 0))
         ) { _, _ -> null }
         val viewList = gameClient.gameViewList("0")
         val sessionController = PlayerSessionControllerImpl(
@@ -337,7 +307,8 @@ class GameControllerTest {
         runCurrent()
 
         viewList.reconcileAuthoritative(
-            listOf(
+            playerGameUpdateOf(
+                playerId = "0",
                 step(GameAction.EndTurn(actionIndex = 1, playerId = "0", nextPlayerId = "1"), aiTurnState, 0),
                 step(GameAction.EndTurn(actionIndex = 2, playerId = "1", nextPlayerId = "0"), nextPlayerTurnState, 0),
             )
@@ -369,14 +340,11 @@ class GameControllerTest {
         val attackState = initialState.copy(phase = TurnPhase.Attack)
         val fortifyState = initialState.copy(phase = TurnPhase.Fortify)
         val gameClient = FakeGameClient(
-            JoinedGameState(
-                gameId = "test",
-                mapConfig = testMapConfig(),
-                initialSteps = listOf(
-                    step(initialStartGame(initialState), initialState, 0),
-                    step(GameAction.EndDraft(actionIndex = 1), attackState, 0),
-                    step(GameAction.EndAttack(actionIndex = 2), fortifyState, 0),
-                ),
+            joinedGameState(
+                "0",
+                step(initialStartGame(initialState), initialState, 0),
+                step(GameAction.EndDraft(actionIndex = 1), attackState, 0),
+                step(GameAction.EndAttack(actionIndex = 2), fortifyState, 0),
             )
         ) { _, _ -> null }
         val sessionController = PlayerSessionControllerImpl(
@@ -412,16 +380,15 @@ class GameControllerTest {
             phase = TurnPhase.Draft,
         )
         val gameClient = FakeGameClient(
-            joinedStatesByPlayerId = mapOf("0" to JoinedGameState(
-                gameId = "test",
-                mapConfig = testMapConfig(),
-                initialSteps = listOf(
+            joinedStatesByPlayerId = mapOf(
+                "0" to joinedGameState(
+                    "0",
                     step(initialStartGame(initialState), initialState, 0),
                     step(GameAction.EndDraft(actionIndex = 1), attackState, 0),
                     step(GameAction.EndAttack(actionIndex = 2), fortifyState, 0),
                     step(GameAction.EndTurn(actionIndex = 3, nextPlayerId = "1"), nextDraftState, 0),
                 ),
-            )),
+            ),
         ) { _, _ -> null }
         val sessionController = PlayerSessionControllerImpl(
             playerId = "0",
@@ -513,16 +480,8 @@ private fun handoffGameClient(): GameClient {
         currentPlayerId = "1",
         phase = TurnPhase.Draft,
     )
-    val joinedState = JoinedGameState(
-        gameId = "test",
-        mapConfig = testMapConfig(),
-        initialSteps = listOf(step(initialStartGame(initialState), initialState, 0)),
-    )
-    val playerOneJoinedState = JoinedGameState(
-        gameId = "test",
-        mapConfig = testMapConfig(),
-        initialSteps = listOf(step(initialStartGame(initialState), initialState, 1)),
-    )
+    val joinedState = joinedGameState("0", step(initialStartGame(initialState), initialState, 0))
+    val playerOneJoinedState = joinedGameState("1", step(initialStartGame(initialState), initialState, 1))
     return FakeGameClient(
         mapOf(
             "0" to joinedState,
@@ -572,7 +531,7 @@ private class FakeGameClient(
         joinedState: JoinedGameState,
         submitHandler: (GameAction, TestGameEventSink) -> GameAction?,
     ) : this(
-        joinedStatesByPlayerId = mapOf(joinedState.initialSteps.last().view.currentPlayerId to joinedState),
+        joinedStatesByPlayerId = mapOf(joinedState.initialUpdate.latestGameView.currentPlayerId to joinedState),
         submitHandler = submitHandler,
     )
 
@@ -580,7 +539,7 @@ private class FakeGameClient(
     override val eventBus: GameEventBus = GameEventBus()
     private val notifiedTurnActionIndices = mutableSetOf<Int>()
     private val viewListsByPlayerId = joinedStatesByPlayerId.mapValues { (_, joinedState) ->
-        GameViewList(joinedState.initialSteps)
+        GameViewList(joinedState.initialUpdate)
     }
     private val eventSink = TestGameEventSink(eventBus, notifiedTurnActionIndices, viewListsByPlayerId)
 
@@ -628,7 +587,7 @@ private class TestGameEventSink(
         steps: List<GameViewStep>,
     ) {
         val viewList = viewListsByPlayerId.getValue(playerId)
-        viewList.reconcileAuthoritative(steps)
+        viewList.reconcileAuthoritative(playerGameUpdateOf(playerId, *steps.toTypedArray()))
         eventBus.publish(
             PlayerUpdateEvent(
                 playerId = playerId,
@@ -650,7 +609,7 @@ private class TestGameEventSink(
         steps: List<GameViewStep>,
     ) {
         val viewList = viewListsByPlayerId.getValue(playerId)
-        viewList.reset(steps)
+        viewList.reset(playerGameUpdateOf(playerId, *steps.toTypedArray()))
         eventBus.publish(
             PlayerUpdateEvent(
                 playerId = playerId,
@@ -662,6 +621,28 @@ private class TestGameEventSink(
         )
     }
 }
+
+private fun playerGameUpdateOf(
+    playerId: String,
+    vararg steps: GameViewStep,
+): PlayerGameUpdate =
+    PlayerGameUpdate(
+        playerId = playerId,
+        latestGameView = steps.last().view,
+        actions = steps.map(GameViewStep::action),
+    )
+
+private fun joinedGameState(
+    playerId: String,
+    vararg steps: GameViewStep,
+    gameId: String = "test",
+    mapConfig: MapConfig = testMapConfig(),
+): JoinedGameState =
+    JoinedGameState(
+        gameId = gameId,
+        mapConfig = mapConfig,
+        initialUpdate = playerGameUpdateOf(playerId, *steps),
+    )
 
 private fun initialStartGame(initialState: GameState) = GameAction.StartGame(
     actionIndex = 0,

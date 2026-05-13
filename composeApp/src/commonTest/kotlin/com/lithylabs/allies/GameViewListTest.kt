@@ -1,5 +1,6 @@
 package com.lithylabs.allies
 
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.test.*
@@ -7,7 +8,7 @@ import kotlin.test.*
 class GameViewListTest {
     @Test
     fun `optimistic append requires next action index`() {
-        val viewList = GameViewList(listOf(step(0)))
+        val viewList = GameViewList(updateOf(step(0)))
 
         val error = assertFailsWith<IllegalStateException> {
             viewList.appendOptimisticView(step(2))
@@ -19,10 +20,10 @@ class GameViewListTest {
     @Test
     fun `authoritative reconcile advances optimistic marker without replacing matching steps`() {
         val optimisticStep = step(1)
-        val viewList = GameViewList(listOf(step(0)))
+        val viewList = GameViewList(updateOf(step(0)))
         viewList.appendOptimisticView(optimisticStep)
 
-        val changed = viewList.reconcileAuthoritative(listOf(optimisticStep))
+        val changed = viewList.reconcileAuthoritative(updateOf(optimisticStep))
 
         assertTrue(changed)
         assertNull(viewList.optimisticFromActionIndex)
@@ -33,21 +34,21 @@ class GameViewListTest {
 
     @Test
     fun `authoritative reconcile throws on mismatch`() {
-        val viewList = GameViewList(listOf(step(0)))
+        val viewList = GameViewList(updateOf(step(0)))
         viewList.appendOptimisticView(step(1, resources = 1))
 
         val error = assertFailsWith<IllegalStateException> {
-            viewList.reconcileAuthoritative(listOf(step(1, resources = 2)))
+            viewList.reconcileAuthoritative(updateOf(step(1, resources = 2)))
         }
 
-        assertEquals("Authoritative step 1 differs from local view", error.message)
+        assertEquals("Authoritative view 1 differs from local view", error.message)
     }
 
     @Test
     fun `reset replaces from first passed action index`() {
-        val viewList = GameViewList(listOf(step(0), step(1), step(2)))
+        val viewList = GameViewList(updateOf(step(0), step(1), step(2)))
 
-        viewList.reset(listOf(step(1, resources = 5)))
+        viewList.reset(updateOf(step(1, resources = 5)))
 
         assertEquals(listOf(step(0).action, step(1, resources = 5).action), viewList.actions)
         assertEquals(step(1, resources = 5).view, viewList.authoritativeGameView)
@@ -57,11 +58,11 @@ class GameViewListTest {
 
     @Test
     fun `actions reference stays stable and follows step updates`() {
-        val viewList = GameViewList(listOf(step(0)))
+        val viewList = GameViewList(updateOf(step(0)))
         val actions = viewList.actions
 
         viewList.appendOptimisticView(step(1))
-        viewList.reset(listOf(step(1, resources = 5)))
+        viewList.reset(updateOf(step(1, resources = 5)))
 
         assertSame(actions, viewList.actions)
         assertEquals(listOf(0, 1), actions.map(GameAction::actionIndex))
@@ -84,5 +85,12 @@ class GameViewListTest {
                 resourceGain = 0,
                 nextActionIndex = actionIndex + 1,
             ),
+        )
+
+    private fun updateOf(vararg steps: GameViewStep): PlayerGameUpdate =
+        PlayerGameUpdate(
+            playerId = "0",
+            latestGameView = steps.last().view,
+            actions = steps.map(GameViewStep::action),
         )
 }

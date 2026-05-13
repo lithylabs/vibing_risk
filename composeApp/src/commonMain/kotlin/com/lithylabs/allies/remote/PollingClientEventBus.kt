@@ -1,7 +1,6 @@
 package com.lithylabs.allies.remote
 
 import com.lithylabs.allies.*
-import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.*
 import kotlin.time.Duration.Companion.milliseconds
@@ -20,19 +19,14 @@ class PollingClientEventBus(
         val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var lastSeenActionIndex = afterActionIndex
             while (isActive) {
-                val newSteps = gameApi.getEvents(
+                val update = gameApi.getGameUpdates(
                     gameId = gameId,
                     playerId = playerId,
                     afterActionIndex = lastSeenActionIndex,
                 )
-                if (newSteps.isNotEmpty()) {
-                    lastSeenActionIndex = newSteps.maxOf { step -> step.action.actionIndex }
-                    listener.update(
-                        PlayerGameUpdate(
-                            playerId = playerId,
-                            steps = newSteps,
-                        )
-                    )
+                if (update.actions.isNotEmpty()) {
+                    lastSeenActionIndex = update.actions.maxOf { action -> action.actionIndex }
+                    listener.update(update)
                 }
                 delay(pollingIntervalMs.milliseconds)
             }

@@ -54,8 +54,8 @@ sealed class GameServiceRequest {
     ) : GameServiceRequest()
 
     @Serializable
-    @SerialName("getEvents")
-    data class GetEvents(
+    @SerialName("getGameUpdates")
+    data class GetGameUpdates(
         val gameId: String,
         val playerId: String,
         val afterActionIndex: Int,

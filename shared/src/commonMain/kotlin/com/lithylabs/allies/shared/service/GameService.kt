@@ -81,13 +81,11 @@ class GameService(
                     action = request.action,
                 ),
             )
-            is GameServiceRequest.GetEvents -> GameServiceResponse.GetEvents(
-                events = GameProjector.projectSteps(
-                    steps = gameStore.getStepsAfter(
-                        gameId = request.gameId,
-                        afterActionIndex = request.afterActionIndex,
-                    ).map(GameStepEntity::step),
-                    viewerPlayerId = request.playerId,
+            is GameServiceRequest.GetGameUpdates -> GameServiceResponse.GetGameUpdates(
+                update = gameUpdate(
+                    gameId = request.gameId,
+                    playerId = request.playerId,
+                    afterActionIndex = request.afterActionIndex,
                 ),
             )
         }
@@ -148,13 +146,13 @@ class GameService(
 
             println("finished action ${action.actionIndex}")
             return SubmitActionResponse(
-                playerStep = GameProjector.projectStep(actionStep, viewerPlayerId),
+                update = actionStep.toPlayerGameUpdate(viewerPlayerId),
             )
         } catch (e: ErrorCodeException) {
             println("failed action ${latestStep.action.actionIndex}")
             e.printStackTrace()
             return SubmitActionResponse(
-                playerStep = lastGoodStep(
+                update = lastGoodUpdate(
                     gameId = gameId,
                     viewerPlayerId = viewerPlayerId,
                 ),
@@ -167,7 +165,7 @@ class GameService(
             println("failed action ${latestStep.action.actionIndex}")
             e.printStackTrace()
             return SubmitActionResponse(
-                playerStep = lastGoodStep(
+                update = lastGoodUpdate(
                     gameId = gameId,
                     viewerPlayerId = viewerPlayerId,
                 ),
@@ -204,23 +202,51 @@ class GameService(
         return JoinedGameState(
             gameId = gameId,
             mapConfig = DefaultMapConfig.value,
-            initialSteps = GameProjector.projectSteps(gameSteps, playerId),
+            initialUpdate = PlayerGameUpdate(
+                playerId = playerId,
+                latestGameView = GameProjector.projectView(gameSteps.last().gameState, playerId),
+                actions = gameSteps.map { step -> step.action },
+            ),
         )
     }
 
     private fun leaveGame(gameId: String): String = "left:$gameId"
 
-    private fun lastGoodStep(
+    private fun lastGoodUpdate(
         gameId: String,
         viewerPlayerId: String,
-    ): GameViewStep {
+    ): PlayerGameUpdate {
         val step = latestStep(gameId)
-        return GameProjector.projectStep(step, viewerPlayerId)
+        return step.toPlayerGameUpdate(viewerPlayerId)
+    }
+
+    private fun gameUpdate(
+        gameId: String,
+        playerId: String,
+        afterActionIndex: Int,
+    ): PlayerGameUpdate {
+        val latestStep = latestStep(gameId)
+        val actions = gameStore.getStepsAfter(
+            gameId = gameId,
+            afterActionIndex = afterActionIndex,
+        ).map { stepEntity -> stepEntity.step.action }
+        return PlayerGameUpdate(
+            playerId = playerId,
+            latestGameView = GameProjector.projectView(latestStep.gameState, playerId),
+            actions = actions,
+        )
     }
 
     private fun latestStep(gameId: String): GameStep =
         gameStore.getLatestStep(gameId)?.step
             ?: ErrorCode.GAME_NOT_FOUND.raise("gameId" to gameId)
+
+    private fun GameStep.toPlayerGameUpdate(playerId: String): PlayerGameUpdate =
+        PlayerGameUpdate(
+            playerId = playerId,
+            latestGameView = GameProjector.projectView(gameState, playerId),
+            actions = listOf(action),
+        )
 
     private fun randomUuidString(): String {
         val bytes = Random.nextBytes(16)

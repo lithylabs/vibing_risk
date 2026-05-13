@@ -1,6 +1,7 @@
 package com.lithylabs.allies.remote
 
 import com.lithylabs.allies.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
 import io.ktor.client.*
@@ -109,18 +110,18 @@ class HttpGameApi(
             )
         ).result
 
-    override suspend fun getEvents(
+    override suspend fun getGameUpdates(
         gameId: String,
         playerId: String,
         afterActionIndex: Int,
-    ): List<GameViewStep> =
-        postGameRequest<GameServiceResponse.GetEvents>(
-            GameServiceRequest.GetEvents(
+    ): PlayerGameUpdate =
+        postGameRequest<GameServiceResponse.GetGameUpdates>(
+            GameServiceRequest.GetGameUpdates(
                 gameId = gameId,
                 playerId = playerId,
                 afterActionIndex = afterActionIndex,
             )
-        ).events
+        ).update
 
     companion object {
         private fun defaultClient(): HttpClient =

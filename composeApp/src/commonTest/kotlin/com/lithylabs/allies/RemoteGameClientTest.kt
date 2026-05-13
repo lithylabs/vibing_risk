@@ -58,7 +58,7 @@ class RemoteGameClientTest {
             gameId = "remote-test",
             playerId = "0",
         )
-        eventBus.emit(PlayerGameUpdate(playerId = "0", steps = listOf(updateStep)))
+        eventBus.emit(playerUpdateOf("0", updateStep))
         runCurrent()
 
         service.submitAction(
@@ -193,7 +193,7 @@ class RemoteGameClientTest {
             initialSteps = listOf(initialStep),
             authoritativeBaseStep = lastGoodStep,
             submitResult = SubmitActionResponse(
-                playerStep = lastGoodStep,
+                update = playerUpdateOf("0", lastGoodStep),
                 rejected = true,
                 errorMessage = "debug failure",
             ),
@@ -218,7 +218,7 @@ class RemoteGameClientTest {
             gameId = "remote-test",
             playerId = "0",
         )
-        eventBus.emit(PlayerGameUpdate(playerId = "0", steps = listOf(lastGoodStep)))
+        eventBus.emit(playerUpdateOf("0", lastGoodStep))
         runCurrent()
 
         service.submitAction(
@@ -241,7 +241,7 @@ class RemoteGameClientTest {
         assertEquals("0", recoveryEvents.single().playerId)
         assertEquals(listOf(initialStep.action, lastGoodStep.action), service.actions("0"))
         assertEquals(lastGoodStep.view, service.authoritativeGameView("0"))
-        assertEquals(initialStep.view, service.getGameView("0", initialStep.action.actionIndex))
+        assertEquals(initialStep.action.actionIndex + 1, service.getGameView("0", initialStep.action.actionIndex)?.nextActionIndex)
         assertEquals(lastGoodStep.view, service.getGameView("0", lastGoodStep.action.actionIndex))
         assertEquals("debug failure", recoveryEvents.single().message)
     }
@@ -295,7 +295,7 @@ private class FakeRemoteGameApi(
         JoinedGameState(
             gameId = gameId,
             mapConfig = mapConfig,
-            initialSteps = initialSteps,
+            initialUpdate = playerUpdateOf(playerId, *initialSteps.toTypedArray()),
         )
 
     override suspend fun leaveGame(
@@ -322,16 +322,34 @@ private class FakeRemoteGameApi(
             continueAiTurns = false,
         ).actionStep
         return SubmitActionResponse(
-            playerStep = GameProjector.projectSteps(listOf(submittedStep), viewerPlayerId).single(),
+            update = PlayerGameUpdate(
+                playerId = viewerPlayerId,
+                latestGameView = GameProjector.projectView(submittedStep.gameState, viewerPlayerId),
+                actions = listOf(submittedStep.action),
+            ),
         )
     }
 
-    override suspend fun getEvents(
+    override suspend fun getGameUpdates(
         gameId: String,
         playerId: String,
         afterActionIndex: Int,
-    ): List<GameViewStep> = emptyList()
+    ): PlayerGameUpdate = PlayerGameUpdate(
+        playerId = playerId,
+        latestGameView = authoritativeBaseStep.view,
+        actions = emptyList(),
+    )
 }
+
+private fun playerUpdateOf(
+    playerId: String,
+    vararg steps: GameViewStep,
+): PlayerGameUpdate =
+    PlayerGameUpdate(
+        playerId = playerId,
+        latestGameView = steps.last().view,
+        actions = steps.map(GameViewStep::action),
+    )
 
 private fun remoteGameView(
     ownerOfA: String,

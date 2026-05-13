@@ -1,5 +1,6 @@
 package com.lithylabs.allies.shared.service
 
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlinx.serialization.*
 
@@ -10,7 +11,7 @@ data class SubmitActionResult(
 
 @Serializable
 data class SubmitActionResponse(
-    val playerStep: GameViewStep,
+    val update: PlayerGameUpdate,
     val rejected: Boolean = false,
     val errorCode: String? = null,
     val errorMessage: String? = null,

@@ -51,7 +51,7 @@ class RemoteGameClient(
             gameId = gameId,
             playerId = playerId,
         )
-        val viewList = GameViewList(joinedState.initialSteps)
+        val viewList = GameViewList(joinedState.initialUpdate)
         clientViewList = viewList
         mapConfig = joinedState.mapConfig
         val subscription = clientEventBus.subscribeToGame(
@@ -191,29 +191,29 @@ class RemoteGameClient(
     }
 
     private fun latestActionIndex(joinedState: JoinedGameState): Int =
-        joinedState.initialSteps.maxOf { step -> step.action.actionIndex }
+        joinedState.initialUpdate.actions.maxOf(GameAction::actionIndex)
 
     private fun applyAuthoritativeUpdate(
         gameId: String,
         update: PlayerGameUpdate,
     ) {
-        printlnReceived(update.steps)
-        if (update.steps.isEmpty()) {
+        printlnReceived(update.actions)
+        if (update.actions.isEmpty()) {
             return
         }
         val changed = runCatching {
-            requireClientViewList(gameId).reconcileAuthoritative(update.steps)
+            requireClientViewList(gameId).reconcileAuthoritative(update)
         }.getOrElse { error ->
             resetFromReconcileFailure(
                 gameId = gameId,
                 playerId = update.playerId,
-                steps = update.steps,
+                update = update,
                 error = error,
             )
             return
         }
         if (changed) {
-            notifyTurnChanges(update.steps.map(GameViewStep::action))
+            notifyTurnChanges(update.actions)
             publishViewListChanged(gameId = gameId, playerId = update.playerId)
         }
     }
@@ -264,28 +264,28 @@ class RemoteGameClient(
             viewerPlayerId = queuedSubmit.action.playerId,
             action = queuedSubmit.action,
         )
-        val authoritativeStep = submitResult.playerStep
-        println("Received ${authoritativeStep.action.actionIndex}.")
+        val authoritativeUpdate = submitResult.update
+        printlnReceived(authoritativeUpdate.actions)
         val shouldReset = submitResult.rejected
         val shouldContinue = if (shouldReset) {
             val resetReason = submitResult.errorMessage ?: SERVER_MISMATCH_MESSAGE
             println("Resetting ${queuedSubmit.action.actionIndex}: $resetReason")
-            resetToAuthoritativeStep(
+            resetToAuthoritativeUpdate(
                 gameId = gameId,
                 playerId = joinedGame.playerId,
-                authoritativeStep = authoritativeStep,
+                authoritativeUpdate = authoritativeUpdate,
                 queuedSubmit = queuedSubmit,
                 message = resetReason,
                 errorCode = submitResult.errorCode,
             )
         } else {
             val changed = runCatching {
-                requireClientViewList(gameId).reconcileAuthoritative(listOf(authoritativeStep))
+                requireClientViewList(gameId).reconcileAuthoritative(authoritativeUpdate)
             }.getOrElse { error ->
-                resetToAuthoritativeStep(
+                resetToAuthoritativeUpdate(
                     gameId = gameId,
                     playerId = joinedGame.playerId,
-                    authoritativeStep = authoritativeStep,
+                    authoritativeUpdate = authoritativeUpdate,
                     queuedSubmit = queuedSubmit,
                     message = error.message ?: SERVER_MISMATCH_MESSAGE,
                     errorCode = null,
@@ -293,32 +293,32 @@ class RemoteGameClient(
                 return false
             }
             if (changed) {
-                notifyTurnChanges(listOf(authoritativeStep.action))
+                notifyTurnChanges(authoritativeUpdate.actions)
                 publishViewListChanged(gameId = gameId, playerId = joinedGame.playerId)
             }
-            queuedSubmit.completion.complete(authoritativeStep.action)
+            queuedSubmit.completion.complete(authoritativeUpdate.actions.lastOrNull())
             flushBufferedUpdates(gameId = gameId)
             true
         }
         return shouldContinue
     }
 
-    private suspend fun resetToAuthoritativeStep(
+    private suspend fun resetToAuthoritativeUpdate(
         gameId: String,
         playerId: String,
-        authoritativeStep: GameViewStep,
+        authoritativeUpdate: PlayerGameUpdate,
         queuedSubmit: QueuedSubmit,
         message: String,
         errorCode: String?,
     ): Boolean {
-        requireClientViewList(gameId).reset(listOf(authoritativeStep))
+        requireClientViewList(gameId).reset(authoritativeUpdate)
         recoverSubmittedPlayer(
             gameId = gameId,
             playerId = playerId,
             message = message,
             errorCode = errorCode,
         )
-        queuedSubmit.completion.complete(authoritativeStep.action)
+        queuedSubmit.completion.complete(authoritativeUpdate.actions.lastOrNull())
         discardQueuedSubmissionsAfterReset(gameId)
         return false
     }
@@ -386,10 +386,10 @@ class RemoteGameClient(
     private fun resetFromReconcileFailure(
         gameId: String,
         playerId: String,
-        steps: List<GameViewStep>,
+        update: PlayerGameUpdate,
         error: Throwable,
     ) {
-        requireClientViewList(gameId).reset(steps)
+        requireClientViewList(gameId).reset(update)
         eventBus.publish(
             PlayerUpdateEvent(
                 playerId = playerId,
@@ -489,11 +489,11 @@ class RemoteGameClient(
         var isDraining: Boolean = false,
     )
 
-    private fun printlnReceived(steps: List<GameViewStep>) {
-        if (steps.isEmpty()) {
+    private fun printlnReceived(actions: List<GameAction>) {
+        if (actions.isEmpty()) {
             return
         }
-        val sortedActionIndexes = steps.map { step -> step.action.actionIndex }.sorted()
+        val sortedActionIndexes = actions.map(GameAction::actionIndex).sorted()
         val firstActionIndex = sortedActionIndexes.first()
         val lastActionIndex = sortedActionIndexes.last()
         if (firstActionIndex == lastActionIndex) {

@@ -1,6 +1,6 @@
 package com.lithylabs.allies.shared.service
 
-import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import kotlinx.serialization.*
 
 @Serializable
@@ -48,8 +48,8 @@ sealed class GameServiceResponse {
     ) : GameServiceResponse()
 
     @Serializable
-    @SerialName("getEvents")
-    data class GetEvents(
-        val events: List<GameViewStep>,
+    @SerialName("getGameUpdates")
+    data class GetGameUpdates(
+        val update: PlayerGameUpdate,
     ) : GameServiceResponse()
 }

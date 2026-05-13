@@ -10,11 +10,9 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
  * [actions] as read-only and use lightweight event metadata to know when this stable reference
  * has changed.
  */
-class GameViewList(initialSteps: List<GameViewStep>) {
-    private val mutableSteps: MutableList<GameViewStep> = initialSteps.toMutableList()
-    private val mutableActions: MutableList<GameAction> = initialSteps.mapTo(mutableListOf()) { step -> step.action }
-    private var mutableAuthoritativeGameView: GameView = initialSteps.lastOrNull()?.view
-        ?: error("GameViewList requires at least one step")
+class GameViewList(initialUpdate: PlayerGameUpdate) {
+    private val mutableActions: MutableList<GameAction> = initialUpdate.actions.toMutableList()
+    private var mutableAuthoritativeGameView: GameView = initialUpdate.latestGameView
     var optimisticFromActionIndex: Int? = null
         private set
 
@@ -28,7 +26,7 @@ class GameViewList(initialSteps: List<GameViewStep>) {
         private set
 
     val latestActionIndex: Int
-        get() = mutableSteps.lastOrNull()?.action?.actionIndex ?: -1
+        get() = mutableActions.lastOrNull()?.actionIndex ?: -1
 
     internal fun appendOptimisticView(step: GameViewStep): Boolean {
         println("appendOptimisticView: $step")
@@ -40,67 +38,71 @@ class GameViewList(initialSteps: List<GameViewStep>) {
         if (optimisticFromActionIndex == null) {
             optimisticFromActionIndex = actionIndex
         }
-        mutableSteps += step
         mutableActions += step.action
         mutableAuthoritativeGameView = step.view
         viewsChangedVersion += 1
         return true
     }
 
-    internal fun reconcileAuthoritative(steps: List<GameViewStep>): Boolean {
-        require(steps.isNotEmpty()) { "Reconcile requires at least one step" }
-        requireContiguousSorted(steps, "Authoritative")
+    internal fun reconcileAuthoritative(update: PlayerGameUpdate): Boolean {
+        val actions = update.actions
+        require(actions.isNotEmpty()) { "Reconcile requires at least one action" }
+        requireContiguousSorted(actions, "Authoritative")
 
         var changed = false
-        steps.forEach { incomingStep ->
-            val incomingActionIndex = incomingStep.action.actionIndex
-            val existingStep = mutableSteps.firstOrNull { step ->
-                step.action.actionIndex == incomingActionIndex
+        actions.forEach { incomingAction ->
+            val incomingActionIndex = incomingAction.actionIndex
+            val existingAction = mutableActions.firstOrNull { action ->
+                action.actionIndex == incomingActionIndex
             }
             when {
-                existingStep != null -> check(existingStep == incomingStep) {
-                    "Authoritative step $incomingActionIndex differs from local view"
+                existingAction != null -> {
+                    check(existingAction == incomingAction) {
+                        "Authoritative action $incomingActionIndex differs from local action"
+                    }
+                    val incomingActionIsUpdateLatest = incomingActionIndex == actions.last().actionIndex
+                    check(!incomingActionIsUpdateLatest || incomingActionIndex != latestActionIndex || mutableAuthoritativeGameView == update.latestGameView) {
+                        "Authoritative view $incomingActionIndex differs from local view"
+                    }
                 }
 
                 incomingActionIndex == latestActionIndex + 1 -> {
-                    mutableSteps += incomingStep
-                    mutableActions += incomingStep.action
-                    mutableAuthoritativeGameView = incomingStep.view
+                    mutableActions += incomingAction
                     changed = true
                 }
 
                 else -> error(
-                    "Authoritative step $incomingActionIndex cannot be reconciled after latest $latestActionIndex"
+                    "Authoritative action $incomingActionIndex cannot be reconciled after latest $latestActionIndex"
                 )
             }
         }
 
+        val viewChanged = mutableAuthoritativeGameView != update.latestGameView
+        mutableAuthoritativeGameView = update.latestGameView
         val previousOptimisticFromActionIndex = optimisticFromActionIndex
-        optimisticFromActionIndex = advancedOptimisticFrom(steps.last().action.actionIndex)
-        if (changed || optimisticFromActionIndex != previousOptimisticFromActionIndex) {
+        optimisticFromActionIndex = advancedOptimisticFrom(actions.last().actionIndex)
+        if (changed || viewChanged || optimisticFromActionIndex != previousOptimisticFromActionIndex) {
             viewsChangedVersion += 1
             return true
         }
         return false
     }
 
-    internal fun reset(steps: List<GameViewStep>): Boolean {
-        require(steps.isNotEmpty()) { "Reset requires at least one step" }
-        requireContiguousSorted(steps, "Reset")
-        val firstActionIndex = steps.first().action.actionIndex
-        mutableSteps.removeAll { step -> step.action.actionIndex >= firstActionIndex }
+    internal fun reset(update: PlayerGameUpdate): Boolean {
+        val actions = update.actions
+        require(actions.isNotEmpty()) { "Reset requires at least one action" }
+        requireContiguousSorted(actions, "Reset")
+        val firstActionIndex = actions.first().actionIndex
         mutableActions.removeAll { action -> action.actionIndex >= firstActionIndex }
-        mutableSteps += steps
-        mutableActions += steps.map { step -> step.action }
-        mutableAuthoritativeGameView = mutableSteps.last().view
+        mutableActions += actions
+        mutableAuthoritativeGameView = update.latestGameView
         optimisticFromActionIndex = null
         viewsChangedVersion += 1
         return true
     }
 
     fun getGameView(actionIndex: Int): GameView? =
-        mutableSteps.firstOrNull { step -> step.action.actionIndex == actionIndex }?.view
-            ?: reconstructGameView(actionIndex)
+        reconstructGameView(actionIndex)
 
     private fun reconstructGameView(actionIndex: Int): GameView? {
         if (actionIndex == latestActionIndex) {
@@ -138,14 +140,14 @@ class GameViewList(initialSteps: List<GameViewStep>) {
     }
 
     private fun requireContiguousSorted(
-        steps: List<GameViewStep>,
+        actions: List<GameAction>,
         label: String,
     ) {
-        val isContiguousSorted = steps.zipWithNext().all { (first, second) ->
-            second.action.actionIndex == first.action.actionIndex + 1
+        val isContiguousSorted = actions.zipWithNext().all { (first, second) ->
+            second.actionIndex == first.actionIndex + 1
         }
         require(isContiguousSorted) {
-            "$label steps must be contiguous and sorted"
+            "$label actions must be contiguous and sorted"
         }
     }
 }

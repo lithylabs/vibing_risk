@@ -115,7 +115,7 @@ class GameServiceLambdaTest {
         val joinResponse = json.decodeFromString(GameServiceResponse.serializer(), joinResult.body ?: "")
         assertTrue(joinResponse is GameServiceResponse.JoinGame)
         val joinedState = joinResponse.state
-        val ownedCountry = joinedState.initialSteps.last().view.map.entries.first { (_, country) ->
+        val ownedCountry = joinedState.initialUpdate.latestGameView.map.entries.first { (_, country) ->
             country.ownerId == gamePlayerId
         }.key
 
@@ -127,7 +127,7 @@ class GameServiceLambdaTest {
                         gameId = gameId,
                         viewerPlayerId = gamePlayerId,
                         action = GameAction.AdjustDraftTroops(
-                            actionIndex = joinedState.initialSteps.last().action.actionIndex + 1,
+                            actionIndex = joinedState.initialUpdate.actions.last().actionIndex + 1,
                             country = ownedCountry,
                             numberTroops = 1,
                             playerId = gamePlayerId,
@@ -138,12 +138,12 @@ class GameServiceLambdaTest {
             context = GameServiceTestContext(),
         )
         val submitResponse = json.decodeFromString(GameServiceResponse.serializer(), submitResult.body ?: "")
-        val joinedLatestActionIndex = joinedState.initialSteps.last().action.actionIndex
-        val eventsResult = handler.handleRequest(
+        val joinedLatestActionIndex = joinedState.initialUpdate.actions.last().actionIndex
+        val updatesResult = handler.handleRequest(
             input = APIGatewayProxyRequestEvent().withBody(
                 json.encodeToString(
                     GameServiceRequest.serializer(),
-                    GameServiceRequest.GetEvents(
+                    GameServiceRequest.GetGameUpdates(
                         gameId = gameId,
                         playerId = gamePlayerId,
                         afterActionIndex = joinedLatestActionIndex,
@@ -152,16 +152,17 @@ class GameServiceLambdaTest {
             ),
             context = GameServiceTestContext(),
         )
-        val eventsResponse = json.decodeFromString(GameServiceResponse.serializer(), eventsResult.body ?: "")
-        assertTrue(eventsResponse is GameServiceResponse.GetEvents)
+        val updatesResponse = json.decodeFromString(GameServiceResponse.serializer(), updatesResult.body ?: "")
+        assertTrue(updatesResponse is GameServiceResponse.GetGameUpdates)
 
         assertEquals(200, checkResult.statusCode)
         assertEquals(200, joinResult.statusCode)
         assertEquals(200, submitResult.statusCode)
-        assertEquals(200, eventsResult.statusCode)
+        assertEquals(200, updatesResult.statusCode)
         assertTrue(submitResponse is GameServiceResponse.SubmitAction)
         assertFalse(submitResponse.result.rejected)
-        assertEquals(listOf(submitResponse.result.playerStep), eventsResponse.events)
+        assertEquals(submitResponse.result.update.actions, updatesResponse.update.actions)
+        assertEquals(submitResponse.result.update.latestGameView, updatesResponse.update.latestGameView)
     }
 
     @Test

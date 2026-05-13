@@ -1,5 +1,6 @@
 package com.lithylabs.allies
 
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.service.*
 
@@ -27,9 +28,9 @@ interface GameApi {
         viewerPlayerId: String,
         action: GameAction,
     ): SubmitActionResponse
-    suspend fun getEvents(
+    suspend fun getGameUpdates(
         gameId: String,
         playerId: String,
         afterActionIndex: Int,
-    ): List<GameViewStep>
+    ): PlayerGameUpdate
 }

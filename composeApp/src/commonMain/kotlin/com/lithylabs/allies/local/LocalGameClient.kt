@@ -58,7 +58,7 @@ class LocalGameClient(
                 playerIds = listOf(playerId),
             )
         viewListsByPlayerId.getOrPut(playerId) {
-            GameViewList(GameProjector.projectSteps(game.steps, playerId))
+            GameViewList(game.steps.toPlayerGameUpdate(playerId))
         }
     }
 
@@ -156,7 +156,7 @@ class LocalGameClient(
             playerIds = joinedConnection.playerIds,
         ).forEach { update ->
             val viewList = viewListsByPlayerId.getValue(update.playerId)
-            viewList.reset(update.steps)
+            viewList.reset(update)
             eventBus.publish(
                 PlayerUpdateEvent(
                     playerId = update.playerId,
@@ -182,7 +182,7 @@ class LocalGameClient(
             playerIds = playerIds,
         ).forEach { update ->
             val viewList = viewListsByPlayerId.getValue(update.playerId)
-            val changed = viewList.reconcileAuthoritative(update.steps)
+            val changed = viewList.reconcileAuthoritative(update)
             if (changed) {
                 eventBus.publish(
                     PlayerUpdateEvent(
@@ -194,6 +194,13 @@ class LocalGameClient(
             }
         }
     }
+
+    private fun List<GameStep>.toPlayerGameUpdate(playerId: String): PlayerGameUpdate =
+        PlayerGameUpdate(
+            playerId = playerId,
+            latestGameView = GameProjector.projectView(last().gameState, playerId),
+            actions = map(GameStep::action),
+        )
 
     private fun notifyTurnChanges(actions: List<GameAction>) {
         actions

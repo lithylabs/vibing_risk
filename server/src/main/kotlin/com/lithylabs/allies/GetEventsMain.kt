@@ -13,7 +13,7 @@ fun main(args: Array<String>) {
     }
     val requestBody = json.encodeToString(
         GameServiceRequest.serializer(),
-        GameServiceRequest.GetEvents(
+        GameServiceRequest.GetGameUpdates(
             gameId = config.gameId,
             playerId = config.playerId,
             afterActionIndex = config.afterActionIndex,
@@ -35,11 +35,11 @@ fun main(args: Array<String>) {
     val getEvents = json.decodeFromString(
         GameServiceResponse.serializer(),
         response.body(),
-    ) as GameServiceResponse.GetEvents
+    ) as GameServiceResponse.GetGameUpdates
 
-    println("Received ${getEvents.events.size} event(s).")
-    getEvents.events.forEach { step ->
-        println("${step.action.actionIndex}: ${step.action}")
+    println("Received ${getEvents.update.actions.size} action update(s).")
+    getEvents.update.actions.forEach { action ->
+        println("${action.actionIndex}: $action")
     }
 }
 
