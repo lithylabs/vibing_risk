@@ -13,6 +13,8 @@ class JeffreyRandomDraftPlan(
     val totalTroops: Int,
     val candidateCountries: List<String>,
 ) : AiPlan<JeffreyAiSession> {
+    override val strength: Int = 0
+
     private val maxTroopsPerCountry: Int
     private var troopsPlaced: Int = 0
     private val draftedTroopsByCountry: MutableMap<String, Int> = mutableMapOf()

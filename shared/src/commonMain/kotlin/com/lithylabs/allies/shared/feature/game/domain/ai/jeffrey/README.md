@@ -61,8 +61,10 @@ session memory/context.
 session facts. A goal returns `null` when it does not apply.
 
 `AiPlan<Session>` is a turn-local intent that can produce concrete actions. It
-has two responsibilities:
+has one priority signal and two responsibilities:
 
+- `strength` controls plan ordering. Higher strength plans are considered
+  first.
 - `isFeasible(session)` checks whether the plan can still act from the current
   facts.
 - `createAction(session, random)` emits the next `GameAction`.
@@ -72,7 +74,8 @@ has two responsibilities:
 - analyze history
 - ask analyzers to update facts
 - ask goals to create plans
-- use the first feasible plan
+- sort plans by descending strength
+- use the strongest feasible plan
 - replan when no current plan is feasible
 - call `session.endPhaseAction()` if no feasible plan exists
 
@@ -119,10 +122,11 @@ become stale.
 `JeffreyRuleAi` currently provides these default skills:
 
 1. `JeffreyBasicAnalyzer`
-2. `JeffreyContinentGoal`
-3. `JeffreyDraftRandomlyGoal`
-4. `JeffreyKillGoal`
-5. `JeffreyLegalAttackGoalAnalyzer`
+2. `JeffreyLegalAttackGoalAnalyzer`
+3. `JeffreyContinentGoal`
+4. `JeffreyDraftRandomlyGoal`
+5. `JeffreyKillGoal`
+6. `JeffreyAttackRandomlyGoal`
 
 Order matters when one skill depends on facts from an earlier skill. For
 example, goal skills can rely on common facts collected by
@@ -159,6 +163,9 @@ example, goal skills can rely on common facts collected by
 `JeffreyDraftRandomlyGoal` is currently only a goal. It uses existing context
 facts and does not analyze new facts.
 
+`JeffreyAttackRandomlyGoal` is currently only a goal. It uses legal attack
+facts collected by `JeffreyLegalAttackGoalAnalyzer`.
+
 ## Random Drafting
 
 Random drafting is the first concrete action-producing behavior.
@@ -183,6 +190,19 @@ The plan chooses a hard-coded per-country limit at plan creation:
 This allows uneven random placement while avoiding unbounded stacking from the
 random fallback. The plan remains feasible until the specified troop count has
 been placed or no valid candidate remains.
+
+## Random Attacking
+
+Random attacking is the first concrete attack-phase fallback behavior.
+
+`JeffreyAttackRandomlyGoal` applies when:
+
+- the phase is attack
+- at least one legal attack exists
+
+It creates a `JeffreyRandomAttackPlan` from the currently legal attacks. The
+plan remains feasible while at least one original candidate is still legal, and
+emits one `AttackCountry` action at a time.
 
 ## Continent Goal Design
 

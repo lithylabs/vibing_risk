@@ -8,6 +8,12 @@ import kotlin.random.*
  */
 interface AiPlan<Session : AiSession> {
     /**
+     * Higher strength plans are considered before lower strength plans.
+     */
+    val strength: Int
+        get() = 0
+
+    /**
      * Returns whether this plan can still act from the current session.
      */
     fun isFeasible(session: Session): Boolean

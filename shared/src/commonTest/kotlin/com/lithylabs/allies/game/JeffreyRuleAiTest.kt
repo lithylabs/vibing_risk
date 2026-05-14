@@ -70,8 +70,15 @@ class JeffreyRuleAiTest {
     }
 
     @Test
-    fun `without feasible draft plan first and next step advance draft attack and fortify phases`() {
-        val draftState = testGameState(startingResources = 0)
+    fun `without feasible plans first and next step advance draft attack and fortify phases`() {
+        val draftState = testGameState(
+            startingResources = 0,
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 1),
+                "b" to CountryState(ownerId = "1", troopCount = 1),
+                "c" to CountryState(ownerId = "0", troopCount = 1),
+            ),
+        )
         val draftStep = GameStep(
             action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
             gameState = draftState,
@@ -108,6 +115,30 @@ class JeffreyRuleAiTest {
                 )
             ),
         )
+    }
+
+    @Test
+    fun `next step randomly attacks when attack phase has legal attacks`() {
+        val draftState = testGameState(startingResources = 0)
+        val attackState = endDraft(draftState)
+        val ai = JeffreyRuleAi(
+            mapConfig = testMapConfig(),
+            newGameSteps = listOf(
+                GameStep(
+                    action = GameAction.EndDraft(actionIndex = 0, playerId = "0"),
+                    gameState = attackState,
+                )
+            ),
+            session = testJeffreySession(playerId = "0"),
+            random = Random(1),
+        )
+
+        val action = ai.firstStep()
+
+        assertTrue(action is GameAction.AttackCountry)
+        assertEquals(1, action.actionIndex)
+        assertEquals("a", action.attackerCountry)
+        assertEquals("b", action.defenderCountry)
     }
 }
 

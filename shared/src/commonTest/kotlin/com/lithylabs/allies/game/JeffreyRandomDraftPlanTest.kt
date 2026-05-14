@@ -8,6 +8,16 @@ import kotlin.test.*
 
 class JeffreyRandomDraftPlanTest {
     @Test
+    fun `random draft plan has fallback strength`() {
+        val plan = JeffreyRandomDraftPlan(
+            totalTroops = 1,
+            candidateCountries = listOf("a"),
+        )
+
+        assertEquals(0, plan.strength)
+    }
+
+    @Test
     fun `does not place more than calculated cap in any country`() {
         val plan = JeffreyRandomDraftPlan(
             totalTroops = 20,

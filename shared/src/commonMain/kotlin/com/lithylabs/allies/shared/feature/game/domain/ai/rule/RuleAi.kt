@@ -76,7 +76,7 @@ open class RuleAi<Session: AiSession>(
     private fun createPlans() {
         plans = skills.filterIsInstance<AiGoal<Session>>()
             .mapNotNull { goal -> goal.createPlan(session) }
-        // TODO: Sort plans by strategic priority once goals provide ranking signals.
+            .sortedByDescending(AiPlan<Session>::strength)
     }
 
     /**

@@ -25,10 +25,11 @@ class JeffreyRuleAi(
     session: JeffreyAiSession,
     skills: List<AiSkill<JeffreyAiSession>> = listOf(
         JeffreyBasicAnalyzer,
+        JeffreyLegalAttackGoalAnalyzer,
         JeffreyContinentGoal,
         JeffreyDraftRandomlyGoal,
         JeffreyKillGoal,
-        JeffreyLegalAttackGoalAnalyzer,
+        JeffreyAttackRandomlyGoal,
     ),
     random: Random = Random.Default,
 ) : RuleAi<JeffreyAiSession>(
