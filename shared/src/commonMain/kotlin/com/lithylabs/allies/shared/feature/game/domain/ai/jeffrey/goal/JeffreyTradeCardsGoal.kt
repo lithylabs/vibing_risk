@@ -40,5 +40,6 @@ class JeffreyTradeCardsPlan(
         GameAction.TradeCards(
             actionIndex = session.context.nextActionIndex,
             cardIds = cardIds,
+            playerId = session.memory.playerId,
         )
 }

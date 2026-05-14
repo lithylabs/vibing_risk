@@ -1,5 +1,6 @@
 package com.lithylabs.allies.shared.service
 
+import com.lithylabs.allies.shared.feature.game.domain.ai.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
@@ -61,12 +62,12 @@ class GamePlayService(
         gameId: String,
         action: GameAction,
     ): AppliedGameAction =
-        applySingleAction(
+        GameLogic.applyAction(
             gameState = currentGameState,
-            previousAction = previousAction,
             mapConfig = mapConfig,
             action = action,
             random = randomFor(gameId, action.actionIndex),
+            previousAction = previousAction,
         )
 
     private fun applyAction(
@@ -78,18 +79,19 @@ class GamePlayService(
         continueAiTurns: Boolean,
     ): GamePlayResult {
         val random = randomFor(gameId, action.actionIndex)
-        val submittedAction = applySingleAction(
+        val submittedAction = GameLogic.applyAction(
             gameState = currentGameState,
-            previousAction = previousAction,
             mapConfig = mapConfig,
             action = action,
             random = random,
+            previousAction = previousAction,
         )
         val aiActions = if (continueAiTurns) {
-            runAiActionsAfter(
+            runAis(
                 currentGameState = submittedAction.gameState,
                 previousAction = submittedAction.action,
                 mapConfig = mapConfig,
+                gameId = gameId,
                 random = random,
             )
         } else {
@@ -101,81 +103,181 @@ class GamePlayService(
         )
     }
 
-    private fun runAiActionsAfter(
+    private fun runAis(
         currentGameState: GameState,
         previousAction: GameAction?,
         mapConfig: MapConfig,
+        gameId: String,
         random: Random,
     ): List<AppliedGameAction> {
         var currentGameState = currentGameState
         var previousAction = previousAction
         val aiActions = mutableListOf<AppliedGameAction>()
-        var processedAiActions = 0
-        var aiPlayerId: String? = null
-        val aiActionsThisTurn = mutableListOf<GameAction>()
 
         while (isCurrentPlayerAi(currentGameState)) {
-            if (processedAiActions >= MAX_AI_ACTIONS_PER_SUBMISSION) {
-                ErrorCode.GAME_AI_ACTION_LIMIT.raise("maxActions" to MAX_AI_ACTIONS_PER_SUBMISSION)
-            }
-
-            val currentPlayerId = GameProjector.projectCurrentState(currentGameState).currentPlayerId
-            if (currentPlayerId != aiPlayerId) {
-                aiPlayerId = currentPlayerId
-                aiActionsThisTurn.clear()
-            }
-            val ai = currentGameState.player(currentPlayerId).controller.ai
-                ?: ErrorCode.GAME_CURRENT_PLAYER_NOT_AI.raise("playerId" to currentPlayerId)
-            val action = ai.nextAction(
-                gameState = currentGameState,
-                mapConfig = mapConfig,
-                random = random,
-                aiActionsThisTurn = aiActionsThisTurn,
-            )
-
-            val applied = applySingleAction(
-                gameState = currentGameState,
+            val result = playAi(
+                currentGameState = currentGameState,
                 previousAction = previousAction,
                 mapConfig = mapConfig,
-                action = action,
+                gameId = gameId,
                 random = random,
+                remainingActionBudget = MAX_AI_ACTIONS_PER_SUBMISSION - aiActions.size,
             )
-            currentGameState = applied.gameState
-            previousAction = applied.action
-            aiActions += applied
-            aiActionsThisTurn += applied.action
-            processedAiActions += 1
+            if (result.actions.isEmpty()) {
+                ErrorCode.GAME_AI_ACTION_LIMIT.raise("maxActions" to MAX_AI_ACTIONS_PER_SUBMISSION)
+            }
+            aiActions += result.actions
+            currentGameState = result.currentGameState
+            previousAction = result.previousAction
         }
 
         return aiActions
     }
 
-    /**
-     * Applies one action and stamps the resolved action with the player whose turn produced it.
-     */
-    private fun applySingleAction(
-        gameState: GameState,
+    private fun playAi(
+        currentGameState: GameState,
         previousAction: GameAction?,
         mapConfig: MapConfig,
-        action: GameAction,
+        gameId: String,
         random: Random,
-    ): AppliedGameAction {
-        val turnPlayerId = gameState.currentPlayerId
-        val applied = GameLogic.applyAction(
-            gameState = gameState,
+        remainingActionBudget: Int,
+    ): AiPlayResult {
+        if (remainingActionBudget <= 0) {
+            ErrorCode.GAME_AI_ACTION_LIMIT.raise("maxActions" to MAX_AI_ACTIONS_PER_SUBMISSION)
+        }
+
+        val playerId = GameProjector.projectCurrentState(currentGameState).currentPlayerId
+        val ai = currentGameState.player(playerId).controller.createAi(playerId)
+            ?: ErrorCode.GAME_CURRENT_PLAYER_NOT_AI.raise("playerId" to playerId)
+        val actionHistory = mutableListOf<GameAction>()
+        previousAction?.let(actionHistory::add)
+        seedAi(
+            ai = ai,
+            gameId = gameId,
+            playerId = playerId,
             mapConfig = mapConfig,
-            action = action,
-            random = random,
+            gameState = currentGameState,
             previousAction = previousAction,
+            actionHistory = actionHistory,
+            random = random,
         )
-        return applied.copy(
-            action = applied.action.withPlayerId(
-                when (applied.action) {
-                    is GameAction.StartGame -> applied.action.playerId
-                    else -> turnPlayerId
-                }
+
+        var updatedGameState = currentGameState
+        var latestAction = previousAction
+        val actions = mutableListOf<AppliedGameAction>()
+
+        val firstApplied = GameLogic.applyAction(
+            gameState = updatedGameState,
+            mapConfig = mapConfig,
+            action = ai.firstAction(),
+            random = random,
+            previousAction = latestAction,
+        )
+        updatedGameState = firstApplied.gameState
+        latestAction = firstApplied.action
+        actionHistory += firstApplied.action
+        actions += firstApplied
+
+        while (isCurrentPlayerAi(updatedGameState) && updatedGameState.currentPlayerId == playerId) {
+            if (actions.size >= remainingActionBudget) {
+                ErrorCode.GAME_AI_ACTION_LIMIT.raise("maxActions" to MAX_AI_ACTIONS_PER_SUBMISSION)
+            }
+
+            val applied = GameLogic.applyAction(
+                gameState = updatedGameState,
+                mapConfig = mapConfig,
+                action = ai.nextAction(
+                    gameState = updatedGameState,
+                    lastAction = latestAction
+                        ?: ErrorCode.GAME_CURRENT_PLAYER_NOT_AI.raise("playerId" to playerId),
+                ),
+                random = random,
+                previousAction = latestAction,
+            )
+            updatedGameState = applied.gameState
+            latestAction = applied.action
+            actionHistory += applied.action
+            actions += applied
+        }
+
+        ai.exportMemory()
+        return AiPlayResult(
+            currentGameState = updatedGameState,
+            previousAction = latestAction,
+            actions = actions,
+        )
+    }
+
+    private fun seedAi(
+        ai: Ai,
+        gameId: String,
+        playerId: String,
+        mapConfig: MapConfig,
+        gameState: GameState,
+        previousAction: GameAction?,
+        actionHistory: MutableList<GameAction>,
+        random: Random,
+    ) {
+        val historyIndex = ai.getActionHistoryIndex()
+        val requestedHistory = if (historyIndex == null) {
+            emptyList()
+        } else {
+            ensureActionHistoryAfter(
+                gameId = gameId,
+                afterActionIndex = historyIndex,
+                actionHistory = actionHistory,
+                latestActionIndex = (gameState.nextActionIndex - 1).coerceAtLeast(0),
+            )
+            actionHistory
+                .filter { action -> action.actionIndex > historyIndex }
+                .sortedBy(GameAction::actionIndex)
+        }
+        ai.seed(
+            AiSeedInput(
+                gameId = gameId,
+                playerId = playerId,
+                mapConfig = mapConfig,
+                gameState = gameState,
+                lastAction = previousAction,
+                memory = null,
+                actionHistory = requestedHistory,
+                random = random,
             )
         )
+    }
+
+    private fun ensureActionHistoryAfter(
+        gameId: String,
+        afterActionIndex: Int,
+        actionHistory: MutableList<GameAction>,
+        latestActionIndex: Int,
+    ) {
+        if (hasAllActionsAfter(actionHistory, afterActionIndex, latestActionIndex)) {
+            return
+        }
+        actionHistory.addAll(
+            gameStore.getActionsAfter(
+                gameId = gameId,
+                afterActionIndex = afterActionIndex,
+            ).map(GameActionEntity::action)
+        )
+        val uniqueActions = actionHistory
+            .distinctBy(GameAction::actionIndex)
+            .sortedBy(GameAction::actionIndex)
+        actionHistory.clear()
+        actionHistory.addAll(uniqueActions)
+    }
+
+    private fun hasAllActionsAfter(
+        actionHistory: List<GameAction>,
+        afterActionIndex: Int,
+        latestActionIndex: Int,
+    ): Boolean {
+        if (latestActionIndex <= afterActionIndex) {
+            return true
+        }
+        val knownActionIndices = actionHistory.mapTo(mutableSetOf(), GameAction::actionIndex)
+        return (afterActionIndex + 1..latestActionIndex).all(knownActionIndices::contains)
     }
 
     private fun appendActionsAndUpdateGame(
@@ -219,4 +321,10 @@ class GamePlayService(
 data class GamePlayResult(
     val submittedAction: AppliedGameAction,
     val aiActions: List<AppliedGameAction>,
+)
+
+private data class AiPlayResult(
+    val currentGameState: GameState,
+    val previousAction: GameAction?,
+    val actions: List<AppliedGameAction>,
 )

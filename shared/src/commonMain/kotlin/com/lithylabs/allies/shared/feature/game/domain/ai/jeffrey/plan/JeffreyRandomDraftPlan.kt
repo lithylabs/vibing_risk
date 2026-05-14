@@ -50,6 +50,7 @@ class JeffreyRandomDraftPlan(
             actionIndex = context.nextActionIndex,
             country = country,
             numberTroops = 1,
+            playerId = session.memory.playerId,
         )
     }
 

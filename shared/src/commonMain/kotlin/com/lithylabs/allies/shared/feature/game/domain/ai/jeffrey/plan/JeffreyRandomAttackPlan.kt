@@ -31,6 +31,7 @@ class JeffreyRandomAttackPlan(
             actionIndex = session.context.nextActionIndex,
             attackerCountry = attack.attackerCountry,
             defenderCountry = attack.defenderCountry,
+            playerId = session.memory.playerId,
         )
     }
 

@@ -6,8 +6,10 @@ import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.random.*
 
-object RandomAi : Ai {
+object RandomAi {
     private const val MAX_ATTACKS_PER_TURN = 3
+
+    fun create(playerId: String): Ai = RandomAiInstance(playerId)
 
     fun playTurn(
         gameState: GameState,
@@ -42,7 +44,7 @@ object RandomAi : Ai {
         return updatedState
     }
 
-    override fun nextAction(
+    fun nextAction(
         gameState: GameState,
         mapConfig: MapConfig,
         random: Random,
@@ -56,8 +58,48 @@ object RandomAi : Ai {
         return when (currentState.phase) {
             TurnPhase.Draft -> draftAction(gameState, currentState, random)
             TurnPhase.Attack -> attackAction(gameState, mapConfig, random, aiActionsThisTurn)
-            TurnPhase.Fortify -> GameAction.EndTurn(gameState.nextActionIndex)
+            TurnPhase.Fortify -> GameAction.EndTurn(
+                actionIndex = gameState.nextActionIndex,
+                playerId = currentState.currentPlayerId,
+            )
         }
+    }
+
+    private class RandomAiInstance(
+        private val playerId: String,
+    ) : Ai {
+        private val actionsThisTurn = mutableListOf<GameAction>()
+        private lateinit var mapConfig: MapConfig
+        private lateinit var random: Random
+        private lateinit var gameState: GameState
+
+        override fun seed(input: AiSeedInput) {
+            require(input.playerId == playerId) {
+                "RandomAi was created for $playerId but seeded for ${input.playerId}."
+            }
+            mapConfig = input.mapConfig
+            random = input.random
+            gameState = input.gameState
+        }
+
+        override fun firstAction(): GameAction =
+            createAction(gameState)
+
+        override fun nextAction(
+            gameState: GameState,
+            lastAction: GameAction,
+        ): GameAction {
+            this.gameState = gameState
+            return createAction(gameState)
+        }
+
+        private fun createAction(gameState: GameState): GameAction =
+            nextAction(
+                gameState = gameState,
+                mapConfig = mapConfig,
+                random = random,
+                aiActionsThisTurn = actionsThisTurn,
+            ).also { action -> actionsThisTurn += action }
     }
 
     fun applyAction(
@@ -86,6 +128,7 @@ object RandomAi : Ai {
             return GameAction.TradeCards(
                 actionIndex = gameState.nextActionIndex,
                 cardIds = tradeableSet.map { it.id },
+                playerId = currentState.currentPlayerId,
             )
         }
 
@@ -99,11 +142,15 @@ object RandomAi : Ai {
                     actionIndex = gameState.nextActionIndex,
                     country = ownedCountryIds.random(random),
                     numberTroops = 1,
+                    playerId = currentState.currentPlayerId,
                 )
             }
         }
 
-        return GameAction.EndDraft(gameState.nextActionIndex)
+        return GameAction.EndDraft(
+            actionIndex = gameState.nextActionIndex,
+            playerId = currentState.currentPlayerId,
+        )
     }
 
     private fun attackAction(
@@ -120,7 +167,10 @@ object RandomAi : Ai {
         }
 
         return if (attack == null) {
-            GameAction.EndAttack(gameState.nextActionIndex)
+            GameAction.EndAttack(
+                actionIndex = gameState.nextActionIndex,
+                playerId = gameState.currentPlayerId,
+            )
         } else {
             attack
         }
@@ -144,6 +194,7 @@ object RandomAi : Ai {
             actionIndex = gameState.nextActionIndex,
             attackerCountry = sourceCountryId,
             defenderCountry = targetCountryId,
+            playerId = currentState.currentPlayerId,
         )
     }
 

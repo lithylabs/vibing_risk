@@ -336,6 +336,7 @@ object GameLogic {
                         0
                     },
                     defenderOwnerId = defenderState.ownerId,
+                    playerId = action.playerId,
                 )
                 val transfer = eliminatedPlayerCardTransfer(gameState, currentState, resolvedAttack)
                 resolvedAttack.copy(
@@ -382,6 +383,12 @@ object GameLogic {
             ErrorCode.GAME_INVALID_ACTION_INDEX.raise(
                 "expected" to currentState.nextActionIndex,
                 "received" to action.actionIndex,
+            )
+        }
+        if (action !is GameAction.StartGame && action.playerId != currentState.currentPlayerId) {
+            ErrorCode.GAME_CURRENT_PLAYER_NOT_FOUND.raise(
+                "expected" to currentState.currentPlayerId,
+                "received" to action.playerId,
             )
         }
     }

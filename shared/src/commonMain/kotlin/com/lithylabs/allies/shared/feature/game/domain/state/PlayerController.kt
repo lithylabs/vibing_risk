@@ -5,14 +5,19 @@ import kotlinx.serialization.*
 
 @Suppress("RemoveRedundantQualifierName")
 @Serializable
-enum class PlayerController(
-    val ai: Ai?,
-) {
-    Human(null),
-    RandomAi(com.lithylabs.allies.shared.feature.game.domain.ai.RandomAi),
-    JeffreyAi(com.lithylabs.allies.shared.feature.game.domain.ai.JeffreyAi);
+enum class PlayerController {
+    Human,
+    RandomAi,
+    JeffreyAi;
 
-    fun isHuman(): Boolean = ai == null
+    fun createAi(playerId: String): Ai? =
+        when (this) {
+            Human -> null
+            RandomAi -> com.lithylabs.allies.shared.feature.game.domain.ai.RandomAi.create(playerId)
+            JeffreyAi -> com.lithylabs.allies.shared.feature.game.domain.ai.JeffreyAi.create(playerId)
+        }
 
-    fun isAi(): Boolean = ai != null
+    fun isHuman(): Boolean = this == Human
+
+    fun isAi(): Boolean = !isHuman()
 }
