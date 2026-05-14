@@ -5,6 +5,7 @@ import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.rule.helper.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import kotlin.math.*
 
 /**
  * Goal skill for reasoning about paths that could eliminate another player.
@@ -18,24 +19,29 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
         mapConfig: MapConfig,
     ) {
         val gameState = step.gameState
+        val countriesForCompletion = countriesForCompletion(
+            aiPlayerId = session.memory.playerId,
+            ownedCountriesByPlayer = session.context.ownedCountriesByPlayer,
+        )
         session.context.killPathsByStartCountry.clear()
         session.context.killPathsByStartCountry.putAll(
             killPathCreator.createPaths(
                 startingCountries = session.context.ownedCountriesByPlayer[session.memory.playerId].orEmpty(),
-                countriesForCompletion = countriesForCompletion(
-                    aiPlayerId = session.memory.playerId,
-                    ownedCountriesByPlayer = session.context.ownedCountriesByPlayer,
-                ),
+                countriesForCompletion = countriesForCompletion,
                 countries = gameState.map,
                 mapConfig = mapConfig,
                 blockedOwnerId = session.memory.playerId,
             ).mapValues { (_, paths) -> paths.toMutableList() }
         )
-        session.context.pickedKillPath = pickedKillPath(
+        session.context.pickedKillCandidate = pickedKillCandidate(
             gameState = gameState,
             availableResourceGain = gameState.playerResourceGain + session.context.cardResourceGain,
+            countriesForCompletion = countriesForCompletion,
             killPathsByStartCountry = session.context.killPathsByStartCountry,
         )
+        session.context.pickedKillPath = session.context.pickedKillCandidate
+            ?.paths
+            ?.singleOrNull()
     }
 
     override fun createPlan(session: JeffreyAiSession): AiPlan<JeffreyAiSession>? = null
@@ -53,24 +59,85 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
             .mapValues { (_, countryIds) -> countryIds.toSet() }
 
     /**
-     * Chooses the cheapest kill path that has enough available troops to be worth pursuing.
+     * Chooses the cheapest kill candidate that has enough available troops to be worth pursuing.
      */
-    private fun pickedKillPath(
+    private fun pickedKillCandidate(
         gameState: GameState,
         availableResourceGain: Int,
+        countriesForCompletion: Map<String, Set<String>>,
         killPathsByStartCountry: Map<String, List<JeffreyKillPath>>,
-    ): JeffreyKillPath? {
-        return killPathsByStartCountry
-            .values
-            .asSequence()
-            .flatten()
-            .filter { path -> path.killedPlayerIds.isNotEmpty() }
-            .filter { path ->
-                val countryTroops = gameState.map[path.startCountryId]?.troopCount ?: 0
-                (path.totalCost * KILL_COST_SAFETY_MULTIPLIER) < (countryTroops + availableResourceGain)
+    ): JeffreyKillCandidate? =
+        killCandidates(
+            countriesForCompletion = countriesForCompletion,
+            killPathsByStartCountry = killPathsByStartCountry,
+        )
+            .filter { candidate ->
+                resourceDeficit(
+                    candidate = candidate,
+                    gameState = gameState,
+                ) <= availableResourceGain
             }
-            .minByOrNull { path -> path.totalCost }
+            .minByOrNull(JeffreyKillCandidate::totalCost)
+
+    private fun killCandidates(
+        countriesForCompletion: Map<String, Set<String>>,
+        killPathsByStartCountry: Map<String, List<JeffreyKillPath>>,
+    ): Sequence<JeffreyKillCandidate> = sequence {
+        val paths = killPathsByStartCountry.values.flatten()
+        countriesForCompletion.forEach { (playerId, countryIds) ->
+            paths
+                .filter { path -> playerId in path.killedPlayerIds }
+                .forEach { path ->
+                    yield(
+                        JeffreyKillCandidate(
+                            killedPlayerId = playerId,
+                            paths = listOf(path),
+                            totalCost = path.totalCost,
+                            coveredCountryIds = countryIds,
+                        )
+                    )
+                }
+
+            paths
+                .filter { path -> path.coveredCountryIds(countryIds).isNotEmpty() }
+                .flatMapIndexed { firstIndex, firstPath ->
+                    paths.drop(firstIndex + 1).map { secondPath -> firstPath to secondPath }
+                }
+                .filter { (firstPath, secondPath) -> firstPath.startCountryId != secondPath.startCountryId }
+                .filter { (firstPath, secondPath) -> firstPath.attackedCountryIds().intersect(secondPath.attackedCountryIds()).isEmpty() }
+                .mapNotNull { (firstPath, secondPath) ->
+                    val coveredCountryIds = firstPath.coveredCountryIds(countryIds) +
+                        secondPath.coveredCountryIds(countryIds)
+                    if (coveredCountryIds == countryIds) {
+                        JeffreyKillCandidate(
+                            killedPlayerId = playerId,
+                            paths = listOf(firstPath, secondPath),
+                            totalCost = firstPath.totalCost + secondPath.totalCost,
+                            coveredCountryIds = coveredCountryIds,
+                        )
+                    } else {
+                        null
+                    }
+                }
+                .forEach { candidate -> yield(candidate) }
+        }
     }
+
+    private fun resourceDeficit(
+        candidate: JeffreyKillCandidate,
+        gameState: GameState,
+    ): Int =
+        candidate.paths.sumOf { path ->
+            val startTroops = gameState.map[path.startCountryId]?.troopCount ?: 0
+            val requiredTroops = ceil(path.totalCost * KILL_COST_SAFETY_MULTIPLIER).toInt()
+            (requiredTroops - startTroops).coerceAtLeast(0)
+        }
+
+    private fun JeffreyKillPath.coveredCountryIds(countryIds: Set<String>): Set<String> =
+        attackedCountryIds().intersect(countryIds)
+
+    private fun JeffreyKillPath.attackedCountryIds(): Set<String> =
+        attackedCountries.map(AttackedCountry::countryId).toSet()
 
     private const val KILL_COST_SAFETY_MULTIPLIER = 1.25
 }

@@ -108,6 +108,7 @@ Current context fields:
 - `pickedContinentClaim`
 - `killPathsByStartCountry`
 - `pickedKillPath`
+- `pickedKillCandidate`
 
 Context holds facts, not reusable services. Helpers such as `MapHelper` are
 created by analyzers from the current `GameState` and `MapConfig` so they do not
@@ -244,12 +245,21 @@ The context stores:
 
 - `killPathsByStartCountry: MutableMap<String, MutableList<JeffreyKillPath>>`
 - `pickedKillPath`
+- `pickedKillCandidate`
 
 The current pick logic looks for completed kill paths that are affordable:
 
 `path.totalCost * 1.25 < countryTroops + playerResourceGain + cardResourceGain`
 
-The cheapest affordable completed kill path is stored as `pickedKillPath`.
+The cheapest affordable completed kill candidate is stored as
+`pickedKillCandidate`. A candidate can be either one completed path or two
+disjoint paths from different starting countries that together cover every
+country owned by the target player. Two-path affordability is calculated by
+per-start deficits so troops already sitting on one start country do not count
+toward another start country's path.
+
+`pickedKillPath` is still populated for one-path candidates as compatibility
+state for older kill-path consumers.
 `JeffreyKillGoal.createPlan()` currently returns `null`.
 
 ## Helper Objects

@@ -16,6 +16,7 @@ class JeffreyAiContext(
     var pickedContinentClaim: JeffreyContinentClaim? = null,
     val killPathsByStartCountry: MutableMap<String, MutableList<JeffreyKillPath>> = mutableMapOf(),
     var pickedKillPath: JeffreyKillPath? = null,
+    var pickedKillCandidate: JeffreyKillCandidate? = null,
 )
 
 data class AiLegalAttack(
@@ -33,6 +34,13 @@ data class JeffreyContinentClaim(
     val nearbyTroops: Int,
     val strength: Int,
     val isOwned: Boolean,
+)
+
+data class JeffreyKillCandidate(
+    val killedPlayerId: String,
+    val paths: List<JeffreyKillPath>,
+    val totalCost: Int,
+    val coveredCountryIds: Set<String>,
 )
 
 class JeffreyKillPath(
@@ -77,7 +85,6 @@ class JeffreyKillPath(
 
 class AttackedCountry(
     val countryId: String,
-    val cost: Int,
     val aggregateCost: Int,
     var killedPlayerId: String? = null,
 )

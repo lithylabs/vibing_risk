@@ -40,6 +40,9 @@ class JeffreyKillGoalTest {
             }
         )
         assertEquals(5, session.context.pickedKillPath?.totalCost)
+        assertEquals("1", session.context.pickedKillCandidate?.killedPlayerId)
+        assertEquals(5, session.context.pickedKillCandidate?.totalCost)
+        assertEquals(1, session.context.pickedKillCandidate?.paths?.size)
     }
 
     @Test
@@ -122,6 +125,58 @@ class JeffreyKillGoalTest {
     }
 
     @Test
+    fun `picks cheapest kill candidate split across two paths`() {
+        val session = testJeffreySession()
+        val mapConfig = splitKillPathMapConfig()
+        val gameState = killPathGameState(
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 6),
+                "b" to CountryState(ownerId = "1", troopCount = 1),
+                "e" to CountryState(ownerId = "2", troopCount = 8),
+                "c" to CountryState(ownerId = "1", troopCount = 1),
+                "d" to CountryState(ownerId = "0", troopCount = 6),
+            ),
+        )
+
+        analyze(
+            session = session,
+            gameState = gameState,
+            mapConfig = mapConfig,
+        )
+
+        val candidate = session.context.pickedKillCandidate
+        assertEquals("1", candidate?.killedPlayerId)
+        assertEquals(4, candidate?.totalCost)
+        assertEquals(setOf("b", "c"), candidate?.coveredCountryIds)
+        assertEquals(listOf("a", "d"), candidate?.paths?.map(JeffreyKillPath::startCountryId)?.sorted())
+        assertNull(session.context.pickedKillPath)
+    }
+
+    @Test
+    fun `rejects two path kill candidate when resources cannot cover start deficits`() {
+        val session = testJeffreySession()
+        val mapConfig = splitKillPathMapConfig()
+        val gameState = killPathGameState(
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 1),
+                "b" to CountryState(ownerId = "1", troopCount = 1),
+                "e" to CountryState(ownerId = "2", troopCount = 8),
+                "c" to CountryState(ownerId = "1", troopCount = 1),
+                "d" to CountryState(ownerId = "0", troopCount = 1),
+            ),
+        )
+
+        analyze(
+            session = session,
+            gameState = gameState,
+            mapConfig = mapConfig,
+        )
+
+        assertNull(session.context.pickedKillCandidate)
+        assertNull(session.context.pickedKillPath)
+    }
+
+    @Test
     fun `create plan returns null until kill planning is defined`() {
         assertNull(JeffreyKillGoal.createPlan(testJeffreySession()))
     }
@@ -201,6 +256,19 @@ class JeffreyKillGoalTest {
                 MapCountryConfig(id = "a", name = "A", path = "", connectedCountries = listOf("b")),
                 MapCountryConfig(id = "b", name = "B", path = "", connectedCountries = listOf("a", "c")),
                 MapCountryConfig(id = "c", name = "C", path = "", connectedCountries = listOf("b", "d")),
+                MapCountryConfig(id = "d", name = "D", path = "", connectedCountries = listOf("c")),
+            ),
+        )
+
+    private fun splitKillPathMapConfig(): MapConfig =
+        MapConfig(
+            width = 100.0,
+            height = 100.0,
+            countries = listOf(
+                MapCountryConfig(id = "a", name = "A", path = "", connectedCountries = listOf("b")),
+                MapCountryConfig(id = "b", name = "B", path = "", connectedCountries = listOf("a", "e")),
+                MapCountryConfig(id = "e", name = "E", path = "", connectedCountries = listOf("b", "c")),
+                MapCountryConfig(id = "c", name = "C", path = "", connectedCountries = listOf("e", "d")),
                 MapCountryConfig(id = "d", name = "D", path = "", connectedCountries = listOf("c")),
             ),
         )

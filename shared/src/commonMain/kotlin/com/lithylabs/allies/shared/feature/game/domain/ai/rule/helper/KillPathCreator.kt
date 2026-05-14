@@ -101,7 +101,7 @@ class KillPathCreator {
                 JeffreyKillPath(
                     startCountryId = startCountryId,
                     previousPath = null,
-                    attackedCountry = attackedCountry.toAttackedCountry(
+                    attackedCountry = attackedCountry(
                         countryId = attackedCountryId,
                         aggregateCost = attackedCountry.attackCost,
                     ),
@@ -128,7 +128,7 @@ class KillPathCreator {
                 JeffreyKillPath(
                     startCountryId = path.startCountryId,
                     previousPath = path,
-                    attackedCountry = nextCountry.toAttackedCountry(
+                    attackedCountry = attackedCountry(
                         countryId = nextCountryId,
                         aggregateCost = aggregateCost,
                     ),
@@ -156,13 +156,12 @@ class KillPathCreator {
     private fun JeffreyKillPath.stateKey(): String =
         "$startCountryId|$currentCountryId|$attackedCountryIdsKey"
 
-    private fun CountryState.toAttackedCountry(
+    private fun attackedCountry(
         countryId: String,
         aggregateCost: Int,
     ): AttackedCountry =
         AttackedCountry(
             countryId = countryId,
-            cost = attackCost,
             aggregateCost = aggregateCost,
         )
 
