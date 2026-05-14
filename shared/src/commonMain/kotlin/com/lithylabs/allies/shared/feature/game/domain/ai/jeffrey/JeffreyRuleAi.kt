@@ -27,6 +27,7 @@ class JeffreyRuleAi(
         JeffreyBasicAnalyzer,
         JeffreyLegalAttackGoalAnalyzer,
         JeffreyContinentGoal,
+        JeffreyTradeCardsGoal,
         JeffreyDraftRandomlyGoal,
         JeffreyKillGoal,
         JeffreyAttackRandomlyGoal,
@@ -38,4 +39,5 @@ class JeffreyRuleAi(
     session = session,
     skills = skills,
     random = random,
+    logAnalyzerTiming = true,
 )

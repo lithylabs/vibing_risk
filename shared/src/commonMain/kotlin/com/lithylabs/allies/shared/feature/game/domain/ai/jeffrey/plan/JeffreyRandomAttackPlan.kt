@@ -19,6 +19,7 @@ class JeffreyRandomAttackPlan(
 
     override fun isFeasible(session: JeffreyAiSession): Boolean =
         session.context.phase == TurnPhase.Attack &&
+            session.context.attackActionsThisTurn < MAX_ATTACKS_PER_TURN &&
             availableAttacks(session).isNotEmpty()
 
     override fun createAction(
@@ -36,5 +37,9 @@ class JeffreyRandomAttackPlan(
     private fun availableAttacks(session: JeffreyAiSession): List<AiLegalAttack> {
         val currentLegalAttacks = session.context.legalAttacks.toSet()
         return candidateAttacks.filter { attack -> attack in currentLegalAttacks }
+    }
+
+    private companion object {
+        const val MAX_ATTACKS_PER_TURN = 3
     }
 }

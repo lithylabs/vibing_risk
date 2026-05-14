@@ -3,6 +3,7 @@ package com.lithylabs.allies.shared.feature.game.domain.ai.rule
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.random.*
+import kotlin.time.*
 
 /**
  * Base class for rule-based AI implementations.
@@ -16,6 +17,7 @@ open class RuleAi<Session: AiSession>(
     private val session: Session,
     private val skills: List<AiSkill<Session>>,
     private val random: Random = Random.Default,
+    private val logAnalyzerTiming: Boolean = false,
 ) {
     private var plans: List<AiPlan<Session>> = emptyList()
 
@@ -62,13 +64,23 @@ open class RuleAi<Session: AiSession>(
         session.memory.lastKnownActionIndex = step.action.actionIndex
         skills.filterIsInstance<AiAnalyzer<Session>>()
             .forEach { analyzer ->
+                val startedAt = TimeSource.Monotonic.markNow()
                 analyzer.analyze(
                     session = session,
                     step = step,
                     mapConfig = mapConfig,
                 )
+                if (logAnalyzerTiming) {
+                    println(
+                        "JeffreyAi analyzer ${analyzer.analyzerName()} took ${startedAt.elapsedNow()} " +
+                            "for action ${step.action.actionIndex}"
+                    )
+                }
             }
     }
+
+    private fun AiAnalyzer<Session>.analyzerName(): String =
+        this::class.simpleName ?: toString()
 
     /**
      * Creates and orders plans from goal skills.

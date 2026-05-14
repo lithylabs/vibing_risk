@@ -25,7 +25,7 @@ class LocalGameClient(
         val random = Random(gameId.hashCode())
         val players = GamePlayerFactory.createPlayers(
             humanIds = listOf(playerId),
-            aiControllers = List(numberAis) { PlayerController.RandomAi },
+            aiControllers = GamePlayerFactory.randomAiControllers(numberAis, random),
             random = random,
         )
         val initialAction = GameLogic.createInitialAction(

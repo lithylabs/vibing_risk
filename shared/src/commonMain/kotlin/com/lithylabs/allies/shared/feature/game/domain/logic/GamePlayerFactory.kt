@@ -5,6 +5,10 @@ import kotlin.random.*
 
 object GamePlayerFactory {
     private val playerColorPaletteIndexes = (0 until GameLogic.MAX_PLAYERS).toList()
+    private val randomAiControllerOptions = listOf(
+        PlayerController.RandomAi,
+        PlayerController.JeffreyAi,
+    )
 
     fun createPlayers(
         humanIds: List<String> = GameLogic.DEFAULT_PLAYER_IDS,
@@ -36,6 +40,14 @@ object GamePlayerFactory {
                     name = humanNamesById[playerId],
                 )
             }
+    }
+
+    fun randomAiControllers(
+        count: Int,
+        random: Random = Random.Default,
+    ): List<PlayerController> {
+        require(count >= 0) { "AI count must be non-negative." }
+        return List(count) { randomAiControllerOptions.random(random) }
     }
 
     private fun generateAiPlayerIds(

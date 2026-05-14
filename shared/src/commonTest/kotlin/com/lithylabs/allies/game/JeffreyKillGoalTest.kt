@@ -74,6 +74,7 @@ class JeffreyKillGoalTest {
         val session = testJeffreySession()
         val mapConfig = killPathMapConfig()
         val gameState = killPathGameState(
+            playerResourceGain = 5,
             countries = linkedMapOf(
                 "a" to CountryState(ownerId = "0", troopCount = 1),
                 "b" to CountryState(ownerId = "1", troopCount = 2),
@@ -172,6 +173,31 @@ class JeffreyKillGoalTest {
             mapConfig = mapConfig,
         )
 
+        assertNull(session.context.pickedKillCandidate)
+        assertNull(session.context.pickedKillPath)
+    }
+
+    @Test
+    fun `skips kill path creation when optimistic resource bound is unaffordable`() {
+        val session = testJeffreySession()
+        val mapConfig = killPathMapConfig()
+        val gameState = killPathGameState(
+            playerResourceGain = 3,
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 1),
+                "b" to CountryState(ownerId = "1", troopCount = 20),
+                "c" to CountryState(ownerId = "1", troopCount = 20),
+                "d" to CountryState(ownerId = "0", troopCount = 1),
+            ),
+        )
+
+        analyze(
+            session = session,
+            gameState = gameState,
+            mapConfig = mapConfig,
+        )
+
+        assertTrue(session.context.killPathsByStartCountry.isEmpty())
         assertNull(session.context.pickedKillCandidate)
         assertNull(session.context.pickedKillPath)
     }

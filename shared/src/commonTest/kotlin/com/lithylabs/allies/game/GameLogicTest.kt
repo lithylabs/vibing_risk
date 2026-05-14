@@ -157,7 +157,33 @@ class GameLogicTest {
         assertEquals(PlayerController.Human, gameState.player("0").controller)
         assertEquals(PlayerController.RandomAi, gameState.player("Ai0").controller)
         assertEquals("Player 0", gameState.player("0").name)
-        assertTrue(gameState.player("Ai0").name.startsWith("General "))
+        assertTrue(gameState.player("Ai0").name.startsWith("Captain "))
+    }
+
+    @Test
+    fun `createPlayers names jeffrey ai as major`() {
+        val players = GamePlayerFactory.createPlayers(
+            humanIds = listOf("0"),
+            aiControllers = listOf(PlayerController.JeffreyAi),
+            random = Random(1),
+        )
+
+        assertEquals(PlayerController.JeffreyAi, players.first { it.id == "Ai0" }.controller)
+        assertTrue(players.first { it.id == "Ai0" }.name.startsWith("Major "))
+    }
+
+    @Test
+    fun `random ai controllers pick random and jeffrey ai controllers`() {
+        val controllers = GamePlayerFactory.randomAiControllers(
+            count = 100,
+            random = Random(1),
+        )
+
+        assertTrue(controllers.all { controller ->
+            controller == PlayerController.RandomAi || controller == PlayerController.JeffreyAi
+        })
+        assertTrue(PlayerController.RandomAi in controllers)
+        assertTrue(PlayerController.JeffreyAi in controllers)
     }
 
     @Test
@@ -532,13 +558,13 @@ class GameLogicTest {
     }
 
     @Test
-    fun `continent ai uses random ai behavior for now`() {
+    fun `jeffrey ai drafts an action through ai adapter`() {
         val gameState = testGameState(startingResources = 1).copy(
             players = listOf(
                 PlayerState(
                     id = "0",
                     colorPaletteIndex = 0,
-                    controller = PlayerController.ContinentAi,
+                    controller = PlayerController.JeffreyAi,
                 ),
                 PlayerState(
                     id = "1",
@@ -550,15 +576,132 @@ class GameLogicTest {
             countries = testMapConfig().countries.map { it.copy(connectedCountries = emptyList()) },
         )
 
-        val updatedState = RandomAi.playTurn(
+        val action = JeffreyAi.nextAction(
             gameState = gameState,
             mapConfig = mapConfig,
             random = Random(1),
         )
-        val currentState = GameProjector.projectCurrentState(updatedState)
 
-        assertEquals("1", currentState.currentPlayerId)
-        assertEquals(TurnPhase.Draft, currentState.phase)
+        assertTrue(action is GameAction.AdjustDraftTroops)
+        assertEquals(0, action.actionIndex)
+    }
+
+    @Test
+    fun `game runner advances jeffrey ai after human ends turn`() {
+        val gameState = testGameState(startingResources = 0).copy(
+            players = listOf(
+                PlayerState(
+                    id = "0",
+                    colorPaletteIndex = 0,
+                    controller = PlayerController.Human,
+                ),
+                PlayerState(
+                    id = "1",
+                    colorPaletteIndex = 1,
+                    controller = PlayerController.JeffreyAi,
+                ),
+            ),
+        )
+        val attackState = endDraft(gameState)
+        val fortifyState = endAttack(attackState)
+
+        val result = GameRunner.submitAction(
+            currentGameState = fortifyState,
+            previousAction = GameAction.EndAttack(attackState.nextActionIndex),
+            mapConfig = testMapConfig(),
+            gameId = "game",
+            action = GameAction.EndTurn(fortifyState.nextActionIndex),
+        )
+
+        assertTrue(result.aiActions.isNotEmpty())
+        assertTrue(result.aiActions.all { applied -> applied.action.playerId == "1" })
+    }
+
+    @Test
+    fun `jeffrey ai ends attack after random attack limit`() {
+        val attackState = endDraft(
+            testGameState(startingResources = 0).copy(
+                players = listOf(
+                    PlayerState(
+                        id = "0",
+                        colorPaletteIndex = 0,
+                        controller = PlayerController.JeffreyAi,
+                    ),
+                    PlayerState(
+                        id = "1",
+                        colorPaletteIndex = 1,
+                    ),
+                ),
+            )
+        )
+        val aiActionsThisTurn = listOf(
+            GameAction.AttackCountry(actionIndex = 1, attackerCountry = "a", defenderCountry = "b"),
+            GameAction.AttackCountry(actionIndex = 2, attackerCountry = "a", defenderCountry = "b"),
+            GameAction.AttackCountry(actionIndex = 3, attackerCountry = "a", defenderCountry = "b"),
+        )
+
+        val action = JeffreyAi.nextAction(
+            gameState = attackState,
+            mapConfig = testMapConfig(),
+            random = Random(1),
+            aiActionsThisTurn = aiActionsThisTurn,
+        )
+
+        assertTrue(action is GameAction.EndAttack)
+        assertEquals(attackState.nextActionIndex, action.actionIndex)
+    }
+
+    @Test
+    fun `jeffrey ai trades cards before forced draft`() {
+        val cards = listOf(
+            RiskCard(
+                id = RiskCardIds.country("a", RiskCardSymbol.Infantry),
+                symbol = RiskCardSymbol.Infantry,
+                countryId = "a",
+            ),
+            RiskCard(
+                id = RiskCardIds.country("b", RiskCardSymbol.Cavalry),
+                symbol = RiskCardSymbol.Cavalry,
+                countryId = "b",
+            ),
+            RiskCard(
+                id = RiskCardIds.country("c", RiskCardSymbol.Artillery),
+                symbol = RiskCardSymbol.Artillery,
+                countryId = "c",
+            ),
+            RiskCard(
+                id = RiskCardIds.wild(1),
+                symbol = RiskCardSymbol.Wild,
+            ),
+            RiskCard(
+                id = RiskCardIds.wild(2),
+                symbol = RiskCardSymbol.Wild,
+            ),
+        )
+        val gameState = testGameState(startingResources = 3)
+            .copy(
+                players = listOf(
+                    PlayerState(
+                        id = "0",
+                        colorPaletteIndex = 0,
+                        controller = PlayerController.JeffreyAi,
+                        cards = cards,
+                    ),
+                    PlayerState(
+                        id = "1",
+                        colorPaletteIndex = 1,
+                    ),
+                ),
+            )
+
+        val action = JeffreyAi.nextAction(
+            gameState = gameState,
+            mapConfig = testMapConfig(),
+            random = Random(1),
+        )
+
+        assertTrue(action is GameAction.TradeCards)
+        assertEquals(cards.take(3).map(RiskCard::id), action.cardIds)
     }
 
     @Test

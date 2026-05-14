@@ -1,7 +1,6 @@
 package com.lithylabs.allies.shared.service
 
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
-import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 class SetupMgr(
@@ -102,11 +101,12 @@ class SetupMgr(
             else -> REMOTE_PLAYER_TARGET - humanGamePlayerIds.size
         }
         val gameId = nextGameId()
+        val random = kotlin.random.Random(gameId.hashCode())
         val players = GamePlayerFactory.createPlayers(
             humanIds = humanGamePlayerIds,
             humanNamesById = humanNamesById,
-            aiControllers = List(aiCount) { PlayerController.RandomAi },
-            random = kotlin.random.Random(gameId.hashCode()),
+            aiControllers = GamePlayerFactory.randomAiControllers(aiCount, random),
+            random = random,
         )
         gameService.createGame(
             gameId = gameId,

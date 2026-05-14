@@ -9,6 +9,10 @@ This package contains the Jeffrey-specific session, memory, context, skills,
 goals, and plans. The generic rule-AI lifecycle lives in the sibling
 `ai.rule` package.
 
+Jeffrey is exposed to games through `PlayerController.JeffreyAi`. Fill-in AI
+players are randomly assigned either `RandomAi` or `JeffreyAi`; random AI names
+use `Captain`, and Jeffrey AI names use `Major`.
+
 ## Design Goals
 
 - Keep Jeffrey strategy free standing from the game engine until the shape is

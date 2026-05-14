@@ -19,11 +19,19 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
         mapConfig: MapConfig,
     ) {
         val gameState = step.gameState
-        val countriesForCompletion = countriesForCompletion(
+        val availableResourceGain = gameState.playerResourceGain + session.context.cardResourceGain
+        val countriesForCompletion = affordableCountriesForCompletion(
             aiPlayerId = session.memory.playerId,
             ownedCountriesByPlayer = session.context.ownedCountriesByPlayer,
+            countries = gameState.map,
+            availableResourceGain = availableResourceGain,
         )
         session.context.killPathsByStartCountry.clear()
+        if (countriesForCompletion.isEmpty()) {
+            session.context.pickedKillCandidate = null
+            session.context.pickedKillPath = null
+            return
+        }
         session.context.killPathsByStartCountry.putAll(
             killPathCreator.createPaths(
                 startingCountries = session.context.ownedCountriesByPlayer[session.memory.playerId].orEmpty(),
@@ -35,7 +43,7 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
         )
         session.context.pickedKillCandidate = pickedKillCandidate(
             gameState = gameState,
-            availableResourceGain = gameState.playerResourceGain + session.context.cardResourceGain,
+            availableResourceGain = availableResourceGain,
             countriesForCompletion = countriesForCompletion,
             killPathsByStartCountry = session.context.killPathsByStartCountry,
         )
@@ -57,6 +65,45 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
             .filterKeys { playerId -> playerId != aiPlayerId }
             .filterValues { countryIds -> countryIds.isNotEmpty() }
             .mapValues { (_, countryIds) -> countryIds.toSet() }
+
+    /**
+     * Filters out targets that cannot be killed even under the optimistic lower bound.
+     *
+     * Full path generation is expensive on the real map. This bound intentionally ignores route
+     * cost and assumes every AI troop can contribute, so skipping here cannot discard an actually
+     * affordable kill candidate.
+     */
+    private fun affordableCountriesForCompletion(
+        aiPlayerId: String,
+        ownedCountriesByPlayer: Map<String, List<String>>,
+        countries: Map<String, CountryState>,
+        availableResourceGain: Int,
+    ): Map<String, Set<String>> {
+        val aiTroops = ownedCountriesByPlayer[aiPlayerId].orEmpty()
+            .sumOf { countryId -> countries[countryId]?.troopCount ?: 0 }
+        return countriesForCompletion(
+            aiPlayerId = aiPlayerId,
+            ownedCountriesByPlayer = ownedCountriesByPlayer,
+        ).filterValues { countryIds ->
+            optimisticResourceDeficit(
+                targetCountryIds = countryIds,
+                countries = countries,
+                aiTroops = aiTroops,
+            ) <= availableResourceGain
+        }
+    }
+
+    private fun optimisticResourceDeficit(
+        targetCountryIds: Set<String>,
+        countries: Map<String, CountryState>,
+        aiTroops: Int,
+    ): Int {
+        val minimumKillCost = targetCountryIds.sumOf { countryId ->
+            countries[countryId]?.attackCost ?: 0
+        }
+        val requiredTroops = ceil(minimumKillCost * KILL_COST_SAFETY_MULTIPLIER).toInt()
+        return (requiredTroops - aiTroops).coerceAtLeast(0)
+    }
 
     /**
      * Chooses the cheapest kill candidate that has enough available troops to be worth pursuing.
@@ -139,5 +186,9 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
     private fun JeffreyKillPath.attackedCountryIds(): Set<String> =
         attackedCountries.map(AttackedCountry::countryId).toSet()
 
+    private val CountryState.attackCost: Int
+        get() = troopCount + CAPTURE_COST
+
     private const val KILL_COST_SAFETY_MULTIPLIER = 1.25
+    private const val CAPTURE_COST = 1
 }

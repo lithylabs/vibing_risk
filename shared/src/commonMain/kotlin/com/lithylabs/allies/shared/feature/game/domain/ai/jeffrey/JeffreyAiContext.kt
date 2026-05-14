@@ -10,6 +10,8 @@ class JeffreyAiContext(
     var nextActionIndex: Int,
     var draftTroopsRemaining: Int = 0,
     var cardResourceGain: Int = 0,
+    val tradeableCardIds: MutableList<String> = mutableListOf(),
+    var attackActionsThisTurn: Int = 0,
     val ownedCountriesByPlayer: MutableMap<String, MutableList<String>> = mutableMapOf(),
     val legalAttacks: MutableList<AiLegalAttack> = mutableListOf(),
     val continentClaims: MutableList<JeffreyContinentClaim> = mutableListOf(),

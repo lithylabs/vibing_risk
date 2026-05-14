@@ -28,6 +28,9 @@ data object JeffreyBasicAnalyzer : AiAnalyzer<JeffreyAiSession> {
             gameState = gameState,
             playerId = session.memory.playerId,
         )
+        session.context.tradeableCardIds.clear()
+        GameLogic.firstTradeableSet(gameState.player(session.memory.playerId).cards)
+            ?.mapTo(session.context.tradeableCardIds) { card -> card.id }
         session.context.ownedCountriesByPlayer.clear()
         mapHelper.ownedCountriesByPlayer().forEach { (playerId, countryIds) ->
             session.context.ownedCountriesByPlayer[playerId] = countryIds.toMutableList()

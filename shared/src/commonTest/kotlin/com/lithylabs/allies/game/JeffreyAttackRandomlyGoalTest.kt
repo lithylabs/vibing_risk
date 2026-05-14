@@ -86,9 +86,23 @@ class JeffreyAttackRandomlyGoalTest {
         assertFalse(plan.isFeasible(session))
     }
 
+    @Test
+    fun `random attack plan is infeasible after attack limit`() {
+        val attack = legalAttack("a", "b")
+        val session = testSession(
+            phase = TurnPhase.Attack,
+            attackActionsThisTurn = 3,
+            legalAttacks = mutableListOf(attack),
+        )
+        val plan = JeffreyRandomAttackPlan(candidateAttacks = listOf(attack))
+
+        assertFalse(plan.isFeasible(session))
+    }
+
     private fun testSession(
         phase: TurnPhase,
         nextActionIndex: Int = 0,
+        attackActionsThisTurn: Int = 0,
         legalAttacks: MutableList<AiLegalAttack>,
     ): JeffreyAiSession =
         JeffreyAiSession(
@@ -96,6 +110,7 @@ class JeffreyAttackRandomlyGoalTest {
             context = JeffreyAiContext(
                 phase = phase,
                 nextActionIndex = nextActionIndex,
+                attackActionsThisTurn = attackActionsThisTurn,
                 legalAttacks = legalAttacks,
             ),
         )

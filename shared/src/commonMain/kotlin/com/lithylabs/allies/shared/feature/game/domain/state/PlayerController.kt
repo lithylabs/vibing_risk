@@ -6,12 +6,11 @@ import kotlinx.serialization.*
 @Suppress("RemoveRedundantQualifierName")
 @Serializable
 enum class PlayerController(
-    val displayName: String,
     val ai: Ai?,
 ) {
-    Human("Human", null),
-    RandomAi("Random AI", com.lithylabs.allies.shared.feature.game.domain.ai.RandomAi),
-    ContinentAi("Continent AI", com.lithylabs.allies.shared.feature.game.domain.ai.ContinentAi);
+    Human(null),
+    RandomAi(com.lithylabs.allies.shared.feature.game.domain.ai.RandomAi),
+    JeffreyAi(com.lithylabs.allies.shared.feature.game.domain.ai.JeffreyAi);
 
     fun isHuman(): Boolean = ai == null
 
