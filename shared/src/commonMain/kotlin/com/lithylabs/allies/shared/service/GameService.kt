@@ -10,10 +10,13 @@ import kotlin.random.*
  * Application service for game operations.
  *
  * This class owns the typed game API boundary, dispatching [GameServiceRequest] values to the
- * managers and domain logic that implement login, matchmaking, joining, action submission, and
- * event polling. It deliberately does not own transport concerns such as JSON parsing, HTTP status
- * codes, CORS headers, request ids, or request logging; those belong to the endpoint/adapters that
- * call [handle].
+ * managers and services that implement login, matchmaking, joining, action submission, and event
+ * polling. Gameplay submission is delegated to [GamePlayService] so this class stays focused on
+ * request routing and response shaping.
+ *
+ * It deliberately does not own transport concerns such as JSON parsing, HTTP status codes, CORS
+ * headers, request ids, or request logging; those belong to the endpoint/adapters that call
+ * [handle].
  */
 class GameService(
     private val playerStore: PlayerStore,
@@ -32,6 +35,10 @@ class GameService(
         currentTimeMillis = { currentTimeMillis() },
         nextSetupId = ::randomUuidString,
         nextGameId = ::randomUuidString,
+    )
+    private val gamePlayService = GamePlayService(
+        gameStore = gameStore,
+        mapConfigForGame = { DefaultMapConfig.value },
     )
 
     /**
@@ -122,32 +129,16 @@ class GameService(
         action: GameAction,
         continueAiTurns: Boolean = true,
     ): SubmitActionResponse {
-        println("starting action ${action.actionIndex}")
-        val game = gameStore.getGame(gameId)
         val latestAction = latestAction(gameId)
         try {
-            val submitResult = GameRunner.submitAction(
-                currentGameState = game.currentGameState,
-                previousAction = latestAction,
-                mapConfig = DefaultMapConfig.value,
+            val result = gamePlayService.submitAction(
                 gameId = gameId,
                 action = action,
                 continueAiTurns = continueAiTurns,
             )
-            val acceptedActionGame = appendActionsAndUpdateGame(
-                game = game,
-                appliedActions = listOf(submitResult.playerAction),
-            )
-            if (submitResult.aiActions.isNotEmpty()) {
-                appendActionsAndUpdateGame(
-                    game = acceptedActionGame,
-                    appliedActions = submitResult.aiActions,
-                )
-            }
 
-            println("finished action ${action.actionIndex}")
             return SubmitActionResponse(
-                update = submitResult.playerAction.toPlayerGameUpdate(viewerPlayerId),
+                update = result.submittedAction.toPlayerGameUpdate(viewerPlayerId),
             )
         } catch (e: ErrorCodeException) {
             println("failed action ${latestAction.actionIndex}")
@@ -174,24 +165,6 @@ class GameService(
                 errorMessage = e.message,
             )
         }
-    }
-
-    private fun appendActionsAndUpdateGame(
-        game: GameEntity,
-        appliedActions: List<AppliedGameAction>,
-    ): GameEntity {
-        val actions = appliedActions.map { applied -> applied.action.toEntity(game.id) }
-        val latestAppliedAction = appliedActions.lastOrNull()
-        val updatedGame = game.copy(
-            lastActionIndex = latestAppliedAction?.action?.actionIndex ?: game.lastActionIndex,
-            currentGameState = latestAppliedAction?.gameState ?: game.currentGameState,
-        )
-        gameStore.saveProgress(
-            expectedLastActionIndex = game.lastActionIndex,
-            game = updatedGame,
-            actions = actions,
-        )
-        return updatedGame
     }
 
     private fun joinGame(

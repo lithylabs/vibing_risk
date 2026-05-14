@@ -3,6 +3,7 @@ package com.lithylabs.allies.game
 import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.service.*
 import kotlin.random.*
 import kotlin.test.*
 
@@ -45,12 +46,24 @@ class JeffreyAiTurnTest {
         val endAttack = applyHumanAction(state, previousAction, GameAction.EndAttack(state.nextActionIndex))
         previousAction = endAttack.action
         state = endAttack.gameState
+        val gameId = "jeffrey-turn"
+        val gameStore = InMemoryGameStore()
+        gameStore.createGame(
+            game = GameEntity(
+                id = gameId,
+                lastActionIndex = state.nextActionIndex - 1,
+                initialGameState = state,
+                currentGameState = state,
+            ),
+            actions = listOf(previousAction.toEntity(gameId)),
+        )
+        val gamePlayService = GamePlayService(
+            gameStore = gameStore,
+            mapConfigForGame = { DefaultMapConfig.value },
+        )
 
-        val result = GameRunner.submitAction(
-            currentGameState = state,
-            previousAction = previousAction,
-            mapConfig = DefaultMapConfig.value,
-            gameId = "jeffrey-turn",
+        val result = gamePlayService.submitAction(
+            gameId = gameId,
             action = GameAction.EndTurn(state.nextActionIndex),
         )
 

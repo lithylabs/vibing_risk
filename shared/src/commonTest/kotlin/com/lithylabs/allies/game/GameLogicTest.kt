@@ -587,7 +587,7 @@ class GameLogicTest {
     }
 
     @Test
-    fun `game runner advances jeffrey ai after human ends turn`() {
+    fun `game play service advances jeffrey ai after human ends turn`() {
         val gameState = testGameState(startingResources = 0).copy(
             players = listOf(
                 PlayerState(
@@ -604,12 +604,24 @@ class GameLogicTest {
         )
         val attackState = endDraft(gameState)
         val fortifyState = endAttack(attackState)
+        val gameId = "game"
+        val gameStore = InMemoryGameStore()
+        gameStore.createGame(
+            game = GameEntity(
+                id = gameId,
+                lastActionIndex = fortifyState.nextActionIndex - 1,
+                initialGameState = gameState,
+                currentGameState = fortifyState,
+            ),
+            actions = listOf(GameAction.EndAttack(attackState.nextActionIndex).toEntity(gameId)),
+        )
+        val gamePlayService = GamePlayService(
+            gameStore = gameStore,
+            mapConfigForGame = { testMapConfig() },
+        )
 
-        val result = GameRunner.submitAction(
-            currentGameState = fortifyState,
-            previousAction = GameAction.EndAttack(attackState.nextActionIndex),
-            mapConfig = testMapConfig(),
-            gameId = "game",
+        val result = gamePlayService.submitAction(
+            gameId = gameId,
             action = GameAction.EndTurn(fortifyState.nextActionIndex),
         )
 

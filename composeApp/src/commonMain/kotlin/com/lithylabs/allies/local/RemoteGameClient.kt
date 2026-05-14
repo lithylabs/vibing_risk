@@ -9,6 +9,14 @@ import com.lithylabs.allies.shared.service.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.*
 
+/**
+ * Network-backed [GameClient] for remote games.
+ *
+ * Authoritative gameplay runs on the server behind [GameApi]. This client owns optimistic previews,
+ * submit queueing, remote update reconciliation, and UI event publication. Optimistic previews use
+ * [GamePlayService.previewAction] so local prediction follows the same rule path without
+ * persistence or AI continuation.
+ */
 class RemoteGameClient(
     private val clientEventBus: ClientEventBus,
     private val gameApi: GameApi,
@@ -16,6 +24,10 @@ class RemoteGameClient(
 ) : GameClient {
     override val playerId: String = ""
 
+    private val optimisticGamePlayService = GamePlayService(
+        gameStore = InMemoryGameStore(),
+        mapConfigForGame = { mapConfig ?: DefaultMapConfig.value },
+    )
     private var joinedGame: JoinedGameConnection? = null
     private var clientViewList: GameViewList? = null
     private var mapConfig: MapConfig? = null
@@ -437,14 +449,13 @@ class RemoteGameClient(
         val latestView = viewList.authoritativeGameView
         val resolvedMapConfig = mapConfig
             ?: error("Remote game $gameId has no map config")
-        val optimisticAction = GameRunner.submitAction(
+        val optimisticAction = optimisticGamePlayService.previewAction(
             currentGameState = GameProjector.projectOptimisticState(latestView, viewerPlayerId = playerId),
             previousAction = latestAction,
             mapConfig = resolvedMapConfig,
             gameId = gameId,
             action = action,
-            continueAiTurns = false,
-        ).playerAction
+        )
         val optimisticStep = optimisticAction.toGameStep()
         val viewerStep = GameProjector.projectSteps(listOf(optimisticStep), playerId).single()
         viewList.appendOptimisticView(viewerStep)

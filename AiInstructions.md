@@ -40,11 +40,10 @@ explicitly asks to rename packages.
   headers, error-to-status mapping, and request logging for both Ktor and 
   Lambda.
   * `GameService` owns typed game service operations: login, matchmaking, join, 
-  leave, submit action, and event polling.  It gathers and persists resources, 
-  then delegates game processing to domain logic.
-  * `GameRunner` owns timeline execution for submitted player actions and AI 
-  follow-up actions.  It coordinates deterministic randomness and emits 
-  `GameStep` values.
+  leave, submit action, and event polling.  It delegates submitted actions to
+  `GamePlayService`.
+  * `GamePlayService` owns submitted action processing, deterministic
+  randomness, AI follow-up actions, and game progress persistence.
   * `GameLogic` owns Risk rules, validation, state transitions, and derived 
   rule calculations.
   * `GameProjector` owns privacy-aware projection from authoritative 

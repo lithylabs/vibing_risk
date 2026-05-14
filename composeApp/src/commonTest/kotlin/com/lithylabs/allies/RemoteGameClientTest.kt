@@ -271,6 +271,10 @@ private class FakeRemoteGameApi(
     private val authoritativeBaseStep: GameViewStep,
     private val submitResult: SubmitActionResponse? = null,
 ) : GameApi {
+    private val gamePlayService = GamePlayService(
+        gameStore = InMemoryGameStore(),
+        mapConfigForGame = { mapConfig },
+    )
     val submittedActions = mutableListOf<GameAction>()
 
     override suspend fun login(username: String): String = "remote-player"
@@ -310,14 +314,13 @@ private class FakeRemoteGameApi(
     ): SubmitActionResponse {
         submittedActions += action
         submitResult?.let { return it }
-        val submittedAction = GameRunner.submitAction(
+        val submittedAction = gamePlayService.previewAction(
             currentGameState = GameProjector.projectOptimisticState(authoritativeBaseStep.view, viewerPlayerId),
             previousAction = authoritativeBaseStep.action,
             mapConfig = mapConfig,
             gameId = gameId,
             action = action,
-            continueAiTurns = false,
-        ).playerAction
+        )
         return SubmitActionResponse(
             update = PlayerGameUpdate(
                 playerId = viewerPlayerId,
