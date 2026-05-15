@@ -10,11 +10,11 @@ enum class PlayerController {
     RandomAi,
     JeffreyAi;
 
-    fun createAi(playerId: String): Ai? =
+    fun createAi(config: AiConfig): Ai? =
         when (this) {
             Human -> null
-            RandomAi -> com.lithylabs.allies.shared.feature.game.domain.ai.RandomAi.create(playerId)
-            JeffreyAi -> com.lithylabs.allies.shared.feature.game.domain.ai.JeffreyAi.create(playerId)
+            RandomAi -> com.lithylabs.allies.shared.feature.game.domain.ai.RandomAi.create(config)
+            JeffreyAi -> com.lithylabs.allies.shared.feature.game.domain.ai.JeffreyAi.create(config)
         }
 
     fun isHuman(): Boolean = this == Human

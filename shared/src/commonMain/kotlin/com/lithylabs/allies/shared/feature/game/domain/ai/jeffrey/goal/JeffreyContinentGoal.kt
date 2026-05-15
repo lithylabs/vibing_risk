@@ -13,10 +13,10 @@ import kotlin.math.*
 data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSession> {
     override fun analyze(
         session: JeffreyAiSession,
-        step: GameStep,
+        gameState: GameState,
+        action: GameAction?,
         mapConfig: MapConfig,
     ) {
-        val gameState = step.gameState
         val mapHelper = MapHelper(
             gameState = gameState,
             mapConfig = mapConfig,

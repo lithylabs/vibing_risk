@@ -147,19 +147,23 @@ class GamePlayService(
         }
 
         val playerId = GameProjector.projectCurrentState(currentGameState).currentPlayerId
-        val ai = currentGameState.player(playerId).controller.createAi(playerId)
+        val ai = currentGameState.player(playerId).controller.createAi(
+            AiConfig(
+                gameId = gameId,
+                playerId = playerId,
+                mapConfig = mapConfig,
+                random = random,
+            )
+        )
             ?: ErrorCode.GAME_CURRENT_PLAYER_NOT_AI.raise("playerId" to playerId)
         val actionHistory = mutableListOf<GameAction>()
         previousAction?.let(actionHistory::add)
         seedAi(
             ai = ai,
             gameId = gameId,
-            playerId = playerId,
-            mapConfig = mapConfig,
             gameState = currentGameState,
             previousAction = previousAction,
             actionHistory = actionHistory,
-            random = random,
         )
 
         var updatedGameState = currentGameState
@@ -175,7 +179,6 @@ class GamePlayService(
         )
         updatedGameState = firstApplied.gameState
         latestAction = firstApplied.action
-        actionHistory += firstApplied.action
         actions += firstApplied
 
         while (isCurrentPlayerAi(updatedGameState) && updatedGameState.currentPlayerId == playerId) {
@@ -196,7 +199,6 @@ class GamePlayService(
             )
             updatedGameState = applied.gameState
             latestAction = applied.action
-            actionHistory += applied.action
             actions += applied
         }
 
@@ -211,12 +213,9 @@ class GamePlayService(
     private fun seedAi(
         ai: Ai,
         gameId: String,
-        playerId: String,
-        mapConfig: MapConfig,
         gameState: GameState,
         previousAction: GameAction?,
         actionHistory: MutableList<GameAction>,
-        random: Random,
     ) {
         val historyIndex = ai.getActionHistoryIndex()
         val requestedHistory = if (historyIndex == null) {
@@ -233,15 +232,11 @@ class GamePlayService(
                 .sortedBy(GameAction::actionIndex)
         }
         ai.seed(
-            AiSeedInput(
-                gameId = gameId,
-                playerId = playerId,
-                mapConfig = mapConfig,
+            AiSeed(
                 gameState = gameState,
                 lastAction = previousAction,
                 memory = null,
                 actionHistory = requestedHistory,
-                random = random,
             )
         )
     }

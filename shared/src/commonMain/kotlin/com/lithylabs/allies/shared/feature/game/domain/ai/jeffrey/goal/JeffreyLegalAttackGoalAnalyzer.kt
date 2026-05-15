@@ -12,10 +12,10 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 object JeffreyLegalAttackGoalAnalyzer : AiAnalyzer<JeffreyAiSession> {
     override fun analyze(
         session: JeffreyAiSession,
-        step: GameStep,
+        gameState: GameState,
+        action: GameAction?,
         mapConfig: MapConfig,
     ) {
-        val gameState = step.gameState
         session.context.legalAttacks.clear()
         session.context.legalAttacks.addAll(
             legalAttacks(

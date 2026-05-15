@@ -8,11 +8,25 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
  */
 interface AiAnalyzer<Session : AiSession> : AiSkill<Session> {
     /**
-     * Updates session memory or context from [step].
+     * Updates session memory or context from the latest applied action and resulting state.
      */
+    fun analyze(
+        session: Session,
+        gameState: GameState,
+        action: GameAction?,
+        mapConfig: MapConfig,
+    )
+
     fun analyze(
         session: Session,
         step: GameStep,
         mapConfig: MapConfig,
-    )
+    ) {
+        analyze(
+            session = session,
+            gameState = step.gameState,
+            action = step.action,
+            mapConfig = mapConfig,
+        )
+    }
 }

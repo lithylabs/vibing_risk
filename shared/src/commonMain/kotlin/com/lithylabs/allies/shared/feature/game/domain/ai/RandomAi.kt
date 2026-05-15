@@ -9,7 +9,7 @@ import kotlin.random.*
 object RandomAi {
     private const val MAX_ATTACKS_PER_TURN = 3
 
-    fun create(playerId: String): Ai = RandomAiInstance(playerId)
+    fun create(config: AiConfig): Ai = RandomAiInstance(config)
 
     fun playTurn(
         gameState: GameState,
@@ -66,19 +66,12 @@ object RandomAi {
     }
 
     private class RandomAiInstance(
-        private val playerId: String,
+        private val config: AiConfig,
     ) : Ai {
         private val actionsThisTurn = mutableListOf<GameAction>()
-        private lateinit var mapConfig: MapConfig
-        private lateinit var random: Random
         private lateinit var gameState: GameState
 
-        override fun seed(input: AiSeedInput) {
-            require(input.playerId == playerId) {
-                "RandomAi was created for $playerId but seeded for ${input.playerId}."
-            }
-            mapConfig = input.mapConfig
-            random = input.random
+        override fun seed(input: AiSeed) {
             gameState = input.gameState
         }
 
@@ -96,8 +89,8 @@ object RandomAi {
         private fun createAction(gameState: GameState): GameAction =
             nextAction(
                 gameState = gameState,
-                mapConfig = mapConfig,
-                random = random,
+                mapConfig = config.mapConfig,
+                random = config.random,
                 aiActionsThisTurn = actionsThisTurn,
             ).also { action -> actionsThisTurn += action }
     }

@@ -15,10 +15,10 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
 
     override fun analyze(
         session: JeffreyAiSession,
-        step: GameStep,
+        gameState: GameState,
+        action: GameAction?,
         mapConfig: MapConfig,
     ) {
-        val gameState = step.gameState
         val availableResourceGain = gameState.playerResourceGain + session.context.cardResourceGain
         val countriesForCompletion = affordableCountriesForCompletion(
             aiPlayerId = session.memory.playerId,

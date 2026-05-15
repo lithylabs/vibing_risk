@@ -16,7 +16,7 @@ interface Ai {
 
     fun getActionHistoryIndex(): Int? = null
 
-    fun seed(input: AiSeedInput)
+    fun seed(input: AiSeed)
 
     fun firstAction(): GameAction
 
@@ -28,13 +28,16 @@ interface Ai {
     fun exportMemory(): AiMemory? = null
 }
 
-data class AiSeedInput(
+data class AiConfig(
     val gameId: String,
     val playerId: String,
     val mapConfig: MapConfig,
+    val random: Random,
+)
+
+data class AiSeed(
     val gameState: GameState,
     val lastAction: GameAction?,
     val memory: AiMemory?,
     val actionHistory: List<GameAction>,
-    val random: Random,
 )

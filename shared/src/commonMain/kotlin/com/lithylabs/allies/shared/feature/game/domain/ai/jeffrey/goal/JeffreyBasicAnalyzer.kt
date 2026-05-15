@@ -13,10 +13,10 @@ import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 data object JeffreyBasicAnalyzer : AiAnalyzer<JeffreyAiSession> {
     override fun analyze(
         session: JeffreyAiSession,
-        step: GameStep,
+        gameState: GameState,
+        action: GameAction?,
         mapConfig: MapConfig,
     ) {
-        val gameState = step.gameState
         val mapHelper = MapHelper(
             gameState = gameState,
             mapConfig = mapConfig,
@@ -24,8 +24,8 @@ data object JeffreyBasicAnalyzer : AiAnalyzer<JeffreyAiSession> {
         session.context.phase = gameState.phase
         session.context.nextActionIndex = gameState.nextActionIndex
         if (
-            step.action is GameAction.AttackCountry &&
-            step.action.playerId == session.memory.playerId
+            action is GameAction.AttackCountry &&
+            action.playerId == session.memory.playerId
         ) {
             session.context.attackActionsThisTurn += 1
         }

@@ -2,6 +2,7 @@ package com.lithylabs.allies.game
 
 import com.lithylabs.allies.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
@@ -576,7 +577,7 @@ class GameLogicTest {
             countries = testMapConfig().countries.map { it.copy(connectedCountries = emptyList()) },
         )
 
-        val action = JeffreyAi.nextAction(
+        val action = jeffreyAiFirstAction(
             gameState = gameState,
             mapConfig = mapConfig,
             random = Random(1),
@@ -652,7 +653,7 @@ class GameLogicTest {
             GameAction.AttackCountry(actionIndex = 3, attackerCountry = "a", defenderCountry = "b"),
         )
 
-        val action = JeffreyAi.nextAction(
+        val action = jeffreyAiFirstAction(
             gameState = attackState,
             mapConfig = testMapConfig(),
             random = Random(1),
@@ -706,7 +707,7 @@ class GameLogicTest {
                 ),
             )
 
-        val action = JeffreyAi.nextAction(
+        val action = jeffreyAiFirstAction(
             gameState = gameState,
             mapConfig = testMapConfig(),
             random = Random(1),
@@ -1247,6 +1248,46 @@ private fun endDraft(gameState: GameState): GameState =
         mapConfig = DefaultMapConfig.value,
         action = GameAction.EndDraft(gameState.nextActionIndex),
     ).gameState
+
+private fun jeffreyAiFirstAction(
+    gameState: GameState,
+    mapConfig: MapConfig,
+    random: Random,
+    aiActionsThisTurn: List<GameAction> = emptyList(),
+): GameAction {
+    val playerId = gameState.currentPlayerId
+    val latestAction = aiActionsThisTurn.lastOrNull()
+        ?: GameAction.StartGame(
+            actionIndex = (gameState.nextActionIndex - 1).coerceAtLeast(0),
+            playerId = playerId,
+        )
+    val ai = JeffreyAi(
+        config = AiConfig(
+            gameId = "test",
+            playerId = playerId,
+            mapConfig = mapConfig,
+            random = random,
+        ),
+        memory = JeffreyMemory(
+            lastKnownActionIndex = latestAction.actionIndex,
+            playerId = playerId,
+        ),
+        context = JeffreyAiContext(
+            phase = gameState.phase,
+            nextActionIndex = gameState.nextActionIndex,
+            attackActionsThisTurn = aiActionsThisTurn.count { action -> action is GameAction.AttackCountry },
+        ),
+    )
+    ai.seed(
+        AiSeed(
+            gameState = gameState,
+            lastAction = latestAction,
+            memory = null,
+            actionHistory = aiActionsThisTurn,
+        )
+    )
+    return ai.firstAction()
+}
 
 private fun endAttack(gameState: GameState): GameState =
     GameLogic.applyAction(

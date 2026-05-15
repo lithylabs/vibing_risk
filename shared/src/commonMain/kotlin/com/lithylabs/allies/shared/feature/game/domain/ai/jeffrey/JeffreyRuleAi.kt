@@ -9,19 +9,12 @@ import kotlin.random.*
 /**
  * Turn-scoped rules AI modeled after Jeffrey's play style.
  *
- * Construct a new instance for each AI turn. Construction analyzes [newGameSteps]
- * into the session so persisted memory and current context are ready before any
- * action is requested. It does not create goals, create a plan, or emit an action.
- *
- * Call [firstStep] to create goals, create a plan, and emit the first action from
- * the already-analyzed initial situation. After the game engine applies that action,
- * call [nextStep] with the resulting latest [GameStep] until an action of
- * [GameAction.EndTurn] is returned. The game engine should keep [currentMemory] after
- * the turn so it can be supplied to the next JeffreyStyleAi instance.
+ * Construct a new instance for each AI turn, seed it with the latest state/action,
+ * then ask for actions until [GameAction.EndTurn] is returned.
  */
 class JeffreyRuleAi(
     mapConfig: MapConfig,
-    newGameSteps: List<GameStep>,
+    newGameSteps: List<GameStep>? = null,
     session: JeffreyAiSession,
     skills: List<AiSkill<JeffreyAiSession>> = listOf(
         JeffreyBasicAnalyzer,
