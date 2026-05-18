@@ -9,8 +9,8 @@ import kotlin.time.*
 /**
  * Base class for rule-based AI implementations.
  *
- * RuleAi owns the lifecycle: analyzing game history, asking skills for plans,
- * and returning one game action at a time.
+ * RuleAi owns the lifecycle: analyzing game history, asking skills for objectives,
+ * evaluating the objective ledger, and returning one game action at a time.
  */
 open class RuleAi<Session: AiSession>(
     private val mapConfig: MapConfig,
@@ -20,7 +20,7 @@ open class RuleAi<Session: AiSession>(
     private val random: Random = Random.Default,
     private val logAnalyzerTiming: Boolean = false,
 ) : Ai {
-    private var plans: List<AiPlan<Session>> = emptyList()
+    private val objectives: MutableList<AiObjective<Session>> = mutableListOf()
 
     /**
      * Memory that should be retained and supplied to the next AI turn.
@@ -62,11 +62,11 @@ open class RuleAi<Session: AiSession>(
     override fun exportMemory(): AiMemory = session.memory
 
     /**
-     * Creates plans from the analyzed opening state and returns the first action.
+     * Creates objectives from the analyzed opening state and returns the first action.
      */
     override fun firstAction(): GameAction {
-        createPlans()
-        return createAction()
+        createObjectives()
+        return createObjectiveAction()
     }
 
     /**
@@ -80,7 +80,8 @@ open class RuleAi<Session: AiSession>(
             gameState = gameState,
             action = lastAction,
         )
-        return createAction()
+        evaluateObjectives(lastAction)
+        return createObjectiveAction()
     }
 
     fun firstStep(): GameAction =
@@ -122,29 +123,56 @@ open class RuleAi<Session: AiSession>(
         this::class.simpleName ?: toString()
 
     /**
-     * Creates and orders plans from goal skills.
+     * Creates initial objectives from goal skills.
      */
-    private fun createPlans() {
-        plans = skills.filterIsInstance<AiGoal<Session>>()
-            .mapNotNull { goal -> goal.createPlan(session) }
-            .sortedByDescending(AiPlan<Session>::strength)
+    private fun createObjectives() {
+        objectives.clear()
+        objectives += skills.filterIsInstance<AiGoal<Session>>()
+            .mapNotNull { goal -> goal.createObjective(session) }
     }
 
     /**
-     * Creates an action from the first feasible plan, replanning when needed.
+     * Evaluates all active objectives and appends replacements requested by their goals.
      */
-    private fun createAction(): GameAction {
-        val feasiblePlan = plans.firstOrNull { plan -> plan.isFeasible(session) }
-            ?: run {
-                createPlans()
-                plans.firstOrNull { plan -> plan.isFeasible(session) }
+    private fun evaluateObjectives(lastAction: GameAction) {
+        val replacements = mutableListOf<AiObjective<Session>>()
+        objectives
+            .filter { objective -> objective.status == AiObjectiveStatus.Active }
+            .forEach { objective ->
+                val evaluation = objective.evaluate(session, lastAction)
+                objective.status = evaluation.status
+                objective.statusReason = evaluation.reason
+                if (evaluation.status == AiObjectiveStatus.Replace) {
+                    objective.goal.createReplacementObjective(session, objective)
+                        ?.let(replacements::add)
+                }
             }
 
-        return feasiblePlan?.createAction(session, random) ?: endPhase()
+        objectives += replacements
     }
 
     /**
-     * Creates the phase-ending action used when no current plan can act.
+     * Creates an action from the strongest objective for the current phase.
+     */
+    private fun createObjectiveAction(): GameAction {
+        val selectedObjective = objectives.maxByOrNull { objective -> objective.getPhaseStrength(session) }
+            ?: return endPhase()
+        if (selectedObjective.getPhaseStrength(session) < 0) {
+            return endPhase()
+        }
+
+        return selectedObjective.createPhaseAction()
+    }
+
+    private fun AiObjective<Session>.createPhaseAction(): GameAction =
+        when (session.phase) {
+            TurnPhase.Draft -> createDraftAction(session, random)
+            TurnPhase.Attack -> createAttackAction(session, random)
+            TurnPhase.Fortify -> createFortifyAction(session, random)
+        }
+
+    /**
+     * Creates the phase-ending action used when no current objective can act.
      */
     private fun endPhase(): GameAction {
         return session.endPhaseAction()

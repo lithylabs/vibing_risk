@@ -6,7 +6,7 @@ small rule concepts, connect them through a stable lifecycle, and add new
 rules as Jeffrey describes how he plays.
 
 This package contains the Jeffrey-specific session, memory, context, skills,
-goals, and plans. The generic rule-AI lifecycle lives in the sibling
+goals, and objectives. The generic rule-AI lifecycle lives in the sibling
 `ai.rule` package.
 
 Jeffrey is exposed to games through `PlayerController.JeffreyAi`. Fill-in AI
@@ -21,36 +21,43 @@ use `Captain`, and Jeffrey AI names use `Major`.
 - Store only useful analysis and planning facts in memory/context.
 - Keep long-term memory separate from current turn context.
 - Let goals own goal-specific analysis whenever possible.
-- Let plans represent broader intent, not just one action.
+- Let objectives represent broader intent, not just one action.
 - Return one `GameAction` at a time because the game engine asks one move at a
   time.
-- Fall back to ending the current phase when no plan can act.
+- Fall back to ending the current phase when no objective can act.
 
 ## Turn Lifecycle
 
-`JeffreyRuleAi` is constructed once for one AI turn. It receives:
+`JeffreyAi` is a turn-scoped `RuleAi` implementation. `GamePlayService` creates
+one AI instance for the current AI player, seeds it, then asks for one action at
+a time.
 
-- `mapConfig`
-- new `GameStep`s since the last known action index
-- a `JeffreyAiSession`
+Construction receives:
+
+- `AiConfig`
+- `JeffreyMemory`
+- `JeffreyAiContext`
 - a list of skills
-- optional `Random`
-
-Construction performs history analysis only. It does not create plans or emit
-actions.
+- `Random`
 
 The expected turn flow is:
 
-1. The caller reads `JeffreyMemory.lastKnownActionIndex`.
-2. The caller passes all newer `GameStep`s into a new `JeffreyRuleAi`.
-3. `RuleAi` analyzes those steps during construction.
-4. The caller invokes `firstStep()`.
-5. `firstStep()` asks goal skills for plans and returns the first action.
-6. After the game engine applies that action, the caller invokes
-   `nextStep(lastStep)` with the resulting latest step.
-7. `nextStep()` analyzes that step and creates the next action.
-8. Calls continue until `EndTurn` is returned.
-9. The caller keeps `currentMemory` for the next AI turn.
+1. `GamePlayService` creates the AI from `PlayerController`.
+2. The AI exposes `getMemoryId()` and `getActionHistoryIndex()`.
+3. `GamePlayService` fetches requested action history when needed.
+4. `GamePlayService` calls `seed(AiSeed)`.
+5. `seed` runs analyzer skills against the latest state and action.
+6. `firstAction()` creates the initial objective ledger and returns an action.
+7. After the game engine applies the action, `nextAction(gameState, lastAction)`
+   analyzes the latest result, evaluates the objective ledger, and returns the
+   next action.
+8. Calls continue until the AI returns a phase-ending action and eventually
+   `EndTurn`.
+9. `GamePlayService` can call `exportMemory()` to persist memory for the next
+   turn.
+
+`JeffreyRuleAi` remains as a direct wrapper around `RuleAi` for tests and
+compatibility with older `GameStep` construction.
 
 ## Generic Rule AI Concepts
 
@@ -58,30 +65,33 @@ The framework is generic around the session type.
 
 `AiSkill<Session>` is the marker for a capability used by `RuleAi`.
 
-`AiAnalyzer<Session>` is a skill that extracts facts from a `GameStep` into the
-session memory/context.
+`AiAnalyzer<Session>` is a skill that extracts facts from the current
+`GameState` and latest `GameAction` into the session memory/context.
 
-`AiGoal<Session>` is a skill that may create an `AiPlan` from the analyzed
+`AiGoal<Session>` is a skill that may create an `AiObjective` from the analyzed
 session facts. A goal returns `null` when it does not apply.
 
-`AiPlan<Session>` is a turn-local intent that can produce concrete actions. It
-has one priority signal and two responsibilities:
+`AiObjective<Session>` is a concrete turn objective that can produce phase
+specific actions. It has one phase priority signal and three responsibilities:
 
-- `strength` controls plan ordering. Higher strength plans are considered
-  first.
-- `isFeasible(session)` checks whether the plan can still act from the current
-  facts.
-- `createAction(session, random)` emits the next `GameAction`.
+- `getPhaseStrength(session)` returns `-1` when the objective should not act in
+  the current phase, or `0..100` when it is selectable.
+- `evaluate(session, lastAction)` updates the objective status after the latest
+  applied action.
+- `createDraftAction`, `createAttackAction`, and `createFortifyAction` emit the
+  next `GameAction` for the current phase.
 
 `RuleAi` owns the loops:
 
 - analyze history
 - ask analyzers to update facts
-- ask goals to create plans
-- sort plans by descending strength
-- use the strongest feasible plan
-- replan when no current plan is feasible
-- call `session.endPhaseAction()` if no feasible plan exists
+- ask goals to create initial objectives
+- evaluate active objectives after each applied action
+- append replacement objectives when an objective returns `Replace`
+- sort objectives by descending phase strength
+- use the strongest objective for the current phase
+- call `session.endPhaseAction()` if no objective has non-negative phase
+  strength
 
 ## Jeffrey Memory
 
@@ -123,14 +133,16 @@ become stale.
 
 ## Current Skill Order
 
-`JeffreyRuleAi` currently provides these default skills:
+`JeffreyAi` and `JeffreyRuleAi` currently provide these default skills:
 
 1. `JeffreyBasicAnalyzer`
 2. `JeffreyLegalAttackGoalAnalyzer`
 3. `JeffreyContinentGoal`
-4. `JeffreyDraftRandomlyGoal`
-5. `JeffreyKillGoal`
-6. `JeffreyAttackRandomlyGoal`
+4. `JeffreyTradeCardsGoal`
+5. `JeffreyGetCardGoal`
+6. `JeffreyDraftRandomlyGoal`
+7. `JeffreyKillGoal`
+8. `JeffreyAttackRandomlyGoal`
 
 Order matters when one skill depends on facts from an earlier skill. For
 example, goal skills can rely on common facts collected by
@@ -164,11 +176,70 @@ example, goal skills can rely on common facts collected by
 - kill paths grouped by starting country
 - picked affordable kill path
 
+`JeffreyTradeCardsGoal` is currently only a goal. It uses card facts collected
+by `JeffreyBasicAnalyzer`.
+
+`JeffreyGetCardGoal` is currently only a goal. It uses legal attack facts
+collected by `JeffreyLegalAttackGoalAnalyzer`.
+
 `JeffreyDraftRandomlyGoal` is currently only a goal. It uses existing context
 facts and does not analyze new facts.
 
 `JeffreyAttackRandomlyGoal` is currently only a goal. It uses legal attack
 facts collected by `JeffreyLegalAttackGoalAnalyzer`.
+
+## Trade Cards
+
+`JeffreyTradeCardsGoal` applies when:
+
+- the phase is draft
+- Jeffrey has a tradeable card set
+
+It creates a trade-card objective with phase strength `100`, making card trades
+run before lower-strength draft objectives.
+
+The objective succeeds after the selected `TradeCards` action is applied.
+
+## Get Card
+
+`JeffreyGetCardGoal` tries to satisfy the turn's card objective by capturing a
+cheap adjacent country.
+
+It considers legal attacks where the defender has one or two troops:
+
+- one defender troop requires four attacker-country troops
+- two defender troops requires six attacker-country troops
+
+The goal prefers:
+
+1. targets needing no draft
+2. targets needing the fewest drafted troops
+3. one-troop defenders before two-troop defenders
+4. stronger attacker countries
+
+It creates a `JeffreyGetCardObjective` with the selected attacker country,
+defender country, and required troop count.
+
+Draft phase behavior:
+
+- positive draft strength when the target needs draft troops and the troops are
+  available
+- one `AdjustDraftTroops` action for the full needed amount
+
+Attack phase behavior:
+
+- positive attack strength when the selected attack is still legal and has
+  enough troops
+- one `AttackCountry` action against the selected target
+
+Evaluation:
+
+- conquered target: `Success`
+- attack failed: `Replace`
+- target no longer available before attacking: `Replace`
+
+Replacement asks `JeffreyGetCardGoal` to create another cheap capture objective
+from the updated board.
 
 ## Random Drafting
 
@@ -180,20 +251,20 @@ Random drafting is the first concrete action-producing behavior.
 - Jeffrey has draft troops remaining
 - Jeffrey owns at least one country
 
-It creates a `JeffreyRandomDraftPlan`.
+It creates a random draft objective.
 
-`JeffreyRandomDraftPlan` represents the broader intent to place a fixed number
-of troops across candidate countries. It does not simply represent one draft
-action.
+`JeffreyRandomDraftObjective` represents the broader intent to place a fixed
+number of troops across candidate countries. It does not simply represent one
+draft action.
 
-The plan chooses a hard-coded per-country limit at plan creation:
+The objective chooses a hard-coded per-country limit at creation:
 
 - base = `totalTroops / candidateCountryCount`
 - max per country = `max(3, ceil(base * 1.2))`
 
 This allows uneven random placement while avoiding unbounded stacking from the
-random fallback. The plan remains feasible until the specified troop count has
-been placed or no valid candidate remains.
+random fallback. The objective has draft phase strength `0` until the specified
+troop count has been placed or no valid candidate remains.
 
 ## Random Attacking
 
@@ -201,12 +272,11 @@ Random attacking is the first concrete attack-phase fallback behavior.
 
 `JeffreyAttackRandomlyGoal` applies when:
 
-- the phase is attack
 - at least one legal attack exists
 
-It creates a `JeffreyRandomAttackPlan` from the currently legal attacks. The
-plan remains feasible while at least one original candidate is still legal, and
-emits one `AttackCountry` action at a time.
+It creates a random attack objective from the currently legal attacks. The
+objective has attack phase strength `0` while at least one original candidate is
+still legal, and emits one `AttackCountry` action at a time.
 
 ## Continent Goal Design
 
@@ -231,8 +301,9 @@ Claim strength is 0 to 100.
 - claims above 50 are stored in context.
 - Jeffrey's picked continent claim is the strongest applicable Jeffrey claim.
 
-The current `JeffreyContinentGoal.createPlan()` returns `null`. The analyzer is
-in place so future continent plans can use the same claim facts.
+The current `JeffreyContinentGoal.createObjective()` returns `null`. The
+analyzer is in place so future continent objectives can use the same claim
+facts.
 
 ## Kill Goal Design
 
@@ -284,7 +355,7 @@ toward another start country's path.
 
 `pickedKillPath` is still populated for one-path candidates as compatibility
 state for older kill-path consumers.
-`JeffreyKillGoal.createPlan()` currently returns `null`.
+`JeffreyKillGoal.createObjective()` currently returns `null`.
 
 ## Helper Objects
 
@@ -314,11 +385,11 @@ When adding a new Jeffrey-style rule:
 2. Add those facts to `JeffreyAiContext` or `JeffreyMemory`.
 3. Prefer goal-owned analysis when the facts only matter to that goal.
 4. Use `JeffreyBasicAnalyzer` only for common facts shared by many goals.
-5. Add an `AiGoal` when the behavior can produce a plan.
-6. Add an `AiPlan` when the behavior needs to emit one or more actions.
+5. Add an `AiGoal` when the behavior can produce an objective.
+6. Add an `AiObjective` when the behavior needs to emit one or more actions.
 7. Keep `EndDraft`, `EndAttack`, and `EndTurn` as fallback actions from the
-   session, not as plans.
+   session, not as objectives.
 
 The intended direction is incremental: add one clear play-style concept, make
-the facts visible in context, create a plan only when the goal has enough
+the facts visible in context, create an objective only when the goal has enough
 information to act, and then let future play sessions refine the rule.

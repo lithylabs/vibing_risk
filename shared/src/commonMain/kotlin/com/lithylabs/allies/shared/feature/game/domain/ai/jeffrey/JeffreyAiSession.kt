@@ -7,6 +7,9 @@ class JeffreyAiSession(
     override val memory: JeffreyMemory,
     var context: JeffreyAiContext,
 ) : AiSession {
+    override val phase: TurnPhase
+        get() = context.phase
+
     override fun endPhaseAction(): GameAction =
         when (context.phase) {
             TurnPhase.Draft -> GameAction.EndDraft(context.nextActionIndex, memory.playerId)

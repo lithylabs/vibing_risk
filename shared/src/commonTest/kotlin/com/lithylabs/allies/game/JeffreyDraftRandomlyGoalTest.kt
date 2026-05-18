@@ -2,13 +2,13 @@ package com.lithylabs.allies.game
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
-import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.plan.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.objective.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlin.test.*
 
 class JeffreyDraftRandomlyGoalTest {
     @Test
-    fun `analyzer creates goal during draft when troops and owned countries are available`() {
+    fun `analyzer creates objective during draft when troops and owned countries are available`() {
         val session = JeffreyAiSession(
             memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
@@ -19,13 +19,13 @@ class JeffreyDraftRandomlyGoalTest {
             ),
         )
 
-        val plan = JeffreyDraftRandomlyGoal.createPlan(session)
+        val objective = JeffreyDraftRandomlyGoal.createObjective(session)
 
-        assertTrue(plan is JeffreyRandomDraftPlan)
+        assertTrue(objective is JeffreyRandomDraftObjective)
     }
 
     @Test
-    fun `does not create plan when no draft troops remain`() {
+    fun `does not create objective when no draft troops remain`() {
         val session = JeffreyAiSession(
             memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
@@ -36,8 +36,8 @@ class JeffreyDraftRandomlyGoalTest {
             ),
         )
 
-        val plan = JeffreyDraftRandomlyGoal.createPlan(session)
+        val objective = JeffreyDraftRandomlyGoal.createObjective(session)
 
-        assertNull(plan)
+        assertNull(objective)
     }
 }

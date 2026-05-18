@@ -8,7 +8,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 /**
- * Collects common turn facts used by Jeffrey's goals and plans.
+ * Collects common turn facts used by Jeffrey's goals and objectives.
  */
 data object JeffreyBasicAnalyzer : AiAnalyzer<JeffreyAiSession> {
     override fun analyze(

@@ -34,7 +34,7 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
             .maxByOrNull { claim -> claim.strength }
     }
 
-    override fun createPlan(session: JeffreyAiSession): AiPlan<JeffreyAiSession>? = null
+    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession>? = null
 
     /**
      * Builds continent claims for players with enough presence to matter.

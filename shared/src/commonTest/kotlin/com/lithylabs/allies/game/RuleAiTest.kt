@@ -7,7 +7,7 @@ import kotlin.test.*
 
 class RuleAiTest {
     @Test
-    fun `chooses stronger feasible plan before weaker plan`() {
+    fun `chooses stronger phase objective before weaker objective`() {
         val ai = RuleAi(
             mapConfig = testMapConfig(),
             newGameSteps = listOf(
@@ -18,8 +18,8 @@ class RuleAiTest {
             ),
             session = TestSession(),
             skills = listOf(
-                TestGoal(TestPlan(strength = 1, action = GameAction.EndDraft(actionIndex = 1))),
-                TestGoal(TestPlan(strength = 5, action = GameAction.EndAttack(actionIndex = 5))),
+                TestGoal(TestObjective(strength = 1, action = GameAction.EndDraft(actionIndex = 1))),
+                TestGoal(TestObjective(strength = 5, action = GameAction.EndAttack(actionIndex = 5))),
             ),
             random = Random(1),
         )
@@ -29,6 +29,7 @@ class RuleAiTest {
 
     private class TestSession : AiSession {
         override val memory: AiMemory = TestMemory()
+        override val phase: TurnPhase = TurnPhase.Draft
 
         override fun endPhaseAction(): GameAction =
             GameAction.EndTurn(actionIndex = -1)
@@ -39,18 +40,22 @@ class RuleAiTest {
     }
 
     private class TestGoal(
-        private val plan: AiPlan<TestSession>,
+        private val objective: AiObjective<TestSession>,
     ) : AiGoal<TestSession> {
-        override fun createPlan(session: TestSession): AiPlan<TestSession> = plan
+        override fun createObjective(session: TestSession): AiObjective<TestSession> = objective
     }
 
-    private class TestPlan(
-        override val strength: Int,
+    private class TestObjective(
+        private val strength: Int,
         private val action: GameAction,
-    ) : AiPlan<TestSession> {
-        override fun isFeasible(session: TestSession): Boolean = true
+    ) : AiObjective<TestSession> {
+        override val goal: AiGoal<TestSession> = TestGoal(this)
+        override var status: AiObjectiveStatus = AiObjectiveStatus.Active
+        override var statusReason: String? = null
 
-        override fun createAction(
+        override fun getPhaseStrength(session: TestSession): Int = strength
+
+        override fun createDraftAction(
             session: TestSession,
             random: Random,
         ): GameAction = action

@@ -31,6 +31,7 @@ class JeffreyAi(
             JeffreyLegalAttackGoalAnalyzer,
             JeffreyContinentGoal,
             JeffreyTradeCardsGoal,
+            JeffreyGetCardGoal,
             JeffreyDraftRandomlyGoal,
             JeffreyKillGoal,
             JeffreyAttackRandomlyGoal,

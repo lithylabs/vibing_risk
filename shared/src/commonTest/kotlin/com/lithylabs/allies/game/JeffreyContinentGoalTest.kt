@@ -104,10 +104,10 @@ class JeffreyContinentGoalTest {
     }
 
     @Test
-    fun `create plan returns null until continent planning is defined`() {
+    fun `create objective returns null until continent objective is defined`() {
         val session = testJeffreySession()
 
-        assertNull(JeffreyContinentGoal.createPlan(session))
+        assertNull(JeffreyContinentGoal.createObjective(session))
     }
 
     private fun testJeffreySession(): JeffreyAiSession =

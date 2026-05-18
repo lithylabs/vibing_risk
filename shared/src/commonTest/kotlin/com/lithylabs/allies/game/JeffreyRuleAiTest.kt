@@ -35,7 +35,7 @@ class JeffreyRuleAiTest {
     }
 
     @Test
-    fun `constructor requires at least one step to analyze and plan the turn`() {
+    fun `constructor requires at least one step to analyze the turn`() {
         val error = assertFailsWith<IllegalArgumentException> {
             JeffreyRuleAi(
                 mapConfig = testMapConfig(),
@@ -70,7 +70,7 @@ class JeffreyRuleAiTest {
     }
 
     @Test
-    fun `without feasible plans first and next step advance draft attack and fortify phases`() {
+    fun `without selectable objectives first and next step advance draft attack and fortify phases`() {
         val draftState = testGameState(
             startingResources = 0,
             countries = linkedMapOf(

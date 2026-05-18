@@ -2,57 +2,62 @@ package com.lithylabs.allies.game
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
-import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.plan.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.objective.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlin.random.*
 import kotlin.test.*
 
 class JeffreyAttackRandomlyGoalTest {
     @Test
-    fun `random attack plan has fallback strength`() {
-        val plan = JeffreyRandomAttackPlan(candidateAttacks = listOf(legalAttack("a", "b")))
-
-        assertEquals(0, plan.strength)
-    }
-
-    @Test
-    fun `creates random attack plan during attack when legal attacks are available`() {
+    fun `random attack objective has fallback strength`() {
+        val objective = JeffreyRandomAttackObjective(candidateAttacks = listOf(legalAttack("a", "b")))
         val session = testSession(
             phase = TurnPhase.Attack,
             legalAttacks = mutableListOf(legalAttack("a", "b")),
         )
 
-        val plan = JeffreyAttackRandomlyGoal.createPlan(session)
-
-        assertTrue(plan is JeffreyRandomAttackPlan)
+        assertEquals(0, objective.getPhaseStrength(session))
     }
 
     @Test
-    fun `does not create plan outside attack phase`() {
+    fun `creates random attack objective when legal attacks are available`() {
+        val session = testSession(
+            phase = TurnPhase.Attack,
+            legalAttacks = mutableListOf(legalAttack("a", "b")),
+        )
+
+        val objective = JeffreyAttackRandomlyGoal.createObjective(session)
+
+        assertTrue(objective is JeffreyRandomAttackObjective)
+    }
+
+    @Test
+    fun `random attack objective is not selectable outside attack phase`() {
         val session = testSession(
             phase = TurnPhase.Draft,
             legalAttacks = mutableListOf(legalAttack("a", "b")),
         )
 
-        val plan = JeffreyAttackRandomlyGoal.createPlan(session)
+        val objective = JeffreyAttackRandomlyGoal.createObjective(session)
 
-        assertNull(plan)
+        assertTrue(objective is JeffreyRandomAttackObjective)
+        assertEquals(-1, objective.getPhaseStrength(session))
     }
 
     @Test
-    fun `does not create plan when no legal attacks are available`() {
+    fun `does not create objective when no legal attacks are available`() {
         val session = testSession(
             phase = TurnPhase.Attack,
             legalAttacks = mutableListOf(),
         )
 
-        val plan = JeffreyAttackRandomlyGoal.createPlan(session)
+        val objective = JeffreyAttackRandomlyGoal.createObjective(session)
 
-        assertNull(plan)
+        assertNull(objective)
     }
 
     @Test
-    fun `random attack plan emits attack action from legal candidates`() {
+    fun `random attack objective emits attack action from legal candidates`() {
         val firstAttack = legalAttack("a", "b")
         val secondAttack = legalAttack("c", "d")
         val session = testSession(
@@ -60,9 +65,9 @@ class JeffreyAttackRandomlyGoalTest {
             nextActionIndex = 7,
             legalAttacks = mutableListOf(firstAttack, secondAttack),
         )
-        val plan = JeffreyRandomAttackPlan(candidateAttacks = listOf(firstAttack, secondAttack))
+        val objective = JeffreyRandomAttackObjective(candidateAttacks = listOf(firstAttack, secondAttack))
 
-        val action = plan.createAction(session, Random(1))
+        val action = objective.createAttackAction(session, Random(1))
 
         assertTrue(action is GameAction.AttackCountry)
         assertEquals(7, action.actionIndex)
@@ -75,28 +80,28 @@ class JeffreyAttackRandomlyGoalTest {
     }
 
     @Test
-    fun `random attack plan is infeasible when original candidates are no longer legal`() {
+    fun `random attack objective is not selectable when original candidates are no longer legal`() {
         val originalAttack = legalAttack("a", "b")
         val session = testSession(
             phase = TurnPhase.Attack,
             legalAttacks = mutableListOf(legalAttack("c", "d")),
         )
-        val plan = JeffreyRandomAttackPlan(candidateAttacks = listOf(originalAttack))
+        val objective = JeffreyRandomAttackObjective(candidateAttacks = listOf(originalAttack))
 
-        assertFalse(plan.isFeasible(session))
+        assertEquals(-1, objective.getPhaseStrength(session))
     }
 
     @Test
-    fun `random attack plan is infeasible after attack limit`() {
+    fun `random attack objective is not selectable after attack limit`() {
         val attack = legalAttack("a", "b")
         val session = testSession(
             phase = TurnPhase.Attack,
             attackActionsThisTurn = 3,
             legalAttacks = mutableListOf(attack),
         )
-        val plan = JeffreyRandomAttackPlan(candidateAttacks = listOf(attack))
+        val objective = JeffreyRandomAttackObjective(candidateAttacks = listOf(attack))
 
-        assertFalse(plan.isFeasible(session))
+        assertEquals(-1, objective.getPhaseStrength(session))
     }
 
     private fun testSession(

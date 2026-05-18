@@ -203,8 +203,8 @@ class JeffreyKillGoalTest {
     }
 
     @Test
-    fun `create plan returns null until kill planning is defined`() {
-        assertNull(JeffreyKillGoal.createPlan(testJeffreySession()))
+    fun `create objective returns null until kill objective is defined`() {
+        assertNull(JeffreyKillGoal.createObjective(testJeffreySession()))
     }
 
     private fun analyze(

@@ -8,7 +8,7 @@ import kotlin.test.*
 
 class JeffreyTradeCardsGoalTest {
     @Test
-    fun `creates strong trade plan during draft when tradeable cards are available`() {
+    fun `creates strong trade objective during draft when tradeable cards are available`() {
         val session = JeffreyAiSession(
             memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
@@ -18,18 +18,18 @@ class JeffreyTradeCardsGoalTest {
             ),
         )
 
-        val plan = JeffreyTradeCardsGoal.createPlan(session)
+        val objective = JeffreyTradeCardsGoal.createObjective(session)
 
-        assertTrue(plan is JeffreyTradeCardsPlan)
-        assertEquals(100, plan.strength)
-        val action = plan.createAction(session, Random(1))
+        assertTrue(objective is JeffreyTradeCardsObjective)
+        assertEquals(100, objective.getPhaseStrength(session))
+        val action = objective.createDraftAction(session, Random(1))
         assertTrue(action is GameAction.TradeCards)
         assertEquals(7, action.actionIndex)
         assertEquals(listOf("card-1", "card-2", "card-3"), action.cardIds)
     }
 
     @Test
-    fun `does not create trade plan without tradeable cards`() {
+    fun `does not create trade objective without tradeable cards`() {
         val session = JeffreyAiSession(
             memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
@@ -38,6 +38,6 @@ class JeffreyTradeCardsGoalTest {
             ),
         )
 
-        assertNull(JeffreyTradeCardsGoal.createPlan(session))
+        assertNull(JeffreyTradeCardsGoal.createObjective(session))
     }
 }

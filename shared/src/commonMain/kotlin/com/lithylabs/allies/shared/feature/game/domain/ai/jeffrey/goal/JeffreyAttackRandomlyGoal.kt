@@ -1,21 +1,17 @@
 package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
-import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.plan.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.objective.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
-import com.lithylabs.allies.shared.feature.game.domain.state.*
 
 /**
- * Goal to attack randomly when no more specific attack plan is available.
+ * Goal to attack randomly when no more specific attack objective is available.
  */
 data object JeffreyAttackRandomlyGoal : AiGoal<JeffreyAiSession> {
-    override fun createPlan(session: JeffreyAiSession): AiPlan<JeffreyAiSession>? {
+    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession>? {
         val context = session.context
-        return if (
-            context.phase == TurnPhase.Attack &&
-            context.legalAttacks.isNotEmpty()
-        ) {
-            JeffreyRandomAttackPlan(candidateAttacks = context.legalAttacks.toList())
+        return if (context.legalAttacks.isNotEmpty()) {
+            JeffreyRandomAttackObjective(candidateAttacks = context.legalAttacks.toList())
         } else {
             null
         }

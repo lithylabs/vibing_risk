@@ -1,7 +1,7 @@
 package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
-import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.plan.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.objective.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 
@@ -9,7 +9,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
  * Goal to place available draft troops without a more specific strategic target.
  */
 data object JeffreyDraftRandomlyGoal : AiGoal<JeffreyAiSession> {
-    override fun createPlan(session: JeffreyAiSession): AiPlan<JeffreyAiSession>? {
+    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession>? {
         val context = session.context
         val ownedCountries = context.ownedCountriesByPlayer[session.memory.playerId].orEmpty()
         return if (
@@ -17,7 +17,7 @@ data object JeffreyDraftRandomlyGoal : AiGoal<JeffreyAiSession> {
             context.draftTroopsRemaining > 0 &&
             ownedCountries.isNotEmpty()
         ) {
-            JeffreyRandomDraftPlan(
+            JeffreyRandomDraftObjective(
                 totalTroops = context.draftTroopsRemaining,
                 candidateCountries = ownedCountries,
             )

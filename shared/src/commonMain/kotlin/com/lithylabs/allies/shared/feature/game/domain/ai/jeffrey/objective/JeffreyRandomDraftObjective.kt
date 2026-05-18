@@ -1,27 +1,30 @@
-package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.plan
+package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.objective
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlin.math.*
 import kotlin.random.*
 
 /**
- * Plan to place draft troops randomly across a set of candidate countries.
+ * Objective to place draft troops randomly across a set of candidate countries.
  */
-class JeffreyRandomDraftPlan(
+class JeffreyRandomDraftObjective(
     val totalTroops: Int,
     val candidateCountries: List<String>,
-) : AiPlan<JeffreyAiSession> {
-    override val strength: Int = 0
+) : AiObjective<JeffreyAiSession> {
+    override val goal: AiGoal<JeffreyAiSession> = JeffreyDraftRandomlyGoal
+    override var status: AiObjectiveStatus = AiObjectiveStatus.Active
+    override var statusReason: String? = null
 
     private val maxTroopsPerCountry: Int
     private var troopsPlaced: Int = 0
     private val draftedTroopsByCountry: MutableMap<String, Int> = mutableMapOf()
 
     init {
-        require(totalTroops > 0) { "RandomDraftPlan requires at least one troop." }
-        require(candidateCountries.isNotEmpty()) { "RandomDraftPlan requires at least one candidate country." }
+        require(totalTroops > 0) { "RandomDraftObjective requires at least one troop." }
+        require(candidateCountries.isNotEmpty()) { "RandomDraftObjective requires at least one candidate country." }
 
         maxTroopsPerCountry = max(
             MIN_TROOPS_PER_COUNTRY,
@@ -29,15 +32,32 @@ class JeffreyRandomDraftPlan(
         )
     }
 
-    override fun isFeasible(session: JeffreyAiSession): Boolean {
+    override fun getPhaseStrength(session: JeffreyAiSession): Int {
         val context = session.context
-        return context.phase == TurnPhase.Draft &&
+        return if (
+            status == AiObjectiveStatus.Active &&
+            context.phase == TurnPhase.Draft &&
             context.draftTroopsRemaining > 0 &&
             troopsPlaced < totalTroops &&
             availableCandidates(session).isNotEmpty()
+        ) {
+            0
+        } else {
+            -1
+        }
     }
 
-    override fun createAction(
+    override fun evaluate(
+        session: JeffreyAiSession,
+        lastAction: GameAction,
+    ): AiObjectiveEvaluation =
+        if (status == AiObjectiveStatus.Active && getPhaseStrength(session) < 0) {
+            AiObjectiveEvaluation(AiObjectiveStatus.Success, "random draft objective no longer has draft work")
+        } else {
+            AiObjectiveEvaluation(status, statusReason)
+        }
+
+    override fun createDraftAction(
         session: JeffreyAiSession,
         random: Random,
     ): GameAction {
@@ -55,7 +75,7 @@ class JeffreyRandomDraftPlan(
     }
 
     /**
-     * Returns countries that are still valid targets under this plan.
+     * Returns countries that are still valid targets under this objective.
      */
     private fun availableCandidates(session: JeffreyAiSession): List<String> {
         val ownedCountries = session.context.ownedCountriesByPlayer[session.memory.playerId].orEmpty()

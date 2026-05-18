@@ -52,7 +52,7 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
             ?.singleOrNull()
     }
 
-    override fun createPlan(session: JeffreyAiSession): AiPlan<JeffreyAiSession>? = null
+    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession>? = null
 
     /**
      * Returns the countries required to eliminate each opponent.

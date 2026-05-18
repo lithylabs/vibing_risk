@@ -9,31 +9,50 @@ import kotlin.random.*
  * Goal to trade cards before drafting when a tradeable set is available.
  */
 data object JeffreyTradeCardsGoal : AiGoal<JeffreyAiSession> {
-    override fun createPlan(session: JeffreyAiSession): AiPlan<JeffreyAiSession>? =
+    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession>? =
         if (
             session.context.phase == TurnPhase.Draft &&
             session.context.tradeableCardIds.isNotEmpty()
         ) {
-            JeffreyTradeCardsPlan(cardIds = session.context.tradeableCardIds.toList())
+            JeffreyTradeCardsObjective(cardIds = session.context.tradeableCardIds.toList())
         } else {
             null
         }
 }
 
-class JeffreyTradeCardsPlan(
+class JeffreyTradeCardsObjective(
     private val cardIds: List<String>,
-) : AiPlan<JeffreyAiSession> {
-    override val strength: Int = 100
+) : AiObjective<JeffreyAiSession> {
+    override val goal: AiGoal<JeffreyAiSession> = JeffreyTradeCardsGoal
+    override var status: AiObjectiveStatus = AiObjectiveStatus.Active
+    override var statusReason: String? = null
 
     init {
-        require(cardIds.size == 3) { "TradeCardsPlan requires exactly three cards." }
+        require(cardIds.size == 3) { "TradeCardsObjective requires exactly three cards." }
     }
 
-    override fun isFeasible(session: JeffreyAiSession): Boolean =
-        session.context.phase == TurnPhase.Draft &&
+    override fun getPhaseStrength(session: JeffreyAiSession): Int =
+        if (
+            status == AiObjectiveStatus.Active &&
+            session.context.phase == TurnPhase.Draft &&
             session.context.tradeableCardIds.containsAll(cardIds)
+        ) {
+            100
+        } else {
+            -1
+        }
 
-    override fun createAction(
+    override fun evaluate(
+        session: JeffreyAiSession,
+        lastAction: GameAction,
+    ): AiObjectiveEvaluation =
+        if (lastAction is GameAction.TradeCards && lastAction.cardIds.toSet() == cardIds.toSet()) {
+            AiObjectiveEvaluation(AiObjectiveStatus.Success, "traded selected card set")
+        } else {
+            AiObjectiveEvaluation(status, statusReason)
+        }
+
+    override fun createDraftAction(
         session: JeffreyAiSession,
         random: Random,
     ): GameAction =

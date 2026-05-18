@@ -4,9 +4,10 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 
 interface AiSession {
     val memory: AiMemory
+    val phase: TurnPhase
 
     /**
-     * Creates the action to use when no plan can act from the current session.
+     * Creates the action to use when no objective can act from the current session.
      */
     fun endPhaseAction(): GameAction
 }
