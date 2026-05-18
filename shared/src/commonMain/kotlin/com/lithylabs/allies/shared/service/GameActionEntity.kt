@@ -14,5 +14,5 @@ fun GameAction.toEntity(gameId: String): GameActionEntity =
     GameActionEntity(
         gameId = gameId,
         actionIndex = actionIndex,
-        action = this,
+        action = withoutComment(),
     )

@@ -66,6 +66,44 @@ class GameLogicTest {
     }
 
     @Test
+    fun `action entity strips local action comment`() {
+        val action = GameAction.AdjustDraftTroops(
+            actionIndex = 1,
+            country = "a",
+            numberTroops = 1,
+            comment = "AI draft reason",
+        )
+
+        val entity = action.toEntity(gameId = "game-1")
+
+        assertNull(entity.action.comment)
+    }
+
+    @Test
+    fun `resolved attack preserves local action comment`() {
+        val gameState = testGameState(
+            actions = listOf(GameAction.EndDraft(actionIndex = 0)),
+            startingResources = 0,
+        )
+        val action = GameAction.AttackCountry(
+            actionIndex = gameState.nextActionIndex,
+            attackerCountry = "a",
+            defenderCountry = "b",
+            comment = "AI attack reason",
+        )
+
+        val applied = GameLogic.applyAction(
+            gameState = gameState,
+            mapConfig = testMapConfig(),
+            action = action,
+            random = Random(1),
+            previousAction = GameAction.EndDraft(actionIndex = 0),
+        )
+
+        assertEquals("AI attack reason", applied.action.comment)
+    }
+
+    @Test
     fun `initial troops per player follows classic Risk player count table`() {
         assertEquals(40, GameLogic.initialTroopsPerPlayer(2))
         assertEquals(35, GameLogic.initialTroopsPerPlayer(3))

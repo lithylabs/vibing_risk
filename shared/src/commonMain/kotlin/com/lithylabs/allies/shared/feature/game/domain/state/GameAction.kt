@@ -6,11 +6,13 @@ import kotlinx.serialization.*
 sealed interface GameAction {
     val actionIndex: Int
     val playerId: String
+    val comment: String?
 
     @Serializable
     data class StartGame(
         override val actionIndex: Int,
         override val playerId: String = "0",
+        override val comment: String? = null,
     ) : GameAction {
         override fun toString(): String =
             gameActionToString(actionIndex, actionTypeName())
@@ -22,6 +24,7 @@ sealed interface GameAction {
         val country: String,
         val numberTroops: Int,
         override val playerId: String = "0",
+        override val comment: String? = null,
     ) : GameAction {
         override fun toString(): String =
             gameActionToString(actionIndex, actionTypeName())
@@ -33,6 +36,7 @@ sealed interface GameAction {
         val sourceCountry: String,
         val targetCountry: String,
         override val playerId: String = "0",
+        override val comment: String? = null,
     ) : GameAction {
         override fun toString(): String =
             gameActionToString(actionIndex, actionTypeName())
@@ -57,6 +61,7 @@ sealed interface GameAction {
         val conquestCards: List<String> = emptyList(),
         val resumedDraft: Boolean = false,
         override val playerId: String = "0",
+        override val comment: String? = null,
     ) : GameAction {
         override fun toString(): String =
             gameActionToString(actionIndex, actionTypeName())
@@ -70,6 +75,7 @@ sealed interface GameAction {
         val remainingTroops: Int,
         val movedTroops: Int,
         override val playerId: String = "0",
+        override val comment: String? = null,
     ) : GameAction {
         override fun toString(): String =
             gameActionToString(actionIndex, actionTypeName())
@@ -81,6 +87,7 @@ sealed interface GameAction {
         val sourceCountry: String,
         val targetCountry: String,
         override val playerId: String = "0",
+        override val comment: String? = null,
     ) : GameAction {
         override fun toString(): String =
             gameActionToString(actionIndex, actionTypeName())
@@ -90,6 +97,7 @@ sealed interface GameAction {
     data class CancelFortify(
         override val actionIndex: Int,
         override val playerId: String = "0",
+        override val comment: String? = null,
     ) : GameAction {
         override fun toString(): String =
             gameActionToString(actionIndex, actionTypeName())
@@ -102,6 +110,7 @@ sealed interface GameAction {
         val targetCountry: String,
         val numberTroops: Int = 1,
         override val playerId: String = "0",
+        override val comment: String? = null,
     ) : GameAction {
         override fun toString(): String =
             gameActionToString(actionIndex, actionTypeName())
@@ -113,6 +122,7 @@ sealed interface GameAction {
         val cardIds: List<String>,
         val troopBonus: Int = 0,
         override val playerId: String = "0",
+        override val comment: String? = null,
     ) : GameAction {
         override fun toString(): String =
             gameActionToString(actionIndex, actionTypeName())
@@ -122,6 +132,7 @@ sealed interface GameAction {
     data class EndDraft(
         override val actionIndex: Int,
         override val playerId: String = "0",
+        override val comment: String? = null,
     ) : GameAction {
         override fun toString(): String =
             gameActionToString(actionIndex, actionTypeName())
@@ -131,6 +142,7 @@ sealed interface GameAction {
     data class EndAttack(
         override val actionIndex: Int,
         override val playerId: String = "0",
+        override val comment: String? = null,
     ) : GameAction {
         override fun toString(): String =
             gameActionToString(actionIndex, actionTypeName())
@@ -142,6 +154,7 @@ sealed interface GameAction {
         override val playerId: String = "0",
         val nextPlayerId: String = playerId,
         val awardedCardId: String? = null,
+        override val comment: String? = null,
     ) : GameAction {
         override fun toString(): String =
             gameActionToString(actionIndex, actionTypeName())
@@ -185,4 +198,19 @@ fun GameAction.withPlayerId(
     is GameAction.EndDraft -> copy(playerId = playerId)
     is GameAction.EndAttack -> copy(playerId = playerId)
     is GameAction.EndTurn -> copy(playerId = playerId)
+}
+
+fun GameAction.withoutComment(): GameAction = when (this) {
+    is GameAction.StartGame -> copy(comment = null)
+    is GameAction.AdjustDraftTroops -> copy(comment = null)
+    is GameAction.TargetCountry -> copy(comment = null)
+    is GameAction.AttackCountry -> copy(comment = null)
+    is GameAction.AdjustAttackMove -> copy(comment = null)
+    is GameAction.TargetFortifyCountry -> copy(comment = null)
+    is GameAction.CancelFortify -> copy(comment = null)
+    is GameAction.FortifyCountry -> copy(comment = null)
+    is GameAction.TradeCards -> copy(comment = null)
+    is GameAction.EndDraft -> copy(comment = null)
+    is GameAction.EndAttack -> copy(comment = null)
+    is GameAction.EndTurn -> copy(comment = null)
 }
