@@ -16,6 +16,7 @@ class JeffreyAiContext(
     val legalAttacks: MutableList<AiLegalAttack> = mutableListOf(),
     val continentClaims: MutableList<JeffreyContinentClaim> = mutableListOf(),
     var pickedContinentClaim: JeffreyContinentClaim? = null,
+    var pickedContinentCountryIds: Set<String> = emptySet(),
     val killPathsByStartCountry: MutableMap<String, MutableList<JeffreyKillPath>> = mutableMapOf(),
     var pickedKillPath: JeffreyKillPath? = null,
     var pickedKillCandidate: JeffreyKillCandidate? = null,

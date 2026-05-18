@@ -45,6 +45,7 @@ class JeffreyContinentGoalTest {
             session.context.continentClaims,
         )
         assertEquals(session.context.continentClaims.single(), session.context.pickedContinentClaim)
+        assertEquals(setOf("a", "b", "c", "d"), session.context.pickedContinentCountryIds)
     }
 
     @Test
@@ -100,6 +101,7 @@ class JeffreyContinentGoalTest {
         )
 
         assertNull(session.context.pickedContinentClaim)
+        assertEquals(emptySet(), session.context.pickedContinentCountryIds)
         assertTrue(session.context.continentClaims.none { claim -> claim.playerId == "0" })
     }
 
@@ -108,6 +110,29 @@ class JeffreyContinentGoalTest {
         val session = testJeffreySession()
 
         assertNull(JeffreyContinentGoal.createObjective(session))
+    }
+
+    @Test
+    fun `create objective returns non acting objective for picked continent claim`() {
+        val session = testJeffreySession()
+        session.context.pickedContinentClaim = JeffreyContinentClaim(
+            continentId = "north",
+            playerId = "0",
+            insideTroops = 8,
+            nearbyTroops = 0,
+            strength = 73,
+            isOwned = false,
+        )
+
+        val objective = JeffreyContinentGoal.createObjective(session)
+
+        assertNotNull(objective)
+        assertEquals("Continent north", objective.commentName)
+        assertEquals(-1, objective.getPhaseStrength(session))
+        assertEquals(
+            "selectedContinent=north, strength=73, insideTroops=8, nearbyTroops=0, isOwned=false",
+            objective.statusReason,
+        )
     }
 
     private fun testJeffreySession(): JeffreyAiSession =

@@ -27,6 +27,47 @@ class JeffreyGetCardGoalTest {
     }
 
     @Test
+    fun `prefers one troop target inside picked continent before outside target that needs less draft`() {
+        val session = testSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 1,
+            pickedContinentCountryIds = setOf("d"),
+            legalAttacks = mutableListOf(
+                legalAttack("a", "b", attackerTroops = 4, defenderTroops = 1),
+                legalAttack("c", "d", attackerTroops = 3, defenderTroops = 1),
+            ),
+        )
+
+        val objective = JeffreyGetCardGoal.createObjective(session)
+
+        assertTrue(objective is JeffreyGetCardObjective)
+        val action = objective.createDraftAction(session, Random(1))
+        assertTrue(action is GameAction.AdjustDraftTroops)
+        assertEquals("c", action.country)
+        assertEquals(1, action.numberTroops)
+    }
+
+    @Test
+    fun `prefers one troop target before two troop target even when two troop target is inside picked continent`() {
+        val session = testSession(
+            phase = TurnPhase.Attack,
+            pickedContinentCountryIds = setOf("d"),
+            legalAttacks = mutableListOf(
+                legalAttack("a", "b", attackerTroops = 4, defenderTroops = 1),
+                legalAttack("c", "d", attackerTroops = 6, defenderTroops = 2),
+            ),
+        )
+
+        val objective = JeffreyGetCardGoal.createObjective(session)
+
+        assertTrue(objective is JeffreyGetCardObjective)
+        val action = objective.createAttackAction(session, Random(1))
+        assertTrue(action is GameAction.AttackCountry)
+        assertEquals("a", action.attackerCountry)
+        assertEquals("b", action.defenderCountry)
+    }
+
+    @Test
     fun `draft action places all needed troops for selected one troop target`() {
         val session = testSession(
             phase = TurnPhase.Draft,
@@ -82,6 +123,7 @@ class JeffreyGetCardGoalTest {
     private fun testSession(
         phase: TurnPhase,
         draftTroopsRemaining: Int = 0,
+        pickedContinentCountryIds: Set<String> = emptySet(),
         legalAttacks: MutableList<AiLegalAttack>,
     ): JeffreyAiSession =
         JeffreyAiSession(
@@ -91,6 +133,7 @@ class JeffreyGetCardGoalTest {
                 nextActionIndex = 7,
                 draftTroopsRemaining = draftTroopsRemaining,
                 legalAttacks = legalAttacks,
+                pickedContinentCountryIds = pickedContinentCountryIds,
             ),
         )
 

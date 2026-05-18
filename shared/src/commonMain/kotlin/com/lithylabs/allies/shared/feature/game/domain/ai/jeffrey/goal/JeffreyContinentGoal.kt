@@ -29,12 +29,22 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
 
         session.context.continentClaims.clear()
         session.context.continentClaims.addAll(claims)
-        session.context.pickedContinentClaim = claims
+        val pickedClaim = claims
             .filter { claim -> claim.playerId == session.memory.playerId }
             .maxByOrNull { claim -> claim.strength }
+        session.context.pickedContinentClaim = pickedClaim
+        session.context.pickedContinentCountryIds = pickedClaim
+            ?.let { claim ->
+                mapConfig.continents
+                    .firstOrNull { continent -> continent.id == claim.continentId }
+                    ?.countryIds
+                    ?.toSet()
+            }
+            ?: emptySet()
     }
 
-    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession>? = null
+    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession>? =
+        session.context.pickedContinentClaim?.let(::JeffreyContinentObjective)
 
     /**
      * Builds continent claims for players with enough presence to matter.
@@ -137,4 +147,16 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
     private const val NO_CLAIM_STRENGTH = 0
     private const val NEARBY_TROOP_WEIGHT = 0.5
     private const val NEARBY_COUNTRY_DISTANCE = 2
+}
+
+class JeffreyContinentObjective(
+    claim: JeffreyContinentClaim,
+) : AiObjective<JeffreyAiSession> {
+    override val goal: AiGoal<JeffreyAiSession> = JeffreyContinentGoal
+    override var status: AiObjectiveStatus = AiObjectiveStatus.Active
+    override var statusReason: String? =
+        "selectedContinent=${claim.continentId}, strength=${claim.strength}, insideTroops=${claim.insideTroops}, nearbyTroops=${claim.nearbyTroops}, isOwned=${claim.isOwned}"
+    override val commentName: String = "Continent ${claim.continentId}"
+
+    override fun getPhaseStrength(session: JeffreyAiSession): Int = -1
 }

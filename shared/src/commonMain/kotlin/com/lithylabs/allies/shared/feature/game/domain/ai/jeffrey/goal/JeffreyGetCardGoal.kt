@@ -30,13 +30,15 @@ data object JeffreyGetCardGoal : AiGoal<JeffreyAiSession> {
                     defenderTroops = attack.defenderTroops,
                     attackerTroops = attack.attackerTroops,
                     requiredAttackerTroops = requiredAttackerTroops(attack.defenderTroops),
+                    isInsidePickedContinent = attack.defenderCountry in session.context.pickedContinentCountryIds,
                 )
             }
             .filter { target -> target.draftNeeded <= draftTroopsRemaining }
             .sortedWith(
                 compareBy<JeffreyGetCardTarget>(
-                    JeffreyGetCardTarget::draftNeeded,
                     JeffreyGetCardTarget::defenderTroops,
+                    { target -> !target.isInsidePickedContinent },
+                    JeffreyGetCardTarget::draftNeeded,
                     { target -> -target.attackerTroops },
                 )
             )
@@ -61,6 +63,7 @@ data class JeffreyGetCardTarget(
     val defenderTroops: Int,
     val attackerTroops: Int,
     val requiredAttackerTroops: Int,
+    val isInsidePickedContinent: Boolean = false,
 ) {
     val draftNeeded: Int =
         (requiredAttackerTroops - attackerTroops).coerceAtLeast(0)
@@ -76,7 +79,7 @@ class JeffreyGetCardObjective(
         "GetCard ${target.attackerCountry} -> ${target.defenderCountry}"
 
     override fun commentReason(session: JeffreyAiSession): String =
-        "defenderTroops=${target.defenderTroops}, requiredAttackers=${target.requiredAttackerTroops}, draftNeeded=${draftNeeded(session)}"
+        "defenderTroops=${target.defenderTroops}, insidePickedContinent=${target.isInsidePickedContinent}, requiredAttackers=${target.requiredAttackerTroops}, draftNeeded=${draftNeeded(session)}"
 
     override fun getPhaseStrength(session: JeffreyAiSession): Int =
         if (status != AiObjectiveStatus.Active) {
