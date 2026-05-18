@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.*
+import com.lithylabs.allies.compose.screens.game.*
 import com.lithylabs.allies.compose.screens.game.map.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
@@ -21,6 +22,7 @@ internal fun ActionLogOverlay(
     sessionPlayerId: String,
     currentPlayerId: String,
     playerById: Map<String, PlayerView>,
+    playbackSpeed: PlaybackSpeed,
     displayedActionIndex: Int,
     latestActionIndex: Int,
     lastViewedActionIndex: Int,
@@ -29,6 +31,7 @@ internal fun ActionLogOverlay(
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
     onReplayLatest: () -> Unit,
+    onPlaybackSpeedChange: (PlaybackSpeed) -> Unit,
     onSkipLatest: () -> Unit,
     onActionSelected: (Int) -> Unit,
 ) {
@@ -60,7 +63,7 @@ internal fun ActionLogOverlay(
             modifier = Modifier,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
@@ -71,56 +74,79 @@ internal fun ActionLogOverlay(
                         ),
                         shape = MaterialTheme.shapes.extraSmall,
                     )
-                    .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 val headerTextColor = playerTextColor(
                     playerId = currentPlayerId,
                     playerById = playerById,
                     fallback = MaterialTheme.colorScheme.onPrimary,
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "History",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = headerTextColor,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onBack,
+                            enabled = displayedActionIndex > firstActionIndex,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back one action",
+                                tint = headerTextColor,
+                            )
+                        }
+                        IconButton(
+                            onClick = onReplayLatest,
+                            enabled = displayedActionIndex < latestActionIndex,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = "Replay to latest",
+                                tint = headerTextColor,
+                            )
+                        }
+                        TextButton(
+                            onClick = { onPlaybackSpeedChange(playbackSpeed.next()) },
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = headerTextColor,
+                                disabledContentColor = headerTextColor.copy(alpha = 0.38f),
+                            ),
+                        ) {
+                            Text(
+                                text = playbackSpeed.shortLabel(),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                        IconButton(
+                            onClick = onSkipLatest,
+                            enabled = displayedActionIndex < latestActionIndex,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SkipNext,
+                                contentDescription = "Skip to latest",
+                                tint = headerTextColor,
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = if (currentPlayerId == sessionPlayerId) {
                         "You"
                     } else {
                         playerName(currentPlayerId, playerById)
                     },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = headerTextColor,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = headerTextColor.copy(alpha = 0.9f),
                 )
-                Row {
-                    IconButton(
-                        onClick = onBack,
-                        enabled = displayedActionIndex > firstActionIndex,
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back one action",
-                            tint = headerTextColor,
-                        )
-                    }
-                    IconButton(
-                        onClick = onReplayLatest,
-                        enabled = displayedActionIndex < latestActionIndex,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = "Replay to latest",
-                            tint = headerTextColor,
-                        )
-                    }
-                    IconButton(
-                        onClick = onSkipLatest,
-                        enabled = displayedActionIndex < latestActionIndex,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.SkipNext,
-                            contentDescription = "Skip to latest",
-                            tint = headerTextColor,
-                        )
-                    }
-                }
             }
             LazyColumn(
                 modifier = Modifier
@@ -206,6 +232,17 @@ private fun describeAction(
         is GameAction.EndTurn -> turnLabel(action.nextPlayerId, sessionPlayerId, playerById)
     }
 }
+
+private fun PlaybackSpeed.next(): PlaybackSpeed =
+    PlaybackSpeed.entries[(ordinal + 1) % PlaybackSpeed.entries.size]
+
+private fun PlaybackSpeed.shortLabel(): String =
+    when (this) {
+        PlaybackSpeed.Slow -> "0.5x"
+        PlaybackSpeed.Normal -> "1x"
+        PlaybackSpeed.Fast -> "2x"
+        PlaybackSpeed.Zippy -> "10x"
+    }
 
 private fun GameAction.isHiddenInActionLog(): Boolean =
     this is GameAction.TargetCountry || this is GameAction.TargetFortifyCountry

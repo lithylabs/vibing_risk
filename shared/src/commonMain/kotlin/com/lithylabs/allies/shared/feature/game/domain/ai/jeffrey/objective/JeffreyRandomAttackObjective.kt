@@ -15,6 +15,10 @@ class JeffreyRandomAttackObjective(
     override val goal: AiGoal<JeffreyAiSession> = JeffreyAttackRandomlyGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
     override var statusReason: String? = null
+    override val commentName: String = "RandomAttack"
+
+    override fun commentReason(session: JeffreyAiSession): String =
+        "fallback attack objective, availableAttacks=${availableAttacks(session).size}"
 
     init {
         require(candidateAttacks.isNotEmpty()) { "RandomAttackObjective requires at least one candidate attack." }

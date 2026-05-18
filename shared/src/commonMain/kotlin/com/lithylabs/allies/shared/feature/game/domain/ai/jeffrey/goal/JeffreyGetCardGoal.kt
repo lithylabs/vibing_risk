@@ -72,6 +72,11 @@ class JeffreyGetCardObjective(
     override val goal: AiGoal<JeffreyAiSession> = JeffreyGetCardGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
     override var statusReason: String? = null
+    override val commentName: String =
+        "GetCard ${target.attackerCountry} -> ${target.defenderCountry}"
+
+    override fun commentReason(session: JeffreyAiSession): String =
+        "defenderTroops=${target.defenderTroops}, requiredAttackers=${target.requiredAttackerTroops}, draftNeeded=${draftNeeded(session)}"
 
     override fun getPhaseStrength(session: JeffreyAiSession): Int =
         if (status != AiObjectiveStatus.Active) {

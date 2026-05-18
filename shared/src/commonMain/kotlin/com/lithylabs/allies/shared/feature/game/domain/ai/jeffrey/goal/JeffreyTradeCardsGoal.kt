@@ -26,6 +26,10 @@ class JeffreyTradeCardsObjective(
     override val goal: AiGoal<JeffreyAiSession> = JeffreyTradeCardsGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
     override var statusReason: String? = null
+    override val commentName: String = "TradeCards"
+
+    override fun commentReason(session: JeffreyAiSession): String =
+        "tradeable set available"
 
     init {
         require(cardIds.size == 3) { "TradeCardsObjective requires exactly three cards." }

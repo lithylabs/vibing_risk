@@ -200,6 +200,21 @@ fun GameAction.withPlayerId(
     is GameAction.EndTurn -> copy(playerId = playerId)
 }
 
+fun GameAction.withComment(comment: String): GameAction = when (this) {
+    is GameAction.StartGame -> copy(comment = comment)
+    is GameAction.AdjustDraftTroops -> copy(comment = comment)
+    is GameAction.TargetCountry -> copy(comment = comment)
+    is GameAction.AttackCountry -> copy(comment = comment)
+    is GameAction.AdjustAttackMove -> copy(comment = comment)
+    is GameAction.TargetFortifyCountry -> copy(comment = comment)
+    is GameAction.CancelFortify -> copy(comment = comment)
+    is GameAction.FortifyCountry -> copy(comment = comment)
+    is GameAction.TradeCards -> copy(comment = comment)
+    is GameAction.EndDraft -> copy(comment = comment)
+    is GameAction.EndAttack -> copy(comment = comment)
+    is GameAction.EndTurn -> copy(comment = comment)
+}
+
 fun GameAction.withoutComment(): GameAction = when (this) {
     is GameAction.StartGame -> copy(comment = null)
     is GameAction.AdjustDraftTroops -> copy(comment = null)

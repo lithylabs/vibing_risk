@@ -56,12 +56,12 @@ class JeffreyKillPath(
     val currentCountryId: String
         get() = attackedCountry.countryId
 
-    val attackedCountryIdsKey: String =
-        if (previousPath == null) {
-            attackedCountry.countryId
-        } else {
-            "${previousPath.attackedCountryIdsKey},${attackedCountry.countryId}"
-        }
+    val attackedCountryIdsKey: String by lazy {
+        attackedCountries
+            .map(AttackedCountry::countryId)
+            .sorted()
+            .joinToString(",")
+    }
 
     val killedPlayerIds: Set<String> by lazy {
         val killedPlayerIds = previousPath?.killedPlayerIds?.toMutableSet() ?: mutableSetOf()

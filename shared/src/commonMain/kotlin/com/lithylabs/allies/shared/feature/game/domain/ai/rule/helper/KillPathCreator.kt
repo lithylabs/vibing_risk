@@ -61,6 +61,7 @@ class KillPathCreator {
                 if (completedIds.size == countriesForCompletion.size) {
                     break
                 }
+                continue
             }
 
             expandedPaths(

@@ -16,7 +16,7 @@ internal fun PlayerSummaryOverlay(
     Surface(
         modifier = modifier
             .padding(12.dp)
-            .widthIn(min = 220.dp, max = 260.dp),
+            .widthIn(min = 260.dp, max = 300.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.small,

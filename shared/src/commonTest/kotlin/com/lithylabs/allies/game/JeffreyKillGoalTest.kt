@@ -203,6 +203,37 @@ class JeffreyKillGoalTest {
     }
 
     @Test
+    fun `does not expand completed kill paths through unrelated countries`() {
+        val session = testJeffreySession()
+        val mapConfig = completedKillWithExtraCountriesMapConfig()
+        val gameState = killPathGameState(
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 10),
+                "b" to CountryState(ownerId = "1", troopCount = 1),
+                "c" to CountryState(ownerId = "1", troopCount = 1),
+                "d" to CountryState(ownerId = "2", troopCount = 1),
+                "e" to CountryState(ownerId = "2", troopCount = 1),
+            ),
+        )
+
+        analyze(
+            session = session,
+            gameState = gameState,
+            mapConfig = mapConfig,
+        )
+
+        val completedKillPaths = session.context.allKillPaths()
+            .filter { path -> "1" in path.killedPlayerIds }
+
+        assertTrue(completedKillPaths.isNotEmpty())
+        assertTrue(
+            completedKillPaths.all { path ->
+                path.attackedCountries.map(AttackedCountry::countryId).toSet() == setOf("b", "c")
+            }
+        )
+    }
+
+    @Test
     fun `create objective returns null until kill objective is defined`() {
         assertNull(JeffreyKillGoal.createObjective(testJeffreySession()))
     }
@@ -296,6 +327,19 @@ class JeffreyKillGoalTest {
                 MapCountryConfig(id = "e", name = "E", path = "", connectedCountries = listOf("b", "c")),
                 MapCountryConfig(id = "c", name = "C", path = "", connectedCountries = listOf("e", "d")),
                 MapCountryConfig(id = "d", name = "D", path = "", connectedCountries = listOf("c")),
+            ),
+        )
+
+    private fun completedKillWithExtraCountriesMapConfig(): MapConfig =
+        MapConfig(
+            width = 100.0,
+            height = 100.0,
+            countries = listOf(
+                MapCountryConfig(id = "a", name = "A", path = "", connectedCountries = listOf("b")),
+                MapCountryConfig(id = "b", name = "B", path = "", connectedCountries = listOf("a", "c")),
+                MapCountryConfig(id = "c", name = "C", path = "", connectedCountries = listOf("b", "d", "e")),
+                MapCountryConfig(id = "d", name = "D", path = "", connectedCountries = listOf("c", "e")),
+                MapCountryConfig(id = "e", name = "E", path = "", connectedCountries = listOf("c", "d")),
             ),
         )
 }

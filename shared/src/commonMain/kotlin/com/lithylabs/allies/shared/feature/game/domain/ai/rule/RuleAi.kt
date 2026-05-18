@@ -155,14 +155,47 @@ open class RuleAi<Session: AiSession>(
      * Creates an action from the strongest objective for the current phase.
      */
     private fun createObjectiveAction(): GameAction {
-        val selectedObjective = objectives.maxByOrNull { objective -> objective.getPhaseStrength(session) }
+        val rankedObjectives = objectives
+            .map { objective -> objective to objective.getPhaseStrength(session) }
+            .sortedByDescending { (_, strength) -> strength }
+        val selectedObjective = rankedObjectives.firstOrNull()?.first
             ?: return endPhase()
-        if (selectedObjective.getPhaseStrength(session) < 0) {
+        if (rankedObjectives.first().second < 0) {
             return endPhase()
         }
 
-        return selectedObjective.createPhaseAction()
+        val action = selectedObjective.createPhaseAction()
+        return action.withComment(
+            buildActionComment(
+                action = action,
+                selectedObjective = selectedObjective,
+                rankedObjectives = rankedObjectives,
+            )
+        )
     }
+
+    private fun buildActionComment(
+        action: GameAction,
+        selectedObjective: AiObjective<Session>,
+        rankedObjectives: List<Pair<AiObjective<Session>, Int>>,
+    ): String =
+        buildString {
+            appendLine("Phase: ${session.phase}")
+            appendLine("Selected: ${selectedObjective.commentName}")
+            selectedObjective.commentReason(session)
+                ?.takeIf(String::isNotBlank)
+                ?.let { reason -> appendLine("Reason: $reason") }
+            appendLine("Action: ${action.actionTypeName()}")
+            appendLine()
+            appendLine("Objectives:")
+            rankedObjectives.forEachIndexed { index, (objective, strength) ->
+                append("${index + 1}. ${objective.commentName} | ${objective.status} | $strength")
+                objective.statusReason
+                    ?.takeIf(String::isNotBlank)
+                    ?.let { reason -> append(" | $reason") }
+                appendLine()
+            }
+        }.trimEnd()
 
     private fun AiObjective<Session>.createPhaseAction(): GameAction =
         when (session.phase) {

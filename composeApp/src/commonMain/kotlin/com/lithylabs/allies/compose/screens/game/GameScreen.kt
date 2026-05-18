@@ -42,6 +42,13 @@ fun GameScreen(
     val playbackSpeed = sessionState.playbackSpeed
     val displayedActions = sessionState.allActionsReference
         .filter { action -> action.actionIndex <= sessionState.displayedActionIndex }
+    val displayedAction = sessionState.allActionsReference
+        .firstOrNull { action -> action.actionIndex == sessionState.displayedActionIndex }
+    val displayedActionPlayer = displayedAction?.let { action -> displayedView.playerById[action.playerId] }
+    val displayedActionPlayerName = displayedActionPlayer?.name
+        ?: displayedAction?.playerId?.let(::playerLabel)
+        ?: ""
+    val displayedActionIsAi = displayedActionPlayer?.controller?.isAi() == true
     val localPlayerId = sessionState.playerId
     val displayState = currentState
         .withPendingConqueredTroopMovePreview(displayedActions, mapState)
@@ -287,6 +294,8 @@ fun GameScreen(
             .fillMaxSize()
             .background(Color(0xFFE6E8EB))
     ) {
+        val rightRailWidth = 300.dp
+        val edgePadding = 12.dp
         KubrikoViewport(
             modifier = Modifier.fillMaxSize(),
             kubriko = kubriko,
@@ -296,29 +305,83 @@ fun GameScreen(
             playerId = sessionState.playerId,
             latestActionIndex = sessionState.latestActionIndex,
         )
-        TurnOverlay(
-            currentState = currentState,
-            playerColor = currentPlayerColor,
-            textColor = currentPlayerTextColor,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(end = rightRailWidth + edgePadding * 2),
+        ) {
+            TurnOverlay(
+                currentState = currentState,
+                playerColor = currentPlayerColor,
+                textColor = currentPlayerTextColor,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+            CardButton(
+                cardCount = currentPlayerCards.size,
+                hasValidTrade = hasValidCardTrade,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 76.dp, end = edgePadding),
+                onClick = { showCardsDialog = true },
+            )
+            ZoomControls(
+                onZoomIn = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_IN_FACTOR) },
+                onZoomOut = {
+                    val currentScaleFactor = viewportManager.scaleFactor.value.horizontal
+                    viewportManager.setScaleFactor(
+                        max(
+                            currentScaleFactor * GameViewportConfig.ZOOM_OUT_FACTOR,
+                            minimumUserScaleFactor,
+                        )
+                    )
+                },
+                modifier = Modifier.padding(end = edgePadding),
+            )
+            if (inputEnabled) {
+                PhaseActionWidget(
+                    currentState = currentState,
+                    mapState = mapState,
+                    mapConfig = worldMap,
+                    playerColor = currentPlayerColor,
+                    playerDarkColor = currentPlayerDarkColor,
+                    playerTextColor = currentPlayerTextColor,
+                    troopSlider = hudState.troopSlider,
+                    combatOverlay = hudState.combatOverlay,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    onPhaseTransition = ::requestPhaseTransition,
+                    onTroopSliderChange = hudController::changeTroopSlider,
+                    onAttack = hudController::attackSelectedTarget,
+                    onSubmitAttackMove = hudController::submitAttackMove,
+                    onFortify = hudController::submitFortify,
+                    onCancelFortify = hudController::cancelFortify,
+                    onEndTurn = hudController::endPhase,
+                )
+            } else if (displayedActionIsAi) {
+                AiActionCommentWindow(
+                    playerName = displayedActionPlayerName,
+                    comment = displayedAction.comment,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+        }
         Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(12.dp)
-                .widthIn(min = 260.dp, max = 300.dp),
+                .align(Alignment.CenterEnd)
+                .padding(edgePadding)
+                .width(rightRailWidth),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PlaybackSpeedHeader(
-                playbackSpeed = playbackSpeed,
+            PlayerSummaryOverlay(
+                summaries = playerSummaries(displayedView, currentState),
+                currentPlayerId = currentState.playerId,
                 modifier = Modifier.fillMaxWidth(),
-                onPlaybackSpeedChange = sessionController::setPlaybackSpeed,
             )
             ActionLogOverlay(
                 actions = sessionState.allActionsReference,
                 sessionPlayerId = sessionState.playerId,
                 currentPlayerId = currentState.playerId,
                 playerById = currentState.playerById,
+                playbackSpeed = playbackSpeed,
                 displayedActionIndex = sessionState.displayedActionIndex,
                 latestActionIndex = sessionState.latestActionIndex,
                 lastViewedActionIndex = sessionState.lastViewedActionIndex,
@@ -327,53 +390,9 @@ fun GameScreen(
                 modifier = Modifier.fillMaxWidth(),
                 onBack = sessionController::showPreviousAction,
                 onReplayLatest = sessionController::replayToLatest,
+                onPlaybackSpeedChange = sessionController::setPlaybackSpeed,
                 onSkipLatest = sessionController::skipToLatest,
                 onActionSelected = sessionController::showAction,
-            )
-        }
-        PlayerSummaryOverlay(
-            summaries = playerSummaries(displayedView, currentState),
-            currentPlayerId = currentState.playerId,
-            modifier = Modifier.align(Alignment.CenterEnd),
-        )
-        CardButton(
-            cardCount = currentPlayerCards.size,
-            hasValidTrade = hasValidCardTrade,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 76.dp, end = 12.dp),
-            onClick = { showCardsDialog = true },
-        )
-        ZoomControls(
-            onZoomIn = { viewportManager.multiplyScaleFactor(GameViewportConfig.ZOOM_IN_FACTOR) },
-            onZoomOut = {
-                val currentScaleFactor = viewportManager.scaleFactor.value.horizontal
-                viewportManager.setScaleFactor(
-                    max(
-                        currentScaleFactor * GameViewportConfig.ZOOM_OUT_FACTOR,
-                        minimumUserScaleFactor,
-                    )
-                )
-            },
-        )
-        if (inputEnabled) {
-            PhaseActionWidget(
-                currentState = currentState,
-                mapState = mapState,
-                mapConfig = worldMap,
-                playerColor = currentPlayerColor,
-                playerDarkColor = currentPlayerDarkColor,
-                playerTextColor = currentPlayerTextColor,
-                troopSlider = hudState.troopSlider,
-                combatOverlay = hudState.combatOverlay,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                onPhaseTransition = ::requestPhaseTransition,
-                onTroopSliderChange = hudController::changeTroopSlider,
-                onAttack = hudController::attackSelectedTarget,
-                onSubmitAttackMove = hudController::submitAttackMove,
-                onFortify = hudController::submitFortify,
-                onCancelFortify = hudController::cancelFortify,
-                onEndTurn = hudController::endPhase,
             )
         }
         outcomeOverlay?.let { state ->
@@ -497,54 +516,6 @@ fun GameScreen(
 
 private fun activePlayerIds(countries: Map<String, CountryView>): Set<String> =
     countries.values.map { it.ownerId }.toSet()
-
-@Composable
-private fun PlaybackSpeedHeader(
-    playbackSpeed: PlaybackSpeed,
-    modifier: Modifier = Modifier,
-    onPlaybackSpeedChange: (PlaybackSpeed) -> Unit,
-) {
-    Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = MaterialTheme.shapes.small,
-        tonalElevation = 2.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = "AI speed",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                PlaybackSpeed.entries.forEach { speed ->
-                    val selected = speed == playbackSpeed
-                    Text(
-                        text = speed.label,
-                        style = if (selected) {
-                            MaterialTheme.typography.titleSmall
-                        } else {
-                            MaterialTheme.typography.bodySmall
-                        },
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.clickable { onPlaybackSpeedChange(speed) },
-                    )
-                }
-            }
-        }
-    }
-}
 
 internal fun GameView.withPendingConqueredTroopMovePreview(
     actions: List<GameAction>,

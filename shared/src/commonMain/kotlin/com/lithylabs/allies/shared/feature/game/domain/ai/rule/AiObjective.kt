@@ -3,6 +3,7 @@ package com.lithylabs.allies.shared.feature.game.domain.ai.rule
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlin.random.*
 
+@Suppress("unused")
 enum class AiObjectiveStatus {
     Active,
     Success,
@@ -24,6 +25,9 @@ interface AiObjective<Session : AiSession> {
     var status: AiObjectiveStatus
     var statusReason: String?
 
+    val commentName: String
+        get() = this::class.simpleName ?: "Objective"
+
     /**
      * Returns this objective's priority for the current phase.
      *
@@ -40,6 +44,9 @@ interface AiObjective<Session : AiSession> {
         lastAction: GameAction,
     ): AiObjectiveEvaluation =
         AiObjectiveEvaluation(status = status, reason = statusReason)
+
+    fun commentReason(session: Session): String? =
+        statusReason
 
     fun createDraftAction(
         session: Session,

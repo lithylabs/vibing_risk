@@ -17,6 +17,10 @@ class JeffreyRandomDraftObjective(
     override val goal: AiGoal<JeffreyAiSession> = JeffreyDraftRandomlyGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
     override var statusReason: String? = null
+    override val commentName: String = "RandomDraft"
+
+    override fun commentReason(session: JeffreyAiSession): String =
+        "fallback draft objective, placed=$troopsPlaced/$totalTroops"
 
     private val maxTroopsPerCountry: Int
     private var troopsPlaced: Int = 0
