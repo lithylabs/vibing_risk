@@ -7,6 +7,16 @@ interface AiSession {
     val phase: TurnPhase
 
     /**
+     * Updates cheap turn facts that objectives need between strategic analysis windows.
+     */
+    fun syncTurnState(
+        gameState: GameState,
+        action: GameAction?,
+    ) {
+        action?.let { appliedAction -> memory.lastKnownActionIndex = appliedAction.actionIndex }
+    }
+
+    /**
      * Creates the action to use when no objective can act from the current session.
      */
     fun endPhaseAction(): GameAction

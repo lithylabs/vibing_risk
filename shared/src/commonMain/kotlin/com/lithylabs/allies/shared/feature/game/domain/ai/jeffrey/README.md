@@ -56,8 +56,7 @@ The expected turn flow is:
 9. `GamePlayService` can call `exportMemory()` to persist memory for the next
    turn.
 
-`JeffreyRuleAi` remains as a direct wrapper around `RuleAi` for tests and
-compatibility with older `GameStep` construction.
+`JeffreyRuleAi` remains as a direct wrapper around `RuleAi` for tests.
 
 ## Generic Rule AI Concepts
 
@@ -133,7 +132,7 @@ become stale.
 
 ## Current Skill Order
 
-`JeffreyAi` and `JeffreyRuleAi` currently provide these default skills:
+`JeffreyAi` and `JeffreyRuleAi` currently provide these default combat skills:
 
 1. `JeffreyBasicAnalyzer`
 2. `JeffreyLegalAttackGoalAnalyzer`
@@ -143,6 +142,11 @@ become stale.
 6. `JeffreyDraftRandomlyGoal`
 7. `JeffreyKillGoal`
 8. `JeffreyAttackRandomlyGoal`
+
+They provide these default fortify skills:
+
+1. `JeffreyBasicAnalyzer`
+2. `JeffreyContinentGoal`
 
 Order matters when one skill depends on facts from an earlier skill. For
 example, goal skills can rely on common facts collected by

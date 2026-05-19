@@ -23,12 +23,6 @@ data object JeffreyBasicAnalyzer : AiAnalyzer<JeffreyAiSession> {
         )
         session.context.phase = gameState.phase
         session.context.nextActionIndex = gameState.nextActionIndex
-        if (
-            action is GameAction.AttackCountry &&
-            action.playerId == session.memory.playerId
-        ) {
-            session.context.attackActionsThisTurn += 1
-        }
         session.context.draftTroopsRemaining = gameState.playerResources
         session.context.cardResourceGain = cardResourceGain(
             gameState = gameState,

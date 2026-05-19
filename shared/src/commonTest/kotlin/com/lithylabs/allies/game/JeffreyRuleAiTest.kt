@@ -1,6 +1,7 @@
 package com.lithylabs.allies.game
 
 import com.lithylabs.allies.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
 import com.lithylabs.allies.shared.feature.game.domain.logic.*
@@ -12,53 +13,38 @@ import kotlin.test.*
 
 class JeffreyRuleAiTest {
     @Test
-    fun `constructor records last known action index in memory from new steps`() {
-        val firstStep = GameStep(
-            action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
-            gameState = testGameState(),
+    fun `seed records last known action index from action history`() {
+        val lastAction = GameAction.EndDraft(actionIndex = 1, playerId = "0")
+        val ai = JeffreyRuleAi(
+            mapConfig = testMapConfig(),
+            session = testJeffreySession(playerId = "0"),
         )
-        val secondStep = GameStep(
-            action = GameAction.EndDraft(actionIndex = 1, playerId = "0"),
+        ai.seedForTest(
             gameState = testGameState(
                 actions = listOf(GameAction.EndDraft(actionIndex = 0)),
                 startingResources = 0,
             ),
-        )
-
-        val ai = JeffreyRuleAi(
-            mapConfig = testMapConfig(),
-            newGameSteps = listOf(firstStep, secondStep),
-            session = testJeffreySession(playerId = "0"),
+            lastAction = lastAction,
+            actionHistory = listOf(
+                GameAction.StartGame(actionIndex = 0, playerId = "0"),
+                lastAction,
+            ),
         )
 
         assertEquals(1, ai.currentMemory.lastKnownActionIndex)
     }
 
     @Test
-    fun `constructor requires at least one step to analyze the turn`() {
-        val error = assertFailsWith<IllegalArgumentException> {
-            JeffreyRuleAi(
-                mapConfig = testMapConfig(),
-                newGameSteps = emptyList(),
-                session = testJeffreySession(playerId = "0", lastKnownActionIndex = 7),
-            )
-        }
-
-        assertEquals("AiRule requires at least one GameStep to initialize a turn.", error.message)
-    }
-
-    @Test
     fun `first step randomly drafts to an owned country when draft troops remain`() {
         val draftState = testGameState(startingResources = 2)
-        val draftStep = GameStep(
-            action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
-            gameState = draftState,
-        )
         val ai = JeffreyRuleAi(
             mapConfig = testMapConfig(),
-            newGameSteps = listOf(draftStep),
             session = testJeffreySession(playerId = "0"),
             random = Random(1),
+        )
+        ai.seedForTest(
+            gameState = draftState,
+            lastAction = GameAction.StartGame(actionIndex = 0, playerId = "0"),
         )
 
         val action = ai.firstStep()
@@ -79,14 +65,13 @@ class JeffreyRuleAiTest {
                 "c" to CountryState(ownerId = "0", troopCount = 1),
             ),
         )
-        val draftStep = GameStep(
-            action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
-            gameState = draftState,
-        )
         val ai = JeffreyRuleAi(
             mapConfig = testMapConfig(),
-            newGameSteps = listOf(draftStep),
             session = testJeffreySession(playerId = "0"),
+        )
+        ai.seedForTest(
+            gameState = draftState,
+            lastAction = GameAction.StartGame(actionIndex = 0, playerId = "0"),
         )
 
         assertEquals(
@@ -97,22 +82,18 @@ class JeffreyRuleAiTest {
         val attackState = endDraft(draftState)
         assertEquals(
             GameAction.EndAttack(actionIndex = 1),
-            ai.nextStep(
-                GameStep(
-                    action = GameAction.EndDraft(actionIndex = 0, playerId = "0"),
-                    gameState = attackState,
-                )
+            ai.nextAction(
+                gameState = attackState,
+                lastAction = GameAction.EndDraft(actionIndex = 0, playerId = "0"),
             ),
         )
 
         val fortifyState = endAttack(attackState)
         assertEquals(
             GameAction.EndTurn(actionIndex = 2),
-            ai.nextStep(
-                GameStep(
-                    action = GameAction.EndAttack(actionIndex = 1, playerId = "0"),
-                    gameState = fortifyState,
-                )
+            ai.nextAction(
+                gameState = fortifyState,
+                lastAction = GameAction.EndAttack(actionIndex = 1, playerId = "0"),
             ),
         )
     }
@@ -123,14 +104,12 @@ class JeffreyRuleAiTest {
         val attackState = endDraft(draftState)
         val ai = JeffreyRuleAi(
             mapConfig = testMapConfig(),
-            newGameSteps = listOf(
-                GameStep(
-                    action = GameAction.EndDraft(actionIndex = 0, playerId = "0"),
-                    gameState = attackState,
-                )
-            ),
             session = testJeffreySession(playerId = "0"),
             random = Random(1),
+        )
+        ai.seedForTest(
+            gameState = attackState,
+            lastAction = GameAction.EndDraft(actionIndex = 0, playerId = "0"),
         )
 
         val action = ai.firstStep()
@@ -275,6 +254,21 @@ private fun testJeffreySession(
             nextActionIndex = lastKnownActionIndex,
         ),
     )
+
+private fun JeffreyRuleAi.seedForTest(
+    gameState: GameState,
+    lastAction: GameAction,
+    actionHistory: List<GameAction> = listOf(lastAction),
+) {
+    seed(
+        AiSeed(
+            gameState = gameState,
+            lastAction = lastAction,
+            memory = null,
+            actionHistory = actionHistory,
+        )
+    )
+}
 
 private fun endDraft(gameState: GameState): GameState =
     GameLogic.applyAction(

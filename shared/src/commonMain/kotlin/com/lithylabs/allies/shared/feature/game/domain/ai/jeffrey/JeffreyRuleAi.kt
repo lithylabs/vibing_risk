@@ -14,9 +14,8 @@ import kotlin.random.*
  */
 class JeffreyRuleAi(
     mapConfig: MapConfig,
-    newGameSteps: List<GameStep>? = null,
     session: JeffreyAiSession,
-    skills: List<AiSkill<JeffreyAiSession>> = listOf(
+    combatSkills: List<AiSkill<JeffreyAiSession>> = listOf(
         JeffreyBasicAnalyzer,
         JeffreyLegalAttackGoalAnalyzer,
         JeffreyContinentGoal,
@@ -26,13 +25,17 @@ class JeffreyRuleAi(
         JeffreyKillGoal,
         JeffreyAttackRandomlyGoal,
     ),
+    fortifySkills: List<AiSkill<JeffreyAiSession>> = listOf(
+        JeffreyBasicAnalyzer,
+        JeffreyContinentGoal,
+    ),
     random: Random = Random.Default,
 ) : RuleAi<JeffreyAiSession>(
     mapConfig = mapConfig,
-    newGameSteps = newGameSteps,
     session = session,
-    skills = skills,
+    combatSkills = combatSkills,
+    fortifySkills = fortifySkills,
     objectiveRanking = JeffreyObjectiveRanking,
     random = random,
-    logAnalyzerTiming = true,
+    logAnalyzerTiming = false,
 )

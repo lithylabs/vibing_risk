@@ -10,14 +10,8 @@ class RuleAiTest {
     fun `chooses stronger phase objective before weaker objective`() {
         val ai = RuleAi(
             mapConfig = testMapConfig(),
-            newGameSteps = listOf(
-                GameStep(
-                    action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
-                    gameState = testGameState(),
-                )
-            ),
             session = TestSession(),
-            skills = listOf(
+            combatSkills = listOf(
                 TestGoal(WeakObjective(action = GameAction.EndDraft(actionIndex = 1))),
                 TestGoal(StrongObjective(action = GameAction.EndAttack(actionIndex = 5))),
             ),
@@ -37,14 +31,8 @@ class RuleAiTest {
     fun `marks higher ranked objective no action when it cannot act in phase`() {
         val ai = RuleAi(
             mapConfig = testMapConfig(),
-            newGameSteps = listOf(
-                GameStep(
-                    action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
-                    gameState = testGameState(),
-                )
-            ),
             session = TestSession(),
-            skills = listOf(
+            combatSkills = listOf(
                 TestGoal(NoActionObjective()),
                 TestGoal(WeakObjective(action = GameAction.EndDraft(actionIndex = 1))),
             ),
@@ -63,14 +51,8 @@ class RuleAiTest {
     fun `objective comment includes decision before reason`() {
         val ai = RuleAi(
             mapConfig = testMapConfig(),
-            newGameSteps = listOf(
-                GameStep(
-                    action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
-                    gameState = testGameState(),
-                )
-            ),
             session = TestSession(),
-            skills = listOf(
+            combatSkills = listOf(
                 TestGoal(
                     DecisionObjective(
                         action = GameAction.EndDraft(actionIndex = 1),
@@ -90,14 +72,8 @@ class RuleAiTest {
     fun `objective comment omits separator when decision is missing`() {
         val ai = RuleAi(
             mapConfig = testMapConfig(),
-            newGameSteps = listOf(
-                GameStep(
-                    action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
-                    gameState = testGameState(),
-                )
-            ),
             session = TestSession(),
-            skills = listOf(
+            combatSkills = listOf(
                 TestGoal(
                     ReasonOnlyObjective(
                         action = GameAction.EndDraft(actionIndex = 1),
@@ -118,7 +94,7 @@ class RuleAiTest {
         val ai = RuleAi(
             mapConfig = testMapConfig(),
             session = TestSession(phase = TurnPhase.Fortify),
-            skills = listOf(
+            combatSkills = listOf(
                 TestGoal(
                     FortifyAgainObjective(
                         action = GameAction.FortifyCountry(

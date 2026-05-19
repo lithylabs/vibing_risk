@@ -12,22 +12,24 @@ class JeffreyAi(
         phase = TurnPhase.Draft,
         nextActionIndex = 0,
     ),
-    skills: List<AiSkill<JeffreyAiSession>> = defaultSkills,
+    combatSkills: List<AiSkill<JeffreyAiSession>> = defaultCombatSkills,
+    fortifySkills: List<AiSkill<JeffreyAiSession>> = defaultFortifySkills,
 ) : RuleAi<JeffreyAiSession>(
     mapConfig = config.mapConfig,
     session = JeffreyAiSession(
         memory = memory,
         context = context,
     ),
-    skills = skills,
+    combatSkills = combatSkills,
+    fortifySkills = fortifySkills,
     objectiveRanking = JeffreyObjectiveRanking,
     random = config.random,
-    logAnalyzerTiming = true,
+    logAnalyzerTiming = false,
 ) {
     override fun getMemoryId(): String = "jeffrey:${config.playerId}"
 
     companion object {
-        private val defaultSkills: List<AiSkill<JeffreyAiSession>> = listOf(
+        private val defaultCombatSkills: List<AiSkill<JeffreyAiSession>> = listOf(
             JeffreyBasicAnalyzer,
             JeffreyLegalAttackGoalAnalyzer,
             JeffreyContinentGoal,
@@ -36,6 +38,10 @@ class JeffreyAi(
             JeffreyDraftRandomlyGoal,
             JeffreyKillGoal,
             JeffreyAttackRandomlyGoal,
+        )
+        private val defaultFortifySkills: List<AiSkill<JeffreyAiSession>> = listOf(
+            JeffreyBasicAnalyzer,
+            JeffreyContinentGoal,
         )
 
         fun create(config: AiConfig): Ai = JeffreyAi(config)

@@ -14,9 +14,9 @@ import kotlin.time.*
  */
 open class RuleAi<Session: AiSession>(
     private val mapConfig: MapConfig,
-    newGameSteps: List<GameStep>? = null,
     private val session: Session,
-    private val skills: List<AiSkill<Session>>,
+    private val combatSkills: List<AiSkill<Session>>,
+    private val fortifySkills: List<AiSkill<Session>> = combatSkills,
     private val objectiveRanking: ObjectiveRanking,
     private val random: Random = Random.Default,
     private val logAnalyzerTiming: Boolean = false,
@@ -29,20 +29,6 @@ open class RuleAi<Session: AiSession>(
     val currentMemory: AiMemory
         get() = session.memory
 
-    init {
-        newGameSteps?.let { steps ->
-            require(steps.isNotEmpty()) {
-                "AiRule requires at least one GameStep to initialize a turn."
-            }
-            steps.forEach { step ->
-                analyze(
-                    gameState = step.gameState,
-                    action = step.action,
-                )
-            }
-        }
-    }
-
     override fun getActionHistoryIndex(): Int = session.memory.lastKnownActionIndex
 
     override fun seed(input: AiSeed) {
@@ -51,12 +37,18 @@ open class RuleAi<Session: AiSession>(
         }
         input.actionHistory.maxOfOrNull(GameAction::actionIndex)
             ?.let { actionIndex -> session.memory.lastKnownActionIndex = actionIndex }
+        val seedAction = input.lastAction ?: GameAction.StartGame(
+            actionIndex = (input.gameState.nextActionIndex - 1).coerceAtLeast(0),
+            playerId = input.gameState.currentPlayerId,
+        )
+        session.syncTurnState(
+            gameState = input.gameState,
+            action = seedAction,
+        )
         analyze(
             gameState = input.gameState,
-            action = input.lastAction ?: GameAction.StartGame(
-                actionIndex = (input.gameState.nextActionIndex - 1).coerceAtLeast(0),
-                playerId = input.gameState.currentPlayerId,
-            ),
+            action = seedAction,
+            skills = combatSkills,
         )
     }
 
@@ -71,13 +63,13 @@ open class RuleAi<Session: AiSession>(
     }
 
     /**
-     * Analyzes the latest game step and returns the next action.
+     * Updates objectives from the latest game step and returns the next action.
      */
     override fun nextAction(
         gameState: GameState,
         lastAction: GameAction,
     ): GameAction {
-        analyze(
+        session.syncTurnState(
             gameState = gameState,
             action = lastAction,
         )
@@ -89,17 +81,17 @@ open class RuleAi<Session: AiSession>(
         ) {
             return endPhase()
         }
+        if (lastAction is GameAction.EndAttack) {
+            enterFortifyWindow(
+                gameState = gameState,
+                action = lastAction,
+            )
+        }
         return createObjectiveAction()
     }
 
     fun firstStep(): GameAction =
         firstAction()
-
-    fun nextStep(lastStep: GameStep): GameAction =
-        nextAction(
-            gameState = lastStep.gameState,
-            lastAction = lastStep.action,
-        )
 
     /**
      * Updates memory and asks analyzer skills to update context facts.
@@ -107,8 +99,9 @@ open class RuleAi<Session: AiSession>(
     fun analyze(
         gameState: GameState,
         action: GameAction?,
+        skills: List<AiSkill<Session>> = combatSkills,
     ) {
-        action?.let { appliedAction -> session.memory.lastKnownActionIndex = appliedAction.actionIndex }
+        session.syncTurnState(gameState, action)
         skills.filterIsInstance<AiAnalyzer<Session>>()
             .forEach { analyzer ->
                 val startedAt = TimeSource.Monotonic.markNow()
@@ -135,7 +128,21 @@ open class RuleAi<Session: AiSession>(
      */
     private fun createObjectives() {
         objectives.clear()
-        objectives += skills.filterIsInstance<AiGoal<Session>>()
+        objectives += combatSkills.filterIsInstance<AiGoal<Session>>()
+            .flatMap { goal -> goal.createObjectives(session) }
+    }
+
+    private fun enterFortifyWindow(
+        gameState: GameState,
+        action: GameAction,
+    ) {
+        analyze(
+            gameState = gameState,
+            action = action,
+            skills = fortifySkills,
+        )
+        objectives.clear()
+        objectives += fortifySkills.filterIsInstance<AiGoal<Session>>()
             .flatMap { goal -> goal.createObjectives(session) }
     }
 

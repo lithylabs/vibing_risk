@@ -10,10 +10,60 @@ class JeffreyAiSession(
     override val phase: TurnPhase
         get() = context.phase
 
+    override fun syncTurnState(
+        gameState: GameState,
+        action: GameAction?,
+    ) {
+        super.syncTurnState(gameState, action)
+        context.phase = gameState.phase
+        context.nextActionIndex = gameState.nextActionIndex
+        context.draftTroopsRemaining = gameState.playerResources
+        context.countryStates.clear()
+        context.countryStates.putAll(gameState.map)
+        context.ownedCountriesByPlayer.clear()
+        gameState.map.entries
+            .groupBy(
+                keySelector = { (_, country) -> country.ownerId },
+                valueTransform = { (countryId, _) -> countryId },
+            )
+            .forEach { (playerId, countryIds) ->
+                context.ownedCountriesByPlayer[playerId] = countryIds.toMutableList()
+            }
+        context.legalAttacks.replaceAllFrom(gameState)
+        if (
+            action is GameAction.AttackCountry &&
+            action.playerId == memory.playerId
+        ) {
+            context.attackActionsThisTurn += 1
+        }
+    }
+
     override fun endPhaseAction(): GameAction =
         when (context.phase) {
             TurnPhase.Draft -> GameAction.EndDraft(context.nextActionIndex, memory.playerId)
             TurnPhase.Attack -> GameAction.EndAttack(context.nextActionIndex, memory.playerId)
             TurnPhase.Fortify -> GameAction.EndTurn(context.nextActionIndex, memory.playerId)
         }
+
+    private fun MutableList<AiLegalAttack>.replaceAllFrom(gameState: GameState) {
+        val updatedAttacks = mapNotNull { attack ->
+            val attacker = gameState.map[attack.attackerCountry] ?: return@mapNotNull null
+            val defender = gameState.map[attack.defenderCountry] ?: return@mapNotNull null
+            if (
+                attacker.ownerId == memory.playerId &&
+                defender.ownerId != memory.playerId &&
+                attacker.troopCount > 1
+            ) {
+                attack.copy(
+                    attackerTroops = attacker.troopCount,
+                    defenderTroops = defender.troopCount,
+                    defenderPlayerId = defender.ownerId,
+                )
+            } else {
+                null
+            }
+        }
+        clear()
+        addAll(updatedAttacks)
+    }
 }

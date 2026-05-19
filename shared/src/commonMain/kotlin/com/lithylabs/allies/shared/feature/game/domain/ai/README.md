@@ -104,10 +104,10 @@ They return `null` phase actions so they cannot act again.
 The loop does not need a separate active-objective special case. The sorted
 objective list decides what acts next.
 
-The current `RuleAi` implementation still runs analyzer skills before each
-`nextAction` call so existing facts stay correct. The design direction is to
-keep expensive analysis at turn/objective creation time and let objectives do
-cheap per-action evaluation where possible.
+`RuleAi` runs combat analysis once at the start of the AI turn, keeps those
+objectives through draft and attack, then runs fortify analysis when attack
+ends. Between analysis windows, `AiSession.syncTurnState` keeps cheap facts such
+as phase, action index, and remaining draft troops current.
 
 ## Phase-Specific Actions
 
