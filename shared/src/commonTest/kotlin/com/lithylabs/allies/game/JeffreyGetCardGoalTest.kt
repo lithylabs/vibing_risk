@@ -62,7 +62,7 @@ class JeffreyGetCardGoalTest {
         val objective = JeffreyContinentCardGoal.createObjectives(session).single()
 
         assertTrue(objective is JeffreyContinentCardObjective)
-        assertEquals(AiObjectiveStatus.Success, objective.processLastMove(session, null))
+        assertEquals(AiObjectiveStatus.Success, objective.processLastMove(session, null, emptyList()))
         assertNull(objective.createDraftAction(session, Random(1)))
     }
 
@@ -94,8 +94,8 @@ class JeffreyGetCardGoalTest {
             ),
         )
 
-        assertEquals(AiObjectiveStatus.Success, objective.processLastMove(draftSession, null))
-        assertEquals(AiObjectiveStatus.Active, objective.processLastMove(attackSession, GameAction.EndDraft(8)))
+        assertEquals(AiObjectiveStatus.Success, objective.processLastMove(draftSession, null, emptyList()))
+        assertEquals(AiObjectiveStatus.Active, objective.processLastMove(attackSession, GameAction.EndDraft(8), emptyList()))
         val action = objective.createAttackAction(attackSession, Random(1))
         assertTrue(action is GameAction.AttackCountry)
         assertEquals("a", action.attackerCountry)
@@ -116,8 +116,70 @@ class JeffreyGetCardGoalTest {
         val objective = JeffreyContinentCardGoal.createObjectives(session).single()
 
         assertTrue(objective is JeffreyContinentCardObjective)
-        assertEquals(AiObjectiveStatus.NoAction, objective.processLastMove(session, null))
+        assertEquals(AiObjectiveStatus.NoAction, objective.processLastMove(session, null, emptyList()))
         assertNull(objective.createDraftAction(session, Random(1)))
+    }
+
+    @Test
+    fun `get card is success when continent card is active or success`() {
+        val session = testSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 1,
+            pickedContinentCountryIds = setOf("b"),
+            legalAttacks = mutableListOf(
+                legalAttack("a", "b", attackerTroops = 3, defenderTroops = 1),
+                legalAttack("c", "d", attackerTroops = 3, defenderTroops = 1),
+            ),
+        )
+        val continentCard = JeffreyContinentCardGoal.createObjectives(session).single()
+        val getCard = JeffreyGetCardGoal.createObjectives(session).single()
+
+        continentCard.status = continentCard.processLastMove(session, null, listOf(continentCard, getCard))
+        getCard.status = getCard.processLastMove(session, null, listOf(continentCard, getCard))
+
+        assertEquals(AiObjectiveStatus.Active, continentCard.status)
+        assertEquals(AiObjectiveStatus.Success, getCard.status)
+        assertEquals("covered by ContinentCard", getCard.statusReason)
+
+        val readySession = testSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 1,
+            pickedContinentCountryIds = setOf("b"),
+            legalAttacks = mutableListOf(
+                legalAttack("a", "b", attackerTroops = 4, defenderTroops = 1),
+                legalAttack("c", "d", attackerTroops = 3, defenderTroops = 1),
+            ),
+        )
+        val readyContinentCard = JeffreyContinentCardGoal.createObjectives(readySession).single()
+        val readyGetCard = JeffreyGetCardGoal.createObjectives(readySession).single()
+
+        readyContinentCard.status = readyContinentCard.processLastMove(readySession, null, listOf(readyContinentCard, readyGetCard))
+        readyGetCard.status = readyGetCard.processLastMove(readySession, null, listOf(readyContinentCard, readyGetCard))
+
+        assertEquals(AiObjectiveStatus.Success, readyContinentCard.status)
+        assertEquals(AiObjectiveStatus.Success, readyGetCard.status)
+        assertEquals("covered by ContinentCard", readyGetCard.statusReason)
+    }
+
+    @Test
+    fun `get card becomes active when continent card has no action`() {
+        val session = testSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 1,
+            pickedContinentCountryIds = setOf("b"),
+            legalAttacks = mutableListOf(
+                legalAttack("a", "b", attackerTroops = 2, defenderTroops = 2),
+                legalAttack("c", "d", attackerTroops = 3, defenderTroops = 1),
+            ),
+        )
+        val continentCard = JeffreyContinentCardGoal.createObjectives(session).single()
+        val getCard = JeffreyGetCardGoal.createObjectives(session).single()
+
+        continentCard.status = continentCard.processLastMove(session, null, listOf(continentCard, getCard))
+        getCard.status = getCard.processLastMove(session, null, listOf(continentCard, getCard))
+
+        assertEquals(AiObjectiveStatus.NoAction, continentCard.status)
+        assertEquals(AiObjectiveStatus.Active, getCard.status)
     }
 
     @Test
@@ -237,6 +299,7 @@ class JeffreyGetCardGoalTest {
         objective.status = objective.processLastMove(
             session = session,
             lastAction = firstAction.copy(conquered = false),
+            objectives = emptyList(),
         )
 
         val nextAction = objective.createAttackAction(session, Random(1))

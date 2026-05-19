@@ -30,6 +30,7 @@ interface AiObjective<Session : AiSession> {
     fun processLastMove(
         session: Session,
         lastAction: GameAction?,
+        objectives: List<AiObjective<Session>> = emptyList(),
     ): AiObjectiveStatus =
         status
 

@@ -44,6 +44,7 @@ class JeffreyTradeCardsObjective(
     override fun processLastMove(
         session: JeffreyAiSession,
         lastAction: GameAction?,
+        objectives: List<AiObjective<JeffreyAiSession>>,
     ): AiObjectiveStatus =
         when {
             lastAction is GameAction.TradeCards && lastAction.cardIds.toSet() == cardIds.toSet() -> {

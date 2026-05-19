@@ -80,7 +80,8 @@ Examples:
 
 Each time the AI needs an action:
 
-1. Process every objective against the latest state and last action.
+1. Process every objective against the latest state and last action in ranking
+   order.
 2. Sort the whole objective list with `ObjectiveRanking`.
 3. Use the first ranked `Active` objective's action.
 4. If no objective is `Active`, end the phase.

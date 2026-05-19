@@ -57,6 +57,7 @@ class JeffreyRandomDraftObjective(
     override fun processLastMove(
         session: JeffreyAiSession,
         lastAction: GameAction?,
+        objectives: List<AiObjective<JeffreyAiSession>>,
     ): AiObjectiveStatus =
         when {
             canDraft(session) -> AiObjectiveStatus.Active

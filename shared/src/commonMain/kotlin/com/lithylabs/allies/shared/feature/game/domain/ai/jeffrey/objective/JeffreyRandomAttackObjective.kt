@@ -38,6 +38,7 @@ class JeffreyRandomAttackObjective(
     override fun processLastMove(
         session: JeffreyAiSession,
         lastAction: GameAction?,
+        objectives: List<AiObjective<JeffreyAiSession>>,
     ): AiObjectiveStatus =
         when {
             canAttack(session) -> AiObjectiveStatus.Active

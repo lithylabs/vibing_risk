@@ -221,6 +221,7 @@ class JeffreyContinentObjective(
     override fun processLastMove(
         session: JeffreyAiSession,
         lastAction: GameAction?,
+        objectives: List<AiObjective<JeffreyAiSession>>,
     ): AiObjectiveStatus =
         if (
             claim != null &&

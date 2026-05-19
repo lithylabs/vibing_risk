@@ -227,6 +227,7 @@ class JeffreyKillPlayerObjective(
     override fun processLastMove(
         session: JeffreyAiSession,
         lastAction: GameAction?,
+        objectives: List<AiObjective<JeffreyAiSession>>,
     ): AiObjectiveStatus =
         AiObjectiveStatus.NoAction
 }

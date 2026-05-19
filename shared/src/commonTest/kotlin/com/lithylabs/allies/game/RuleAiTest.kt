@@ -152,6 +152,7 @@ class RuleAiTest {
         override fun processLastMove(
             session: TestSession,
             lastAction: GameAction?,
+            objectives: List<AiObjective<TestSession>>,
         ): AiObjectiveStatus =
             AiObjectiveStatus.Active
 
@@ -191,6 +192,7 @@ class RuleAiTest {
         override fun processLastMove(
             session: TestSession,
             lastAction: GameAction?,
+            objectives: List<AiObjective<TestSession>>,
         ): AiObjectiveStatus =
             AiObjectiveStatus.NoAction
     }

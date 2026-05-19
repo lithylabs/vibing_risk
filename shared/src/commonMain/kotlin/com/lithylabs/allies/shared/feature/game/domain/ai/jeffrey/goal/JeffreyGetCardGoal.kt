@@ -158,8 +158,18 @@ class JeffreyGetCardObjective(
     override fun processLastMove(
         session: JeffreyAiSession,
         lastAction: GameAction?,
+        objectives: List<AiObjective<JeffreyAiSession>>,
     ): AiObjectiveStatus {
         if (capturedCardTarget) {
+            return AiObjectiveStatus.Success
+        }
+
+        val continentCardStatus = objectives
+            .filterIsInstance<JeffreyContinentCardObjective>()
+            .firstOrNull()
+            ?.status
+        if (continentCardStatus == AiObjectiveStatus.Active || continentCardStatus == AiObjectiveStatus.Success) {
+            statusReason = "covered by ContinentCard"
             return AiObjectiveStatus.Success
         }
 
@@ -291,6 +301,7 @@ class JeffreyContinentCardObjective(
     override fun processLastMove(
         session: JeffreyAiSession,
         lastAction: GameAction?,
+        objectives: List<AiObjective<JeffreyAiSession>>,
     ): AiObjectiveStatus {
         if (capturedTarget) {
             return AiObjectiveStatus.Success

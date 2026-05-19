@@ -148,8 +148,16 @@ open class RuleAi<Session: AiSession>(
     }
 
     private fun processLastMove(lastAction: GameAction?) {
-        objectives.forEach { objective ->
-            objective.status = objective.processLastMove(session, lastAction)
+        val rankedObjectives = objectives
+            .map { objective -> objective to objectiveRanking.priority(objective::class) }
+            .sortedByDescending { (_, priority) -> priority }
+            .map { (objective, _) -> objective }
+        rankedObjectives.forEach { objective ->
+            objective.status = objective.processLastMove(
+                session = session,
+                lastAction = lastAction,
+                objectives = rankedObjectives,
+            )
         }
     }
 

@@ -74,8 +74,10 @@ comment log can show what each goal decided.
 `AiObjective<Session>` is a concrete turn objective that can produce phase
 specific actions. It has three responsibilities:
 
-- `processLastMove(session, lastAction)` updates the objective status after the
-  latest applied action and current phase state.
+- `processLastMove(session, lastAction, objectives)` updates the objective
+  status after the latest applied action and current phase state. The objective
+  list lets broader fallback objectives depend on more specific objective
+  statuses.
 - `createDraftAction`, `createAttackAction`, and `createFortifyAction` return
   the next `GameAction` for the current phase, or `null` when the objective
   cannot act.
