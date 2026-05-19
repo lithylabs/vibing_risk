@@ -8,7 +8,7 @@ import kotlin.test.*
 
 class JeffreyRandomDraftObjectiveTest {
     @Test
-    fun `random draft objective has fallback strength`() {
+    fun `random draft objective can create fallback action`() {
         val objective = JeffreyRandomDraftObjective(
             totalTroops = 1,
             candidateCountries = listOf("a"),
@@ -23,7 +23,7 @@ class JeffreyRandomDraftObjectiveTest {
             ),
         )
 
-        assertEquals(0, objective.getPhaseStrength(session))
+        assertNotNull(objective.createDraftAction(session, Random(1)))
     }
 
     @Test
@@ -44,13 +44,12 @@ class JeffreyRandomDraftObjectiveTest {
         val placements = mutableMapOf<String, Int>()
 
         repeat(20) {
-            assertEquals(0, objective.getPhaseStrength(session))
             val action = objective.createDraftAction(session, Random(1 + it))
             assertTrue(action is GameAction.AdjustDraftTroops)
             placements[action.country] = (placements[action.country] ?: 0) + action.numberTroops
         }
 
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertNull(objective.createDraftAction(session, Random(1)))
         assertTrue(placements.values.all { placedTroops -> placedTroops <= 6 })
         assertEquals(20, placements.values.sum())
     }
@@ -73,13 +72,12 @@ class JeffreyRandomDraftObjectiveTest {
         val placements = mutableMapOf<String, Int>()
 
         repeat(4) {
-            assertEquals(0, objective.getPhaseStrength(session))
             val action = objective.createDraftAction(session, Random(4 + it))
             assertTrue(action is GameAction.AdjustDraftTroops)
             placements[action.country] = (placements[action.country] ?: 0) + action.numberTroops
         }
 
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertNull(objective.createDraftAction(session, Random(1)))
         assertTrue(placements.values.all { placedTroops -> placedTroops <= 3 })
         assertEquals(4, placements.values.sum())
     }
@@ -102,7 +100,6 @@ class JeffreyRandomDraftObjectiveTest {
                 ),
             )
 
-            assertEquals(0, objective.getPhaseStrength(session))
             assertTrue(objective.createDraftAction(session, Random(index)) is GameAction.AdjustDraftTroops)
         }
 
@@ -115,6 +112,6 @@ class JeffreyRandomDraftObjectiveTest {
                 ownedCountriesByPlayer = mutableMapOf("0" to mutableListOf("a", "b")),
             ),
         )
-        assertEquals(-1, objective.getPhaseStrength(completedSession))
+        assertNull(objective.createDraftAction(completedSession, Random(1)))
     }
 }

@@ -5,6 +5,7 @@ import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import kotlin.random.*
 import kotlin.test.*
 
 class JeffreyKillGoalTest {
@@ -236,11 +237,11 @@ class JeffreyKillGoalTest {
     @Test
     fun `create objective explains missing kill candidate`() {
         val session = testJeffreySession()
-        val objective = JeffreyKillGoal.createObjective(session)
+        val objective = JeffreyKillGoal.createObjectives(session).single()
 
         assertEquals("KillPlayer", objective.commentName)
         assertEquals("no affordable kill paths", objective.statusReason)
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertNull(objective.createAttackAction(session, Random(1)))
     }
 
     private fun analyze(

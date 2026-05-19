@@ -47,14 +47,13 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
             ?: emptySet()
     }
 
-    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession> =
-        session.context.pickedContinentClaim
-            ?.let(::JeffreyContinentObjective)
-            ?: InactiveAiObjective(
-                goal = this,
-                commentName = "Continent",
-                reason = "no continent claim above 50",
+    override fun createObjectives(session: JeffreyAiSession): List<AiObjective<JeffreyAiSession>> =
+        listOf(
+            JeffreyContinentObjective(
+                claim = session.context.pickedContinentClaim,
+                noClaimReason = "no continent claim above 50",
             )
+        )
 
     /**
      * Builds continent claims for players with enough presence to matter.
@@ -188,33 +187,31 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
 }
 
 class JeffreyContinentObjective(
-    claim: JeffreyContinentClaim,
+    private val claim: JeffreyContinentClaim?,
+    noClaimReason: String? = null,
 ) : AiObjective<JeffreyAiSession> {
     override val goal: AiGoal<JeffreyAiSession> = JeffreyContinentGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
     override var statusReason: String? =
-        "selectedContinent=${claim.continentId}, strength=${claim.strength}, insideTroops=${claim.insideTroops}, nearbyTroops=${claim.nearbyTroops}, strongestOpponentInsideTroops=${claim.strongestOpponentInsideTroops}, troopsToConquer=${claim.troopsToConquer}, isOwned=${claim.isOwned}"
-    override val commentName: String = "Continent ${claim.continentId}"
-
+        claim?.let { claim ->
+            "selectedContinent=${claim.continentId}, strength=${claim.strength}, insideTroops=${claim.insideTroops}, nearbyTroops=${claim.nearbyTroops}, strongestOpponentInsideTroops=${claim.strongestOpponentInsideTroops}, troopsToConquer=${claim.troopsToConquer}, isOwned=${claim.isOwned}"
+        } ?: noClaimReason
     override fun commentReason(session: JeffreyAiSession): String =
-        statusReason.orEmpty()
+        claim?.let { claim ->
+            "strength=${claim.strength}, insideTroops=${claim.insideTroops}, nearbyTroops=${claim.nearbyTroops}, strongestOpponentInsideTroops=${claim.strongestOpponentInsideTroops}, troopsToConquer=${claim.troopsToConquer}, isOwned=${claim.isOwned}"
+        } ?: statusReason.orEmpty()
 
-    override fun getPhaseStrength(session: JeffreyAiSession): Int =
-        if (
-            status == AiObjectiveStatus.Active &&
-            session.context.phase == TurnPhase.Fortify &&
-            findFortifyMove(session) != null
-        ) {
-            FORTIFY_STRENGTH
-        } else {
-            -1
-        }
+    override fun commentDecision(session: JeffreyAiSession): String? =
+        claim?.continentId
 
     override fun createFortifyAction(
         session: JeffreyAiSession,
         random: Random,
-    ): GameAction =
-        findFortifyMove(session)?.let { move ->
+    ): GameAction? =
+        if (
+            claim != null &&
+            hasFortifyAction(session)
+        ) findFortifyMove(session)?.let { move ->
             GameAction.FortifyCountry(
                 actionIndex = session.context.nextActionIndex,
                 sourceCountry = move.sourceCountry,
@@ -222,7 +219,13 @@ class JeffreyContinentObjective(
                 numberTroops = move.numberTroops,
                 playerId = session.memory.playerId,
             )
-        } ?: session.endPhaseAction()
+        } else null
+
+    override fun hasFortifyAction(session: JeffreyAiSession): Boolean =
+        claim != null &&
+            status.isOpen &&
+            session.context.phase == TurnPhase.Fortify &&
+            findFortifyMove(session) != null
 
     private fun findFortifyMove(session: JeffreyAiSession): ContinentFortifyMove? {
         val continentCountryIds = session.context.pickedContinentCountryIds
@@ -378,8 +381,4 @@ class JeffreyContinentObjective(
         val countryId: String,
         val troopCount: Int,
     )
-
-    private companion object {
-        const val FORTIFY_STRENGTH = 65
-    }
 }

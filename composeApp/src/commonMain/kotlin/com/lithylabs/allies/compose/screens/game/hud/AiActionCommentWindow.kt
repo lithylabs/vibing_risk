@@ -14,10 +14,13 @@ internal fun AiActionCommentWindow(
     comment: String?,
     modifier: Modifier = Modifier,
 ) {
+    val horizontalScrollState = rememberScrollState()
+    val verticalScrollState = rememberScrollState()
+
     Surface(
         modifier = modifier
             .padding(12.dp)
-            .width(520.dp)
+            .width(1040.dp)
             .heightIn(min = 132.dp, max = 200.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -40,9 +43,11 @@ internal fun AiActionCommentWindow(
                 text = comment?.takeIf(String::isNotBlank) ?: "No AI comment for this action.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                softWrap = false,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .horizontalScroll(horizontalScrollState)
+                    .verticalScroll(verticalScrollState),
             )
         }
     }

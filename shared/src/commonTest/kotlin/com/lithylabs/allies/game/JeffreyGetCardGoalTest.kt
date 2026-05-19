@@ -17,7 +17,7 @@ class JeffreyGetCardGoalTest {
             ),
         )
 
-        val objective = JeffreyGetCardGoal.createObjective(session)
+        val objective = JeffreyGetCardGoal.createObjectives(session).single()
 
         assertTrue(objective is JeffreyGetCardObjective)
         val action = objective.createAttackAction(session, Random(1))
@@ -38,7 +38,7 @@ class JeffreyGetCardGoalTest {
             ),
         )
 
-        val objective = JeffreyGetCardGoal.createObjective(session)
+        val objective = JeffreyGetCardGoal.createObjectives(session).single()
 
         assertTrue(objective is JeffreyGetCardObjective)
         val action = objective.createDraftAction(session, Random(1))
@@ -58,7 +58,7 @@ class JeffreyGetCardGoalTest {
             ),
         )
 
-        val objective = JeffreyGetCardGoal.createObjective(session)
+        val objective = JeffreyGetCardGoal.createObjectives(session).single()
 
         assertTrue(objective is JeffreyGetCardObjective)
         val action = objective.createAttackAction(session, Random(1))
@@ -77,7 +77,7 @@ class JeffreyGetCardGoalTest {
             ),
         )
 
-        val objective = JeffreyGetCardGoal.createObjective(session)
+        val objective = JeffreyGetCardGoal.createObjectives(session).single()
 
         assertTrue(objective is JeffreyGetCardObjective)
         val action = objective.createDraftAction(session, Random(1))
@@ -97,11 +97,11 @@ class JeffreyGetCardGoalTest {
             ),
         )
 
-        val objective = JeffreyGetCardGoal.createObjective(session)
+        val objective = JeffreyGetCardGoal.createObjectives(session).single()
 
         assertEquals("GetCard", objective.commentName)
-        assertEquals("cheap capture targets require more draft troops than available", objective.statusReason)
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertEquals("cheap capture targets require more draft troops than available", objective.commentReason(session))
+        assertNull(objective.createDraftAction(session, Random(1)))
     }
 
     @Test
@@ -121,7 +121,7 @@ class JeffreyGetCardGoalTest {
             ),
         )
 
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertNull(objective.createAttackAction(session, Random(1)))
     }
 
     private fun testSession(

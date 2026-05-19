@@ -9,14 +9,13 @@ import kotlin.random.*
  * Goal to earn a card by capturing one cheap adjacent country.
  */
 data object JeffreyGetCardGoal : AiGoal<JeffreyAiSession> {
-    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession> =
-        pickTarget(session)
-            ?.let(::JeffreyGetCardObjective)
-            ?: InactiveAiObjective(
-                goal = this,
-                commentName = "GetCard",
-                reason = noTargetReason(session),
+    override fun createObjectives(session: JeffreyAiSession): List<AiObjective<JeffreyAiSession>> =
+        listOf(
+            JeffreyGetCardObjective(
+                target = pickTarget(session),
+                noTargetReason = noTargetReason(session),
             )
+        )
 
     private fun noTargetReason(session: JeffreyAiSession): String =
         if (session.context.legalAttacks.none { attack -> attack.defenderTroops in CHEAP_DEFENDER_TROOPS }) {
@@ -83,27 +82,23 @@ data class JeffreyGetCardTarget(
 }
 
 class JeffreyGetCardObjective(
-    private val target: JeffreyGetCardTarget,
+    private val target: JeffreyGetCardTarget?,
+    private val noTargetReason: String? = null,
 ) : AiObjective<JeffreyAiSession> {
     override val goal: AiGoal<JeffreyAiSession> = JeffreyGetCardGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
-    override var statusReason: String? = null
-    override val commentName: String =
-        "GetCard ${target.attackerCountry} -> ${target.defenderCountry}"
+    override var statusReason: String? = if (target == null) noTargetReason else null
 
     override fun commentReason(session: JeffreyAiSession): String =
-        "defenderTroops=${target.defenderTroops}, insidePickedContinent=${target.isInsidePickedContinent}, requiredAttackers=${target.requiredAttackerTroops}, draftNeeded=${draftNeeded(session)}"
-
-    override fun getPhaseStrength(session: JeffreyAiSession): Int =
-        if (status != AiObjectiveStatus.Active) {
-            -1
+        if (target == null) {
+            noTargetReason.orEmpty()
         } else {
-            when (session.context.phase) {
-                TurnPhase.Draft -> draftPhaseStrength(session)
-                TurnPhase.Attack -> attackPhaseStrength(session)
-                TurnPhase.Fortify -> -1
-            }
+            val defenderTroopText = if (target.defenderTroops == 1) "one troop" else "${target.defenderTroops} troops"
+            "$defenderTroopText, insidePickedContinent=${target.isInsidePickedContinent}, requiredAttackers=${target.requiredAttackerTroops}, draftNeeded=${draftNeeded(session)}"
         }
+
+    override fun commentDecision(session: JeffreyAiSession): String? =
+        target?.let { target -> "${target.attackerCountry} -> ${target.defenderCountry}" }
 
     override fun evaluate(
         session: JeffreyAiSession,
@@ -111,6 +106,7 @@ class JeffreyGetCardObjective(
     ): AiObjectiveEvaluation {
         if (
             lastAction is GameAction.AttackCountry &&
+            target != null &&
             lastAction.attackerCountry == target.attackerCountry &&
             lastAction.defenderCountry == target.defenderCountry
         ) {
@@ -131,46 +127,65 @@ class JeffreyGetCardObjective(
     override fun createDraftAction(
         session: JeffreyAiSession,
         random: Random,
-    ): GameAction =
-        GameAction.AdjustDraftTroops(
-            actionIndex = session.context.nextActionIndex,
-            country = target.attackerCountry,
-            numberTroops = draftNeeded(session),
-            playerId = session.memory.playerId,
-        )
+    ): GameAction? {
+        val target = target ?: return null
+        val draftNeeded = draftNeeded(session)
+        return if (
+            hasDraftAction(session) &&
+            session.context.phase == TurnPhase.Draft &&
+            draftNeeded in 1..session.context.draftTroopsRemaining
+        ) {
+            GameAction.AdjustDraftTroops(
+                actionIndex = session.context.nextActionIndex,
+                country = target.attackerCountry,
+                numberTroops = draftNeeded,
+                playerId = session.memory.playerId,
+            )
+        } else {
+            null
+        }
+    }
+
+    override fun hasDraftAction(session: JeffreyAiSession): Boolean {
+        target ?: return false
+        val draftNeeded = draftNeeded(session)
+        return status.isOpen &&
+            session.context.phase == TurnPhase.Draft &&
+            draftNeeded in 1..session.context.draftTroopsRemaining
+    }
 
     override fun createAttackAction(
         session: JeffreyAiSession,
         random: Random,
-    ): GameAction =
-        GameAction.AttackCountry(
-            actionIndex = session.context.nextActionIndex,
-            attackerCountry = target.attackerCountry,
-            defenderCountry = target.defenderCountry,
-            playerId = session.memory.playerId,
-        )
-
-    private fun draftPhaseStrength(session: JeffreyAiSession): Int {
-        val draftNeeded = draftNeeded(session)
-        return if (draftNeeded in 1..session.context.draftTroopsRemaining) {
-            if (target.defenderTroops == 1) ONE_TROOP_TARGET_DRAFT_STRENGTH else TWO_TROOP_TARGET_DRAFT_STRENGTH
+    ): GameAction? {
+        val target = target ?: return null
+        return if (
+            hasAttackAction(session)
+        ) {
+            GameAction.AttackCountry(
+                actionIndex = session.context.nextActionIndex,
+                attackerCountry = target.attackerCountry,
+                defenderCountry = target.defenderCountry,
+                playerId = session.memory.playerId,
+            )
         } else {
-            -1
+            null
         }
     }
 
-    private fun attackPhaseStrength(session: JeffreyAiSession): Int =
-        if (
-            currentTargetAttack(session)?.let { attack ->
-                attack.attackerTroops >= target.requiredAttackerTroops
-            } == true
-        ) {
-            if (target.defenderTroops == 1) ONE_TROOP_TARGET_ATTACK_STRENGTH else TWO_TROOP_TARGET_ATTACK_STRENGTH
-        } else {
-            -1
-        }
+    override fun hasAttackAction(session: JeffreyAiSession): Boolean =
+        target != null &&
+            status.isOpen &&
+            session.context.phase == TurnPhase.Attack &&
+            targetReadyToAttack(session)
+
+    private fun targetReadyToAttack(session: JeffreyAiSession): Boolean =
+        currentTargetAttack(session)?.let { attack ->
+            target != null && attack.attackerTroops >= target.requiredAttackerTroops
+        } == true
 
     private fun draftNeeded(session: JeffreyAiSession): Int {
+        val target = target ?: return 0
         val attackerTroops = currentAttackerTroops(session) ?: target.attackerTroops
         return (target.requiredAttackerTroops - attackerTroops).coerceAtLeast(0)
     }
@@ -179,20 +194,16 @@ class JeffreyGetCardObjective(
         currentTargetAttack(session)?.attackerTroops
 
     private fun currentTargetAttack(session: JeffreyAiSession): AiLegalAttack? =
+        target?.let { target ->
         session.context.legalAttacks.firstOrNull { attack ->
             attack.attackerCountry == target.attackerCountry &&
                 attack.defenderCountry == target.defenderCountry &&
                 attack.defenderTroops == target.defenderTroops
         }
+        }
 
     private fun targetNoLongerAvailable(session: JeffreyAiSession): Boolean =
         session.context.phase == TurnPhase.Attack &&
+            target != null &&
             currentTargetAttack(session) == null
-
-    private companion object {
-        const val ONE_TROOP_TARGET_DRAFT_STRENGTH = 60
-        const val TWO_TROOP_TARGET_DRAFT_STRENGTH = 50
-        const val ONE_TROOP_TARGET_ATTACK_STRENGTH = 90
-        const val TWO_TROOP_TARGET_ATTACK_STRENGTH = 80
-    }
 }

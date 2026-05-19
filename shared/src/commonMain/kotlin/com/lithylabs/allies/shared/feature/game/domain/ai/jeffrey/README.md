@@ -68,20 +68,19 @@ The framework is generic around the session type.
 `AiAnalyzer<Session>` is a skill that extracts facts from the current
 `GameState` and latest `GameAction` into the session memory/context.
 
-`AiGoal<Session>` is a skill that creates an `AiObjective` from the analyzed
-session facts. Every goal returns an objective so the AI comment log can show
-what each goal decided. A goal that cannot currently act returns an objective
-with phase strength `-1` and a reason that explains why it was skipped.
+`AiGoal<Session>` is a skill that creates objectives from the analyzed session
+facts. A goal returns one instance of each objective type it owns so the AI
+comment log can show what each goal decided.
 
 `AiObjective<Session>` is a concrete turn objective that can produce phase
-specific actions. It has one phase priority signal and three responsibilities:
+specific actions. It has three responsibilities:
 
-- `getPhaseStrength(session)` returns `-1` when the objective should not act in
-  the current phase, or `0..100` when it is selectable.
 - `evaluate(session, lastAction)` updates the objective status after the latest
   applied action.
-- `createDraftAction`, `createAttackAction`, and `createFortifyAction` emit the
-  next `GameAction` for the current phase.
+- `createDraftAction`, `createAttackAction`, and `createFortifyAction` return
+  the next `GameAction` for the current phase, or `null` when the objective
+  cannot act.
+- `commentReason(session)` explains the objective's current decision.
 
 `RuleAi` owns the loops:
 
@@ -90,10 +89,9 @@ specific actions. It has one phase priority signal and three responsibilities:
 - ask goals to create initial objectives
 - evaluate active objectives after each applied action
 - append replacement objectives when an objective returns `Replace`
-- sort objectives by descending phase strength
-- use the strongest objective for the current phase
-- call `session.endPhaseAction()` if no objective has non-negative phase
-  strength
+- sort objectives with `ObjectiveRanking`
+- use the first ranked objective that returns a non-null phase action
+- call `session.endPhaseAction()` if no objective can act
 
 ## Jeffrey Memory
 
@@ -197,8 +195,7 @@ facts collected by `JeffreyLegalAttackGoalAnalyzer`.
 - the phase is draft
 - Jeffrey has a tradeable card set
 
-It creates a trade-card objective with phase strength `100`, making card trades
-run before lower-strength draft objectives.
+It creates a trade-card objective ranked above lower-priority draft objectives.
 
 The objective succeeds after the selected `TradeCards` action is applied.
 
@@ -224,13 +221,13 @@ defender country, and required troop count.
 
 Draft phase behavior:
 
-- positive draft strength when the target needs draft troops and the troops are
+- returns an action when the target needs draft troops and the troops are
   available
 - one `AdjustDraftTroops` action for the full needed amount
 
 Attack phase behavior:
 
-- positive attack strength when the selected attack is still legal and has
+- returns an action when the selected attack is still legal and has
   enough troops
 - one `AttackCountry` action against the selected target
 
@@ -265,8 +262,8 @@ The objective chooses a hard-coded per-country limit at creation:
 - max per country = `max(3, ceil(base * 1.2))`
 
 This allows uneven random placement while avoiding unbounded stacking from the
-random fallback. The objective has draft phase strength `0` until the specified
-troop count has been placed or no valid candidate remains.
+random fallback. The objective returns draft actions until the specified troop
+count has been placed or no valid candidate remains.
 
 ## Random Attacking
 
@@ -277,8 +274,8 @@ Random attacking is the first concrete attack-phase fallback behavior.
 - at least one legal attack exists
 
 It creates a random attack objective from the currently legal attacks. The
-objective has attack phase strength `0` while at least one original candidate is
-still legal, and emits one `AttackCountry` action at a time.
+objective returns attack actions while at least one original candidate is still
+legal, and emits one `AttackCountry` action at a time.
 
 ## Continent Goal Design
 
@@ -308,10 +305,10 @@ Claim strength is 0 to 100.
 - Jeffrey's picked continent claim is the cheapest applicable claim to conquer,
   with strength used as a tie-breaker.
 
-`JeffreyContinentGoal.createObjective()` always returns an objective. When a
+`JeffreyContinentGoal.createObjectives()` always returns its objective. When a
 continent claim has been selected, the objective comments on that selected
-claim and can create fortify actions. When no claim is strong enough, it returns
-an inactive objective with a skip reason so the decision appears in AI comments.
+claim and can create fortify actions. When no claim is strong enough, the same
+objective returns no actions and comments with the skip reason.
 
 ## Kill Goal Design
 
@@ -364,9 +361,9 @@ toward another start country's path.
 `pickedKillPath` is still populated for one-path candidates as compatibility
 state for older kill-path consumers.
 
-`JeffreyKillGoal.createObjective()` currently returns an inactive objective that
+`JeffreyKillGoal.createObjectives()` currently returns a kill objective that
 comments on the selected kill candidate, or explains why no kill objective can
-act yet. The action-producing kill objective is still future work.
+act yet. The action-producing kill behavior is still future work.
 
 ## Helper Objects
 

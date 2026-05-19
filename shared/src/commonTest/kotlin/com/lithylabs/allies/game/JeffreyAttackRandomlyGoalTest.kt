@@ -16,7 +16,7 @@ class JeffreyAttackRandomlyGoalTest {
             legalAttacks = mutableListOf(legalAttack("a", "b")),
         )
 
-        assertEquals(0, objective.getPhaseStrength(session))
+        assertNotNull(objective.createAttackAction(session, Random(1)))
     }
 
     @Test
@@ -26,7 +26,7 @@ class JeffreyAttackRandomlyGoalTest {
             legalAttacks = mutableListOf(legalAttack("a", "b")),
         )
 
-        val objective = JeffreyAttackRandomlyGoal.createObjective(session)
+        val objective = JeffreyAttackRandomlyGoal.createObjectives(session).single()
 
         assertTrue(objective is JeffreyRandomAttackObjective)
     }
@@ -38,10 +38,10 @@ class JeffreyAttackRandomlyGoalTest {
             legalAttacks = mutableListOf(legalAttack("a", "b")),
         )
 
-        val objective = JeffreyAttackRandomlyGoal.createObjective(session)
+        val objective = JeffreyAttackRandomlyGoal.createObjectives(session).single()
 
         assertTrue(objective is JeffreyRandomAttackObjective)
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertNull(objective.createAttackAction(session, Random(1)))
     }
 
     @Test
@@ -51,11 +51,11 @@ class JeffreyAttackRandomlyGoalTest {
             legalAttacks = mutableListOf(),
         )
 
-        val objective = JeffreyAttackRandomlyGoal.createObjective(session)
+        val objective = JeffreyAttackRandomlyGoal.createObjectives(session).single()
 
         assertEquals("RandomAttack", objective.commentName)
         assertEquals("no legal attacks", objective.statusReason)
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertNull(objective.createAttackAction(session, Random(1)))
     }
 
     @Test
@@ -90,7 +90,7 @@ class JeffreyAttackRandomlyGoalTest {
         )
         val objective = JeffreyRandomAttackObjective(candidateAttacks = listOf(originalAttack))
 
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertNull(objective.createAttackAction(session, Random(1)))
     }
 
     @Test
@@ -103,7 +103,7 @@ class JeffreyAttackRandomlyGoalTest {
         )
         val objective = JeffreyRandomAttackObjective(candidateAttacks = listOf(attack))
 
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertNull(objective.createAttackAction(session, Random(1)))
     }
 
     private fun testSession(

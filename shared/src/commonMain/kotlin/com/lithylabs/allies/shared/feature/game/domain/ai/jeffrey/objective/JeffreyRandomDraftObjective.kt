@@ -13,49 +13,56 @@ import kotlin.random.*
 class JeffreyRandomDraftObjective(
     val totalTroops: Int,
     val candidateCountries: List<String>,
+    private val unavailableReason: String? = null,
 ) : AiObjective<JeffreyAiSession> {
     override val goal: AiGoal<JeffreyAiSession> = JeffreyDraftRandomlyGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
-    override var statusReason: String? = null
-    override val commentName: String = "RandomDraft"
+    override var statusReason: String? = unavailableReason
 
     override fun commentReason(session: JeffreyAiSession): String =
-        "fallback draft objective, placed=$troopsPlaced/$totalTroops"
+        if (canDraft(session)) {
+            "fallback draft objective, placed=$troopsPlaced/$totalTroops"
+        } else {
+            unavailableReason.orEmpty()
+        }
+
+    override fun commentDecision(session: JeffreyAiSession): String? =
+        candidateCountries.takeIf { countries -> countries.isNotEmpty() }?.joinToString(",")
 
     private val maxTroopsPerCountry: Int
     private var troopsPlaced: Int = 0
     private val draftedTroopsByCountry: MutableMap<String, Int> = mutableMapOf()
 
     init {
-        require(totalTroops > 0) { "RandomDraftObjective requires at least one troop." }
-        require(candidateCountries.isNotEmpty()) { "RandomDraftObjective requires at least one candidate country." }
-
         maxTroopsPerCountry = max(
             MIN_TROOPS_PER_COUNTRY,
-            ceil((totalTroops.toDouble() / candidateCountries.size) * TROOP_VARIANCE_MULTIPLIER).toInt(),
+            if (candidateCountries.isEmpty()) {
+                MIN_TROOPS_PER_COUNTRY
+            } else {
+                ceil((totalTroops.toDouble() / candidateCountries.size) * TROOP_VARIANCE_MULTIPLIER).toInt()
+            },
         )
     }
 
-    override fun getPhaseStrength(session: JeffreyAiSession): Int {
+    private fun canDraft(session: JeffreyAiSession): Boolean {
         val context = session.context
-        return if (
-            status == AiObjectiveStatus.Active &&
+        return (
+            status.isOpen &&
             context.phase == TurnPhase.Draft &&
             context.draftTroopsRemaining > 0 &&
             troopsPlaced < totalTroops &&
             availableCandidates(session).isNotEmpty()
-        ) {
-            0
-        } else {
-            -1
-        }
+        )
     }
+
+    override fun hasDraftAction(session: JeffreyAiSession): Boolean =
+        canDraft(session)
 
     override fun evaluate(
         session: JeffreyAiSession,
         lastAction: GameAction,
     ): AiObjectiveEvaluation =
-        if (status == AiObjectiveStatus.Active && getPhaseStrength(session) < 0) {
+        if (status.isOpen && !canDraft(session)) {
             AiObjectiveEvaluation(AiObjectiveStatus.Success, "random draft objective no longer has draft work")
         } else {
             AiObjectiveEvaluation(status, statusReason)
@@ -64,7 +71,10 @@ class JeffreyRandomDraftObjective(
     override fun createDraftAction(
         session: JeffreyAiSession,
         random: Random,
-    ): GameAction {
+    ): GameAction? {
+        if (!canDraft(session)) {
+            return null
+        }
         val context = session.context
         val country = availableCandidates(session).random(random)
         draftedTroopsByCountry[country] = (draftedTroopsByCountry[country] ?: 0) + 1

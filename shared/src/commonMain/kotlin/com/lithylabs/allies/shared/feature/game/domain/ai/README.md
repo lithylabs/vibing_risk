@@ -46,8 +46,10 @@ Example objective list:
 
 Each objective has one of these statuses:
 
-- `Active`: the objective is still valid and can be selected if its phase
-  strength is high enough.
+- `Active`: the objective is still valid and can be selected if it returns an
+  action for the current phase.
+- `NoAction`: the objective is still open, but it cannot produce an action for
+  the current phase.
 - `Success`: the objective accomplished what it wanted. It should no longer act.
 - `Replace`: this exact objective should stop, but its goal should create a new
   objective for the same broad goal.
@@ -66,38 +68,38 @@ Examples:
   `Failed` because kill attempts are not retried by searching for another
   objective in the same turn.
 
-## Phase Strength
+## Objective Ranking
 
-Picking an objective is phase dependent. Each objective exposes phase strength
-for the current phase:
+Picking an objective is phase dependent. Objective classes are sorted with the
+central `ObjectiveRanking`, then each objective is asked whether it can act in
+the current phase.
 
-- `-1`: do not select this objective in this phase.
-- `0..100`: selectable priority, where higher values act first.
+An objective that cannot act returns `null` from the phase action method.
 
 Examples:
 
-- A GetCard objective may have draft strength when it needs troops drafted, and
-  attack strength when it is ready to attack.
-- A KillPlayer objective may have high draft strength if drafting enables the
-  kill path, and very high attack strength while the path is still viable.
-- Completed, replaced, and failed objectives should return `-1` for every phase.
+- A GetCard objective may return a draft action when it needs troops drafted,
+  and an attack action when it is ready to attack.
+- A KillPlayer objective may eventually return draft or attack actions while the
+  kill path is still viable.
+- Completed, replaced, and failed objectives should return `null` actions for
+  every phase.
 
 ## Action Loop
 
 Each time the AI needs an action:
 
-1. Evaluate every `Active` objective against the latest state and last action.
+1. Evaluate every `Active` or `NoAction` objective against the latest state and
+   last action.
 2. If an objective becomes `Replace`, ask that objective's goal for a
    replacement and append the replacement to the objective list.
-3. Sort the whole objective list by `getPhaseStrength(currentPhase)`.
-4. Look at the first objective.
-5. If its strength is at least `0`, ask it to create the action for the current
-   phase.
-6. If its strength is `-1`, no objective wants to act in this phase, so end the
-   phase.
+3. Sort the whole objective list with `ObjectiveRanking`.
+4. Mark every open objective `Active` or `NoAction` for the current phase.
+5. Use the first ranked `Active` objective's action.
+6. If every open objective is `NoAction`, end the phase.
 
 Terminal objectives stay in the ledger for inspection but are not re-evaluated.
-They return `-1` phase strength so sorting keeps them from acting again.
+They return `null` phase actions so they cannot act again.
 
 The loop does not need a separate active-objective special case. The sorted
 objective list decides what acts next.
@@ -121,8 +123,8 @@ Conceptual API:
 This keeps each objective readable. The orchestrator handles phase dispatch once
 instead of every objective repeating a `when (phase)` block.
 
-Default phase actions end the current phase. Objectives override only the phases
-they can use.
+Default phase actions return `null`. Objectives override only the phases they
+can use.
 
 ## GetCard Example
 
@@ -133,13 +135,13 @@ Turn start creates:
 Draft phase:
 
 - The objective needs two troops in Peru.
-- It returns positive draft strength.
+- It returns a draft action.
 - It creates one draft action for the full needed troop count.
 
 Attack phase:
 
 - The objective is ready to attack.
-- It returns positive attack strength.
+- It returns an attack action.
 - It creates an attack action from Peru to Brazil.
 
 If the attack succeeds:
@@ -184,8 +186,8 @@ Example after a few actions:
 
 - `Kill Blue through Brazil`: `Failed`, reason `losses too high`
 - `GetCard Peru -> Brazil`: `Replace`, reason `attack failed, source too weak`
-- `GetCard Egypt -> North Africa`: `Active`, attack strength `82`
-- `Capture South America`: `Active`, attack strength `70`
+- `GetCard Egypt -> North Africa`: `Active`, ranked before fallback objectives
+- `Capture South America`: `Active`, ranked below urgent card actions
 
 This gives a direct view of what the AI tried, what happened, and what it is
 currently choosing between.

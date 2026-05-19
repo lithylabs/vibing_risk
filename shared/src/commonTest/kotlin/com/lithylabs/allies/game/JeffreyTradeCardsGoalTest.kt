@@ -18,10 +18,9 @@ class JeffreyTradeCardsGoalTest {
             ),
         )
 
-        val objective = JeffreyTradeCardsGoal.createObjective(session)
+        val objective = JeffreyTradeCardsGoal.createObjectives(session).single()
 
         assertTrue(objective is JeffreyTradeCardsObjective)
-        assertEquals(100, objective.getPhaseStrength(session))
         val action = objective.createDraftAction(session, Random(1))
         assertTrue(action is GameAction.TradeCards)
         assertEquals(7, action.actionIndex)
@@ -38,10 +37,10 @@ class JeffreyTradeCardsGoalTest {
             ),
         )
 
-        val objective = JeffreyTradeCardsGoal.createObjective(session)
+        val objective = JeffreyTradeCardsGoal.createObjectives(session).single()
 
         assertEquals("TradeCards", objective.commentName)
-        assertEquals("no tradeable card set", objective.statusReason)
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertEquals("no tradeable card set", objective.commentReason(session))
+        assertNull(objective.createDraftAction(session, Random(1)))
     }
 }

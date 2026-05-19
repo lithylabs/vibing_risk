@@ -9,50 +9,37 @@ import kotlin.random.*
  * Goal to trade cards before drafting when a tradeable set is available.
  */
 data object JeffreyTradeCardsGoal : AiGoal<JeffreyAiSession> {
-    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession> =
-        if (
-            session.context.phase == TurnPhase.Draft &&
-            session.context.tradeableCardIds.isNotEmpty()
-        ) {
-            JeffreyTradeCardsObjective(cardIds = session.context.tradeableCardIds.toList())
-        } else {
-            InactiveAiObjective(
-                goal = this,
-                commentName = "TradeCards",
-                reason = if (session.context.phase == TurnPhase.Draft) {
+    override fun createObjectives(session: JeffreyAiSession): List<AiObjective<JeffreyAiSession>> =
+        listOf(
+            JeffreyTradeCardsObjective(
+                cardIds = session.context.tradeableCardIds.toList(),
+                noTradeReason = if (
+                    session.context.phase == TurnPhase.Draft &&
+                    session.context.tradeableCardIds.size >= 3
+                ) {
+                    null
+                } else if (session.context.phase == TurnPhase.Draft) {
                     "no tradeable card set"
                 } else {
                     "not in draft phase"
                 },
             )
-        }
+        )
 }
 
 class JeffreyTradeCardsObjective(
     private val cardIds: List<String>,
+    private val noTradeReason: String? = null,
 ) : AiObjective<JeffreyAiSession> {
     override val goal: AiGoal<JeffreyAiSession> = JeffreyTradeCardsGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
-    override var statusReason: String? = null
-    override val commentName: String = "TradeCards"
+    override var statusReason: String? = if (cardIds.size == 3) null else noTradeReason
 
     override fun commentReason(session: JeffreyAiSession): String =
-        "tradeable set available"
+        if (canTrade(session)) "tradeable set available" else noTradeReason.orEmpty()
 
-    init {
-        require(cardIds.size == 3) { "TradeCardsObjective requires exactly three cards." }
-    }
-
-    override fun getPhaseStrength(session: JeffreyAiSession): Int =
-        if (
-            status == AiObjectiveStatus.Active &&
-            session.context.phase == TurnPhase.Draft &&
-            session.context.tradeableCardIds.containsAll(cardIds)
-        ) {
-            100
-        } else {
-            -1
-        }
+    override fun commentDecision(session: JeffreyAiSession): String? =
+        cardIds.takeIf { ids -> ids.isNotEmpty() }?.joinToString(",")
 
     override fun evaluate(
         session: JeffreyAiSession,
@@ -67,10 +54,19 @@ class JeffreyTradeCardsObjective(
     override fun createDraftAction(
         session: JeffreyAiSession,
         random: Random,
-    ): GameAction =
-        GameAction.TradeCards(
+    ): GameAction? =
+        if (canTrade(session)) GameAction.TradeCards(
             actionIndex = session.context.nextActionIndex,
             cardIds = cardIds,
             playerId = session.memory.playerId,
-        )
+        ) else null
+
+    override fun hasDraftAction(session: JeffreyAiSession): Boolean =
+        canTrade(session)
+
+    private fun canTrade(session: JeffreyAiSession): Boolean =
+        status.isOpen &&
+            session.context.phase == TurnPhase.Draft &&
+            cardIds.size == 3 &&
+            session.context.tradeableCardIds.containsAll(cardIds)
 }

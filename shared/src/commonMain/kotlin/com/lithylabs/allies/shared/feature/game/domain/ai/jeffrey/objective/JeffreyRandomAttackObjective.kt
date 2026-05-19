@@ -11,36 +11,39 @@ import kotlin.random.*
  */
 class JeffreyRandomAttackObjective(
     val candidateAttacks: List<AiLegalAttack>,
+    private val unavailableReason: String? = null,
 ) : AiObjective<JeffreyAiSession> {
     override val goal: AiGoal<JeffreyAiSession> = JeffreyAttackRandomlyGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
-    override var statusReason: String? = null
-    override val commentName: String = "RandomAttack"
+    override var statusReason: String? = unavailableReason
 
     override fun commentReason(session: JeffreyAiSession): String =
-        "fallback attack objective, availableAttacks=${availableAttacks(session).size}"
+        if (canAttack(session)) {
+            "fallback attack objective, availableAttacks=${availableAttacks(session).size}"
+        } else {
+            unavailableReason.orEmpty()
+        }
 
-    init {
-        require(candidateAttacks.isNotEmpty()) { "RandomAttackObjective requires at least one candidate attack." }
-    }
+    override fun commentDecision(session: JeffreyAiSession): String? =
+        availableAttacks(session).firstOrNull()
+            ?.let { attack -> "${attack.attackerCountry} -> ${attack.defenderCountry}" }
 
-    override fun getPhaseStrength(session: JeffreyAiSession): Int =
-        if (
-            status == AiObjectiveStatus.Active &&
+    private fun canAttack(session: JeffreyAiSession): Boolean =
+        (
+            status.isOpen &&
             session.context.phase == TurnPhase.Attack &&
             session.context.attackActionsThisTurn < MAX_ATTACKS_PER_TURN &&
             availableAttacks(session).isNotEmpty()
-        ) {
-            0
-        } else {
-            -1
-        }
+        )
+
+    override fun hasAttackAction(session: JeffreyAiSession): Boolean =
+        canAttack(session)
 
     override fun evaluate(
         session: JeffreyAiSession,
         lastAction: GameAction,
     ): AiObjectiveEvaluation =
-        if (status == AiObjectiveStatus.Active && getPhaseStrength(session) < 0) {
+        if (status.isOpen && !canAttack(session)) {
             AiObjectiveEvaluation(AiObjectiveStatus.Success, "random attack objective no longer has attack work")
         } else {
             AiObjectiveEvaluation(status, statusReason)
@@ -49,7 +52,10 @@ class JeffreyRandomAttackObjective(
     override fun createAttackAction(
         session: JeffreyAiSession,
         random: Random,
-    ): GameAction {
+    ): GameAction? {
+        if (!canAttack(session)) {
+            return null
+        }
         val attack = availableAttacks(session).random(random)
         return GameAction.AttackCountry(
             actionIndex = session.context.nextActionIndex,

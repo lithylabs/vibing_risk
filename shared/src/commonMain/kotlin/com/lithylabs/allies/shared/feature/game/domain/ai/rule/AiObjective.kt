@@ -6,10 +6,14 @@ import kotlin.random.*
 @Suppress("unused")
 enum class AiObjectiveStatus {
     Active,
+    NoAction,
     Success,
     Replace,
     Failed,
 }
+
+val AiObjectiveStatus.isOpen: Boolean
+    get() = this == AiObjectiveStatus.Active || this == AiObjectiveStatus.NoAction
 
 data class AiObjectiveEvaluation(
     val status: AiObjectiveStatus,
@@ -26,15 +30,9 @@ interface AiObjective<Session : AiSession> {
     var statusReason: String?
 
     val commentName: String
-        get() = this::class.simpleName ?: "Objective"
-
-    /**
-     * Returns this objective's priority for the current phase.
-     *
-     * -1 means the objective should not act in this phase.
-     * 0..100 means selectable priority.
-     */
-    fun getPhaseStrength(session: Session): Int
+        get() = (this::class.simpleName ?: "Objective")
+            .removePrefix("Jeffrey")
+            .removeSuffix("Objective")
 
     /**
      * Updates this objective from the latest applied action.
@@ -48,32 +46,33 @@ interface AiObjective<Session : AiSession> {
     fun commentReason(session: Session): String? =
         statusReason
 
+    fun commentDecision(session: Session): String? =
+        null
+
+    fun hasDraftAction(session: Session): Boolean =
+        false
+
+    fun hasAttackAction(session: Session): Boolean =
+        false
+
+    fun hasFortifyAction(session: Session): Boolean =
+        false
+
     fun createDraftAction(
         session: Session,
         random: Random,
-    ): GameAction =
-        session.endPhaseAction()
+    ): GameAction? =
+        null
 
     fun createAttackAction(
         session: Session,
         random: Random,
-    ): GameAction =
-        session.endPhaseAction()
+    ): GameAction? =
+        null
 
     fun createFortifyAction(
         session: Session,
         random: Random,
-    ): GameAction =
-        session.endPhaseAction()
-}
-
-class InactiveAiObjective<Session : AiSession>(
-    override val goal: AiGoal<Session>,
-    override val commentName: String,
-    reason: String,
-) : AiObjective<Session> {
-    override var status: AiObjectiveStatus = AiObjectiveStatus.Active
-    override var statusReason: String? = reason
-
-    override fun getPhaseStrength(session: Session): Int = -1
+    ): GameAction? =
+        null
 }

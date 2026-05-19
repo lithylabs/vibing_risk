@@ -111,11 +111,11 @@ class JeffreyContinentGoalTest {
     @Test
     fun `create objective explains missing continent claim`() {
         val session = testJeffreySession()
-        val objective = JeffreyContinentGoal.createObjective(session)
+        val objective = JeffreyContinentGoal.createObjectives(session).single()
 
         assertEquals("Continent", objective.commentName)
         assertEquals("no continent claim above 50", objective.statusReason)
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertNull(objective.createFortifyAction(session, Random(1)))
     }
 
     @Test
@@ -132,11 +132,11 @@ class JeffreyContinentGoalTest {
             isOwned = false,
         )
 
-        val objective = JeffreyContinentGoal.createObjective(session)
+        val objective = JeffreyContinentGoal.createObjectives(session).single()
 
         assertNotNull(objective)
-        assertEquals("Continent north", objective.commentName)
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertEquals("Continent", objective.commentName)
+        assertNull(objective.createFortifyAction(session, Random(1)))
         assertEquals(
             "selectedContinent=north, strength=73, insideTroops=8, nearbyTroops=0, strongestOpponentInsideTroops=3, troopsToConquer=6, isOwned=false",
             objective.statusReason,
@@ -247,7 +247,6 @@ class JeffreyContinentGoalTest {
             )
         )
 
-        assertEquals(65, objective.getPhaseStrength(session))
         val action = objective.createFortifyAction(session, Random(1))
 
         assertTrue(action is GameAction.FortifyCountry)
@@ -286,7 +285,6 @@ class JeffreyContinentGoalTest {
             )
         )
 
-        assertEquals(65, objective.getPhaseStrength(session))
         val action = objective.createFortifyAction(session, Random(1))
 
         assertTrue(action is GameAction.FortifyCountry)

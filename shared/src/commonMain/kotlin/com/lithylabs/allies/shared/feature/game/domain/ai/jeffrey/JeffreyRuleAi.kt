@@ -32,6 +32,7 @@ class JeffreyRuleAi(
     newGameSteps = newGameSteps,
     session = session,
     skills = skills,
+    objectiveRanking = JeffreyObjectiveRanking,
     random = random,
     logAnalyzerTiming = true,
 )

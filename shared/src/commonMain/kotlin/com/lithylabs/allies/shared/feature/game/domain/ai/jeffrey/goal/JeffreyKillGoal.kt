@@ -52,11 +52,12 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
             ?.singleOrNull()
     }
 
-    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession> =
-        InactiveAiObjective(
-            goal = this,
-            commentName = "KillPlayer",
-            reason = killObjectiveReason(session),
+    override fun createObjectives(session: JeffreyAiSession): List<AiObjective<JeffreyAiSession>> =
+        listOf(
+            JeffreyKillPlayerObjective(
+                candidate = session.context.pickedKillCandidate,
+                reason = killObjectiveReason(session),
+            )
         )
 
     private fun killObjectiveReason(session: JeffreyAiSession): String =
@@ -205,4 +206,21 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
 
     private const val KILL_COST_SAFETY_MULTIPLIER = 1.25
     private const val CAPTURE_COST = 1
+}
+
+class JeffreyKillPlayerObjective(
+    private val candidate: JeffreyKillCandidate?,
+    reason: String,
+) : AiObjective<JeffreyAiSession> {
+    override val goal: AiGoal<JeffreyAiSession> = JeffreyKillGoal
+    override var status: AiObjectiveStatus = AiObjectiveStatus.Active
+    override var statusReason: String? = reason
+
+    override fun commentReason(session: JeffreyAiSession): String =
+        candidate?.let { candidate ->
+            "totalCost=${candidate.totalCost}, paths=${candidate.paths.size}"
+        } ?: statusReason.orEmpty()
+
+    override fun commentDecision(session: JeffreyAiSession): String? =
+        candidate?.killedPlayerId
 }

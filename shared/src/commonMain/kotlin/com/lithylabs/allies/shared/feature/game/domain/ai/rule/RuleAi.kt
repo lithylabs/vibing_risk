@@ -17,6 +17,7 @@ open class RuleAi<Session: AiSession>(
     newGameSteps: List<GameStep>? = null,
     private val session: Session,
     private val skills: List<AiSkill<Session>>,
+    private val objectiveRanking: ObjectiveRanking,
     private val random: Random = Random.Default,
     private val logAnalyzerTiming: Boolean = false,
 ) : Ai {
@@ -135,23 +136,22 @@ open class RuleAi<Session: AiSession>(
     private fun createObjectives() {
         objectives.clear()
         objectives += skills.filterIsInstance<AiGoal<Session>>()
-            .map { goal -> goal.createObjective(session) }
+            .flatMap { goal -> goal.createObjectives(session) }
     }
 
     /**
-     * Evaluates all active objectives and appends replacements requested by their goals.
+     * Evaluates all open objectives and appends replacements requested by their goals.
      */
     private fun evaluateObjectives(lastAction: GameAction) {
         val replacements = mutableListOf<AiObjective<Session>>()
         objectives
-            .filter { objective -> objective.status == AiObjectiveStatus.Active }
+            .filter { objective -> objective.status.isOpen }
             .forEach { objective ->
                 val evaluation = objective.evaluate(session, lastAction)
                 objective.status = evaluation.status
                 objective.statusReason = evaluation.reason
                 if (evaluation.status == AiObjectiveStatus.Replace) {
-                    objective.goal.createReplacementObjective(session, objective)
-                        .let(replacements::add)
+                    replacements += objective.goal.createReplacementObjectives(session, objective)
                 }
             }
 
@@ -159,19 +159,22 @@ open class RuleAi<Session: AiSession>(
     }
 
     /**
-     * Creates an action from the strongest objective for the current phase.
+     * Creates an action from the highest-ranked objective that can act in the current phase.
      */
     private fun createObjectiveAction(): GameAction {
         val rankedObjectives = objectives
-            .map { objective -> objective to objective.getPhaseStrength(session) }
-            .sortedByDescending { (_, strength) -> strength }
-        val selectedObjective = rankedObjectives.firstOrNull()?.first
+            .map { objective -> objective to objectiveRanking.priority(objective::class) }
+            .sortedByDescending { (_, priority) -> priority }
+        updatePhaseActionStatuses(rankedObjectives.map { (objective, _) -> objective })
+        val selectedObjective = rankedObjectives
+            .map { (objective, _) -> objective }
+            .firstOrNull { objective -> objective.status == AiObjectiveStatus.Active }
             ?: return endPhase()
-        if (rankedObjectives.first().second < 0) {
-            return endPhase()
-        }
-
         val action = selectedObjective.createPhaseAction()
+            ?: run {
+                selectedObjective.status = AiObjectiveStatus.NoAction
+                return endPhase()
+            }
         return action.withComment(
             buildActionComment(
                 action = action,
@@ -195,20 +198,50 @@ open class RuleAi<Session: AiSession>(
             appendLine("Action: ${action.actionTypeName()}")
             appendLine()
             appendLine("Objectives:")
-            rankedObjectives.forEachIndexed { index, (objective, strength) ->
-                append("${index + 1}. ${objective.commentName} | ${objective.status} | $strength")
-                objective.statusReason
-                    ?.takeIf(String::isNotBlank)
-                    ?.let { reason -> append(" | $reason") }
-                appendLine()
+            rankedObjectives.forEach { (objective, _) ->
+                appendLine(objective.commentLine())
             }
         }.trimEnd()
 
-    private fun AiObjective<Session>.createPhaseAction(): GameAction =
+    private fun AiObjective<Session>.commentLine(): String {
+        val details = listOfNotNull(
+            commentDecision(session)?.takeIf(String::isNotBlank),
+            commentReason(session)?.takeIf(String::isNotBlank),
+        ).joinToString(" | ")
+        val suffix = details
+            .takeIf(String::isNotBlank)
+            ?.let { details -> ": $details" }
+            ?: ""
+        return "$commentName (${status.commentName})$suffix"
+    }
+
+    private val AiObjectiveStatus.commentName: String
+        get() = name.replaceFirstChar { character -> character.lowercase() }
+
+    private fun AiObjective<Session>.createPhaseAction(): GameAction? =
         when (session.phase) {
             TurnPhase.Draft -> createDraftAction(session, random)
             TurnPhase.Attack -> createAttackAction(session, random)
             TurnPhase.Fortify -> createFortifyAction(session, random)
+        }
+
+    private fun updatePhaseActionStatuses(objectives: List<AiObjective<Session>>) {
+        objectives
+            .filter { objective -> objective.status.isOpen }
+            .forEach { objective ->
+                objective.status = if (objective.hasPhaseAction()) {
+                    AiObjectiveStatus.Active
+                } else {
+                    AiObjectiveStatus.NoAction
+                }
+            }
+    }
+
+    private fun AiObjective<Session>.hasPhaseAction(): Boolean =
+        when (session.phase) {
+            TurnPhase.Draft -> hasDraftAction(session)
+            TurnPhase.Attack -> hasAttackAction(session)
+            TurnPhase.Fortify -> hasFortifyAction(session)
         }
 
     /**

@@ -9,29 +9,24 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
  * Goal to place available draft troops without a more specific strategic target.
  */
 data object JeffreyDraftRandomlyGoal : AiGoal<JeffreyAiSession> {
-    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession> {
+    override fun createObjectives(session: JeffreyAiSession): List<AiObjective<JeffreyAiSession>> {
         val context = session.context
         val ownedCountries = context.ownedCountriesByPlayer[session.memory.playerId].orEmpty()
-        return if (
+        val canDraft =
             context.phase == TurnPhase.Draft &&
-            context.draftTroopsRemaining > 0 &&
-            ownedCountries.isNotEmpty()
-        ) {
+                context.draftTroopsRemaining > 0 &&
+                ownedCountries.isNotEmpty()
+        return listOf(
             JeffreyRandomDraftObjective(
                 totalTroops = context.draftTroopsRemaining,
                 candidateCountries = ownedCountries,
-            )
-        } else {
-            InactiveAiObjective(
-                goal = this,
-                commentName = "RandomDraft",
-                reason = when {
+                unavailableReason = if (canDraft) null else when {
                     context.phase != TurnPhase.Draft -> "not in draft phase"
                     context.draftTroopsRemaining <= 0 -> "no draft troops remaining"
                     ownedCountries.isEmpty() -> "no owned countries to draft on"
                     else -> "random draft unavailable"
                 },
             )
-        }
+        )
     }
 }

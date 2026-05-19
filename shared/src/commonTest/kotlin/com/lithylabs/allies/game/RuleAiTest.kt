@@ -18,18 +18,99 @@ class RuleAiTest {
             ),
             session = TestSession(),
             skills = listOf(
-                TestGoal(TestObjective(strength = 1, action = GameAction.EndDraft(actionIndex = 1), name = "WeakObjective")),
-                TestGoal(TestObjective(strength = 5, action = GameAction.EndAttack(actionIndex = 5), name = "StrongObjective")),
+                TestGoal(WeakObjective(action = GameAction.EndDraft(actionIndex = 1))),
+                TestGoal(StrongObjective(action = GameAction.EndAttack(actionIndex = 5))),
             ),
+            objectiveRanking = testObjectiveRanking,
             random = Random(1),
         )
 
         val action = ai.firstStep()
 
         assertEquals(GameAction.EndAttack(actionIndex = 5), action.withoutComment())
-        assertContains(action.comment.orEmpty(), "Selected: StrongObjective")
-        assertContains(action.comment.orEmpty(), "1. StrongObjective | Active | 5")
-        assertContains(action.comment.orEmpty(), "2. WeakObjective | Active | 1")
+        assertContains(action.comment.orEmpty(), "Selected: Strong")
+        assertContains(action.comment.orEmpty(), "Strong (active)")
+        assertContains(action.comment.orEmpty(), "Weak (active)")
+    }
+
+    @Test
+    fun `marks higher ranked objective no action when it cannot act in phase`() {
+        val ai = RuleAi(
+            mapConfig = testMapConfig(),
+            newGameSteps = listOf(
+                GameStep(
+                    action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
+                    gameState = testGameState(),
+                )
+            ),
+            session = TestSession(),
+            skills = listOf(
+                TestGoal(NoActionObjective()),
+                TestGoal(WeakObjective(action = GameAction.EndDraft(actionIndex = 1))),
+            ),
+            objectiveRanking = testObjectiveRanking,
+            random = Random(1),
+        )
+
+        val action = ai.firstStep()
+
+        assertEquals(GameAction.EndDraft(actionIndex = 1), action.withoutComment())
+        assertContains(action.comment.orEmpty(), "NoAction (noAction)")
+        assertContains(action.comment.orEmpty(), "Weak (active)")
+    }
+
+    @Test
+    fun `objective comment includes decision before reason`() {
+        val ai = RuleAi(
+            mapConfig = testMapConfig(),
+            newGameSteps = listOf(
+                GameStep(
+                    action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
+                    gameState = testGameState(),
+                )
+            ),
+            session = TestSession(),
+            skills = listOf(
+                TestGoal(
+                    DecisionObjective(
+                        action = GameAction.EndDraft(actionIndex = 1),
+                    )
+                ),
+            ),
+            objectiveRanking = testObjectiveRanking,
+            random = Random(1),
+        )
+
+        val action = ai.firstStep()
+
+        assertContains(action.comment.orEmpty(), "Decision (active): spain -> france | one troop")
+    }
+
+    @Test
+    fun `objective comment omits separator when decision is missing`() {
+        val ai = RuleAi(
+            mapConfig = testMapConfig(),
+            newGameSteps = listOf(
+                GameStep(
+                    action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
+                    gameState = testGameState(),
+                )
+            ),
+            session = TestSession(),
+            skills = listOf(
+                TestGoal(
+                    ReasonOnlyObjective(
+                        action = GameAction.EndDraft(actionIndex = 1),
+                    )
+                ),
+            ),
+            objectiveRanking = testObjectiveRanking,
+            random = Random(1),
+        )
+
+        val action = ai.firstStep()
+
+        assertContains(action.comment.orEmpty(), "ReasonOnly (active): no legal targets")
     }
 
     @Test
@@ -39,17 +120,16 @@ class RuleAiTest {
             session = TestSession(phase = TurnPhase.Fortify),
             skills = listOf(
                 TestGoal(
-                    TestObjective(
-                        strength = 100,
+                    FortifyAgainObjective(
                         action = GameAction.FortifyCountry(
                             actionIndex = 3,
                             sourceCountry = "a",
                             targetCountry = "b",
                         ),
-                        name = "FortifyAgain",
                     )
                 )
             ),
+            objectiveRanking = testObjectiveRanking,
             random = Random(1),
         )
 
@@ -82,29 +162,63 @@ class RuleAiTest {
     private class TestGoal(
         private val objective: AiObjective<TestSession>,
     ) : AiGoal<TestSession> {
-        override fun createObjective(session: TestSession): AiObjective<TestSession> = objective
+        override fun createObjectives(session: TestSession): List<AiObjective<TestSession>> =
+            listOf(objective)
     }
 
-    private class TestObjective(
-        private val strength: Int,
+    private abstract class TestObjective(
         private val action: GameAction,
-        name: String,
     ) : AiObjective<TestSession> {
         override val goal: AiGoal<TestSession> = TestGoal(this)
         override var status: AiObjectiveStatus = AiObjectiveStatus.Active
         override var statusReason: String? = null
-        override val commentName: String = name
 
-        override fun getPhaseStrength(session: TestSession): Int = strength
+        override fun hasDraftAction(session: TestSession): Boolean = true
+
+        override fun hasFortifyAction(session: TestSession): Boolean = true
 
         override fun createDraftAction(
             session: TestSession,
             random: Random,
-        ): GameAction = action
+        ): GameAction? = action
 
         override fun createFortifyAction(
             session: TestSession,
             random: Random,
-        ): GameAction = action
+        ): GameAction? = action
     }
+
+    private class WeakObjective(action: GameAction) : TestObjective(action)
+
+    private class StrongObjective(action: GameAction) : TestObjective(action)
+
+    private class FortifyAgainObjective(action: GameAction) : TestObjective(action)
+
+    private class DecisionObjective(action: GameAction) : TestObjective(action) {
+        override fun commentDecision(session: TestSession): String = "spain -> france"
+
+        override fun commentReason(session: TestSession): String = "one troop"
+    }
+
+    private class ReasonOnlyObjective(action: GameAction) : TestObjective(action) {
+        override fun commentReason(session: TestSession): String = "no legal targets"
+    }
+
+    private class NoActionObjective : AiObjective<TestSession> {
+        override val goal: AiGoal<TestSession> = TestGoal(this)
+        override var status: AiObjectiveStatus = AiObjectiveStatus.Active
+        override var statusReason: String? = null
+        override val commentName: String = "NoAction"
+    }
+
+    private val testObjectiveRanking = ObjectiveRanking(
+        mapOf(
+            WeakObjective::class to 1,
+            StrongObjective::class to 5,
+            NoActionObjective::class to 10,
+            DecisionObjective::class to 20,
+            ReasonOnlyObjective::class to 20,
+            FortifyAgainObjective::class to 100,
+        )
+    )
 }

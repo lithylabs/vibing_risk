@@ -9,20 +9,18 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
  * Goal to attack randomly when no more specific attack objective is available.
  */
 data object JeffreyAttackRandomlyGoal : AiGoal<JeffreyAiSession> {
-    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession> {
+    override fun createObjectives(session: JeffreyAiSession): List<AiObjective<JeffreyAiSession>> {
         val context = session.context
-        return if (context.legalAttacks.isNotEmpty()) {
-            JeffreyRandomAttackObjective(candidateAttacks = context.legalAttacks.toList())
-        } else {
-            InactiveAiObjective(
-                goal = this,
-                commentName = "RandomAttack",
-                reason = if (context.phase == TurnPhase.Attack) {
+        val canAttack = context.phase == TurnPhase.Attack && context.legalAttacks.isNotEmpty()
+        return listOf(
+            JeffreyRandomAttackObjective(
+                candidateAttacks = context.legalAttacks.toList(),
+                unavailableReason = if (canAttack) null else if (context.phase == TurnPhase.Attack) {
                     "no legal attacks"
                 } else {
                     "not in attack phase"
                 },
             )
-        }
+        )
     }
 }

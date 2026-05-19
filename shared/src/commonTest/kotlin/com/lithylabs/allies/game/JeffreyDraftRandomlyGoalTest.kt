@@ -19,7 +19,7 @@ class JeffreyDraftRandomlyGoalTest {
             ),
         )
 
-        val objective = JeffreyDraftRandomlyGoal.createObjective(session)
+        val objective = JeffreyDraftRandomlyGoal.createObjectives(session).single()
 
         assertTrue(objective is JeffreyRandomDraftObjective)
     }
@@ -36,10 +36,10 @@ class JeffreyDraftRandomlyGoalTest {
             ),
         )
 
-        val objective = JeffreyDraftRandomlyGoal.createObjective(session)
+        val objective = JeffreyDraftRandomlyGoal.createObjectives(session).single()
 
         assertEquals("RandomDraft", objective.commentName)
         assertEquals("no draft troops remaining", objective.statusReason)
-        assertEquals(-1, objective.getPhaseStrength(session))
+        assertNull(objective.createDraftAction(session, kotlin.random.Random(1)))
     }
 }

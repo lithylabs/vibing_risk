@@ -20,6 +20,7 @@ class JeffreyAi(
         context = context,
     ),
     skills = skills,
+    objectiveRanking = JeffreyObjectiveRanking,
     random = config.random,
     logAnalyzerTiming = true,
 ) {
