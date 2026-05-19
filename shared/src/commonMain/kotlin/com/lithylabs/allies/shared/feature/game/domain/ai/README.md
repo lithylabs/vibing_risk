@@ -33,8 +33,8 @@ rules, then creates the next action from the current state.
 At the start of an AI turn, the AI analyzes the board and creates a list of
 concrete objectives for the turn.
 
-The objective list is the turn ledger. Objectives stay in the list even after
-they succeed, are replaced, or fail so the AI's reasoning can be inspected later.
+The objective list is the turn ledger. Objectives stay in the list after they
+succeed or cannot act so the AI's reasoning can be inspected later.
 
 Example objective list:
 
@@ -48,33 +48,25 @@ Each objective has one of these statuses:
 
 - `Active`: the objective is still valid and can be selected if it returns an
   action for the current phase.
-- `NoAction`: the objective is still open, but it cannot produce an action for
+- `NoAction`: the objective cannot produce a useful action for
   the current phase.
 - `Success`: the objective accomplished what it wanted. It should no longer act.
-- `Replace`: this exact objective should stop, but its goal should create a new
-  objective for the same broad goal.
-- `Failed`: this objective should stop, and its goal should not create a
-  replacement for now.
 
 Status controls orchestration. Detailed reasons belong in logging and
 inspection, not in the main AI loop.
 
 Examples:
 
-- `GetCard(Peru -> Brazil)` attacks and fails. If Peru is now too weak, the
-  objective becomes `Replace`. The GetCard goal can append a new objective such
-  as `GetCard(Egypt -> North Africa)`.
+- `GetCard(Peru -> Brazil)` attacks and fails. The GetCard objective removes
+  that candidate from its internal list and reprocesses the current phase.
 - `KillPlayer(Blue through Brazil)` takes heavy losses. The objective becomes
-  `Failed` because kill attempts are not retried by searching for another
-  objective in the same turn.
+  `NoAction` for the current phase.
 
 ## Objective Ranking
 
-Picking an objective is phase dependent. Objective classes are sorted with the
-central `ObjectiveRanking`, then each objective is asked whether it can act in
-the current phase.
-
-An objective that cannot act returns `null` from the phase action method.
+Picking an objective is phase dependent. Each objective processes the latest
+move and sets its current phase status. Objective classes are then sorted with
+the central `ObjectiveRanking`, and the first `Active` objective is selected.
 
 Examples:
 
@@ -82,24 +74,16 @@ Examples:
   and an attack action when it is ready to attack.
 - A KillPlayer objective may eventually return draft or attack actions while the
   kill path is still viable.
-- Completed, replaced, and failed objectives should return `null` actions for
-  every phase.
+- `NoAction` and `Success` objectives should return `null` actions.
 
 ## Action Loop
 
 Each time the AI needs an action:
 
-1. Evaluate every `Active` or `NoAction` objective against the latest state and
-   last action.
-2. If an objective becomes `Replace`, ask that objective's goal for a
-   replacement and append the replacement to the objective list.
-3. Sort the whole objective list with `ObjectiveRanking`.
-4. Mark every open objective `Active` or `NoAction` for the current phase.
-5. Use the first ranked `Active` objective's action.
-6. If every open objective is `NoAction`, end the phase.
-
-Terminal objectives stay in the ledger for inspection but are not re-evaluated.
-They return `null` phase actions so they cannot act again.
+1. Process every objective against the latest state and last action.
+2. Sort the whole objective list with `ObjectiveRanking`.
+3. Use the first ranked `Active` objective's action.
+4. If no objective is `Active`, end the phase.
 
 The loop does not need a separate active-objective special case. The sorted
 objective list decides what acts next.
@@ -149,12 +133,11 @@ If the attack succeeds:
 - The objective becomes `Success`.
 - Other goals can still continue if they are stronger and still useful.
 
-If the attack fails and Peru is too weak:
+If the attack fails:
 
-- The objective becomes `Replace`.
-- The GetCard goal creates and appends a replacement objective if another cheap
-  capture is available.
-- The original objective remains in the list as `Replace` for inspection.
+- The GetCard objective removes that attack candidate from its list.
+- If another cheap capture remains, the objective can stay `Active`.
+- If no cheap capture remains, the objective becomes `NoAction`.
 
 ## KillPlayer Example
 
@@ -174,8 +157,7 @@ Attack phase:
 
 If losses make the kill too expensive:
 
-- The objective becomes `Failed`.
-- The goal does not create a replacement kill objective for the turn.
+- The objective becomes `NoAction`.
 - The sorted objective list lets the next strongest active objective act.
 
 ## Inspection
@@ -184,9 +166,8 @@ The objective list should make the AI's turn easy to inspect.
 
 Example after a few actions:
 
-- `Kill Blue through Brazil`: `Failed`, reason `losses too high`
-- `GetCard Peru -> Brazil`: `Replace`, reason `attack failed, source too weak`
-- `GetCard Egypt -> North Africa`: `Active`, ranked before fallback objectives
+- `Kill Blue through Brazil`: `NoAction`, reason `losses too high`
+- `GetCard Peru -> Brazil`: `Active`, reason `card attack failed, trying next target`
 - `Capture South America`: `Active`, ranked below urgent card actions
 
 This gives a direct view of what the AI tried, what happened, and what it is

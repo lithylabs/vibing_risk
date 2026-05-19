@@ -223,4 +223,10 @@ class JeffreyKillPlayerObjective(
 
     override fun commentDecision(session: JeffreyAiSession): String? =
         candidate?.killedPlayerId
+
+    override fun processLastMove(
+        session: JeffreyAiSession,
+        lastAction: GameAction?,
+    ): AiObjectiveStatus =
+        AiObjectiveStatus.NoAction
 }

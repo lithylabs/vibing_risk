@@ -59,6 +59,7 @@ open class RuleAi<Session: AiSession>(
      */
     override fun firstAction(): GameAction {
         createObjectives()
+        processLastMove(lastAction = null)
         return createObjectiveAction()
     }
 
@@ -73,7 +74,6 @@ open class RuleAi<Session: AiSession>(
             gameState = gameState,
             action = lastAction,
         )
-        evaluateObjectives(lastAction)
         if (
             session.phase == TurnPhase.Fortify &&
             lastAction is GameAction.FortifyCountry &&
@@ -87,6 +87,7 @@ open class RuleAi<Session: AiSession>(
                 action = lastAction,
             )
         }
+        processLastMove(lastAction)
         return createObjectiveAction()
     }
 
@@ -146,23 +147,10 @@ open class RuleAi<Session: AiSession>(
             .flatMap { goal -> goal.createObjectives(session) }
     }
 
-    /**
-     * Evaluates all open objectives and appends replacements requested by their goals.
-     */
-    private fun evaluateObjectives(lastAction: GameAction) {
-        val replacements = mutableListOf<AiObjective<Session>>()
-        objectives
-            .filter { objective -> objective.status.isOpen }
-            .forEach { objective ->
-                val evaluation = objective.evaluate(session, lastAction)
-                objective.status = evaluation.status
-                objective.statusReason = evaluation.reason
-                if (evaluation.status == AiObjectiveStatus.Replace) {
-                    replacements += objective.goal.createReplacementObjectives(session, objective)
-                }
-            }
-
-        objectives += replacements
+    private fun processLastMove(lastAction: GameAction?) {
+        objectives.forEach { objective ->
+            objective.status = objective.processLastMove(session, lastAction)
+        }
     }
 
     /**
@@ -172,16 +160,12 @@ open class RuleAi<Session: AiSession>(
         val rankedObjectives = objectives
             .map { objective -> objective to objectiveRanking.priority(objective::class) }
             .sortedByDescending { (_, priority) -> priority }
-        updatePhaseActionStatuses(rankedObjectives.map { (objective, _) -> objective })
         val selectedObjective = rankedObjectives
             .map { (objective, _) -> objective }
             .firstOrNull { objective -> objective.status == AiObjectiveStatus.Active }
             ?: return endPhase()
         val action = selectedObjective.createPhaseAction()
-            ?: run {
-                selectedObjective.status = AiObjectiveStatus.NoAction
-                return endPhase()
-            }
+            ?: return endPhase()
         return action.withComment(
             buildActionComment(
                 action = action,
@@ -230,25 +214,6 @@ open class RuleAi<Session: AiSession>(
             TurnPhase.Draft -> createDraftAction(session, random)
             TurnPhase.Attack -> createAttackAction(session, random)
             TurnPhase.Fortify -> createFortifyAction(session, random)
-        }
-
-    private fun updatePhaseActionStatuses(objectives: List<AiObjective<Session>>) {
-        objectives
-            .filter { objective -> objective.status.isOpen }
-            .forEach { objective ->
-                objective.status = if (objective.hasPhaseAction()) {
-                    AiObjectiveStatus.Active
-                } else {
-                    AiObjectiveStatus.NoAction
-                }
-            }
-    }
-
-    private fun AiObjective<Session>.hasPhaseAction(): Boolean =
-        when (session.phase) {
-            TurnPhase.Draft -> hasDraftAction(session)
-            TurnPhase.Attack -> hasAttackAction(session)
-            TurnPhase.Fortify -> hasFortifyAction(session)
         }
 
     /**

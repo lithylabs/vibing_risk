@@ -149,9 +149,11 @@ class RuleAiTest {
         override var status: AiObjectiveStatus = AiObjectiveStatus.Active
         override var statusReason: String? = null
 
-        override fun hasDraftAction(session: TestSession): Boolean = true
-
-        override fun hasFortifyAction(session: TestSession): Boolean = true
+        override fun processLastMove(
+            session: TestSession,
+            lastAction: GameAction?,
+        ): AiObjectiveStatus =
+            AiObjectiveStatus.Active
 
         override fun createDraftAction(
             session: TestSession,
@@ -185,6 +187,12 @@ class RuleAiTest {
         override var status: AiObjectiveStatus = AiObjectiveStatus.Active
         override var statusReason: String? = null
         override val commentName: String = "NoAction"
+
+        override fun processLastMove(
+            session: TestSession,
+            lastAction: GameAction?,
+        ): AiObjectiveStatus =
+            AiObjectiveStatus.NoAction
     }
 
     private val testObjectiveRanking = ObjectiveRanking(

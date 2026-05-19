@@ -41,14 +41,21 @@ class JeffreyTradeCardsObjective(
     override fun commentDecision(session: JeffreyAiSession): String? =
         cardIds.takeIf { ids -> ids.isNotEmpty() }?.joinToString(",")
 
-    override fun evaluate(
+    override fun processLastMove(
         session: JeffreyAiSession,
-        lastAction: GameAction,
-    ): AiObjectiveEvaluation =
-        if (lastAction is GameAction.TradeCards && lastAction.cardIds.toSet() == cardIds.toSet()) {
-            AiObjectiveEvaluation(AiObjectiveStatus.Success, "traded selected card set")
-        } else {
-            AiObjectiveEvaluation(status, statusReason)
+        lastAction: GameAction?,
+    ): AiObjectiveStatus =
+        when {
+            lastAction is GameAction.TradeCards && lastAction.cardIds.toSet() == cardIds.toSet() -> {
+                statusReason = "traded selected card set"
+                AiObjectiveStatus.Success
+            }
+            canTrade(session) -> AiObjectiveStatus.Active
+            session.context.phase == TurnPhase.Draft -> {
+                statusReason = noTradeReason
+                AiObjectiveStatus.NoAction
+            }
+            else -> AiObjectiveStatus.NoAction
         }
 
     override fun createDraftAction(
@@ -61,12 +68,8 @@ class JeffreyTradeCardsObjective(
             playerId = session.memory.playerId,
         ) else null
 
-    override fun hasDraftAction(session: JeffreyAiSession): Boolean =
-        canTrade(session)
-
     private fun canTrade(session: JeffreyAiSession): Boolean =
-        status.isOpen &&
-            session.context.phase == TurnPhase.Draft &&
+        session.context.phase == TurnPhase.Draft &&
             cardIds.size == 3 &&
             session.context.tradeableCardIds.containsAll(cardIds)
 }

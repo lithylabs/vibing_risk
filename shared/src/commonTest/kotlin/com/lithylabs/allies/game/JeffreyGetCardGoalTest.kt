@@ -2,6 +2,7 @@ package com.lithylabs.allies.game
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlin.random.*
 import kotlin.test.*
@@ -45,6 +46,78 @@ class JeffreyGetCardGoalTest {
         assertTrue(action is GameAction.AdjustDraftTroops)
         assertEquals("c", action.country)
         assertEquals(1, action.numberTroops)
+    }
+
+    @Test
+    fun `continent card is success during draft when target already has enough troops`() {
+        val session = testSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 5,
+            pickedContinentCountryIds = setOf("b"),
+            legalAttacks = mutableListOf(
+                legalAttack("a", "b", attackerTroops = 4, defenderTroops = 1),
+            ),
+        )
+
+        val objective = JeffreyContinentCardGoal.createObjectives(session).single()
+
+        assertTrue(objective is JeffreyContinentCardObjective)
+        assertEquals(AiObjectiveStatus.Success, objective.processLastMove(session, null))
+        assertNull(objective.createDraftAction(session, Random(1)))
+    }
+
+    @Test
+    fun `continent card becomes active during attack after draft success`() {
+        val objective = JeffreyContinentCardObjective(
+            JeffreyGetCardTarget(
+                attackerCountry = "a",
+                defenderCountry = "b",
+                defenderTroops = 1,
+                attackerTroops = 4,
+                requiredAttackerTroops = 4,
+                isInsidePickedContinent = true,
+            )
+        )
+        val draftSession = testSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 5,
+            pickedContinentCountryIds = setOf("b"),
+            legalAttacks = mutableListOf(
+                legalAttack("a", "b", attackerTroops = 4, defenderTroops = 1),
+            ),
+        )
+        val attackSession = testSession(
+            phase = TurnPhase.Attack,
+            pickedContinentCountryIds = setOf("b"),
+            legalAttacks = mutableListOf(
+                legalAttack("a", "b", attackerTroops = 4, defenderTroops = 1),
+            ),
+        )
+
+        assertEquals(AiObjectiveStatus.Success, objective.processLastMove(draftSession, null))
+        assertEquals(AiObjectiveStatus.Active, objective.processLastMove(attackSession, GameAction.EndDraft(8)))
+        val action = objective.createAttackAction(attackSession, Random(1))
+        assertTrue(action is GameAction.AttackCountry)
+        assertEquals("a", action.attackerCountry)
+        assertEquals("b", action.defenderCountry)
+    }
+
+    @Test
+    fun `continent card is no action during draft when no continent target can be drafted`() {
+        val session = testSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 1,
+            pickedContinentCountryIds = setOf("b"),
+            legalAttacks = mutableListOf(
+                legalAttack("a", "b", attackerTroops = 2, defenderTroops = 2),
+            ),
+        )
+
+        val objective = JeffreyContinentCardGoal.createObjectives(session).single()
+
+        assertTrue(objective is JeffreyContinentCardObjective)
+        assertEquals(AiObjectiveStatus.NoAction, objective.processLastMove(session, null))
+        assertNull(objective.createDraftAction(session, Random(1)))
     }
 
     @Test
@@ -161,13 +234,10 @@ class JeffreyGetCardGoalTest {
         assertEquals("a", firstAction.attackerCountry)
         assertEquals("b", firstAction.defenderCountry)
 
-        objective.evaluate(
+        objective.status = objective.processLastMove(
             session = session,
             lastAction = firstAction.copy(conquered = false),
-        ).also { evaluation ->
-            objective.status = evaluation.status
-            objective.statusReason = evaluation.reason
-        }
+        )
 
         val nextAction = objective.createAttackAction(session, Random(1))
         assertTrue(nextAction is GameAction.AttackCountry)

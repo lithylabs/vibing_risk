@@ -47,7 +47,6 @@ class JeffreyRandomDraftObjective(
     private fun canDraft(session: JeffreyAiSession): Boolean {
         val context = session.context
         return (
-            status.isOpen &&
             context.phase == TurnPhase.Draft &&
             context.draftTroopsRemaining > 0 &&
             troopsPlaced < totalTroops &&
@@ -55,17 +54,17 @@ class JeffreyRandomDraftObjective(
         )
     }
 
-    override fun hasDraftAction(session: JeffreyAiSession): Boolean =
-        canDraft(session)
-
-    override fun evaluate(
+    override fun processLastMove(
         session: JeffreyAiSession,
-        lastAction: GameAction,
-    ): AiObjectiveEvaluation =
-        if (status.isOpen && !canDraft(session)) {
-            AiObjectiveEvaluation(AiObjectiveStatus.Success, "random draft objective no longer has draft work")
-        } else {
-            AiObjectiveEvaluation(status, statusReason)
+        lastAction: GameAction?,
+    ): AiObjectiveStatus =
+        when {
+            canDraft(session) -> AiObjectiveStatus.Active
+            session.context.phase == TurnPhase.Draft -> {
+                statusReason = "random draft objective no longer has draft work"
+                AiObjectiveStatus.Success
+            }
+            else -> AiObjectiveStatus.NoAction
         }
 
     override fun createDraftAction(

@@ -8,17 +8,7 @@ enum class AiObjectiveStatus {
     Active,
     NoAction,
     Success,
-    Replace,
-    Failed,
 }
-
-val AiObjectiveStatus.isOpen: Boolean
-    get() = this == AiObjectiveStatus.Active || this == AiObjectiveStatus.NoAction
-
-data class AiObjectiveEvaluation(
-    val status: AiObjectiveStatus,
-    val reason: String? = null,
-)
 
 /**
  * Concrete turn objective that can produce phase-specific game actions.
@@ -35,28 +25,19 @@ interface AiObjective<Session : AiSession> {
             .removeSuffix("Objective")
 
     /**
-     * Updates this objective from the latest applied action.
+     * Processes the latest applied action and updates this objective's current phase status.
      */
-    fun evaluate(
+    fun processLastMove(
         session: Session,
-        lastAction: GameAction,
-    ): AiObjectiveEvaluation =
-        AiObjectiveEvaluation(status = status, reason = statusReason)
+        lastAction: GameAction?,
+    ): AiObjectiveStatus =
+        status
 
     fun commentReason(session: Session): String? =
         statusReason
 
     fun commentDecision(session: Session): String? =
         null
-
-    fun hasDraftAction(session: Session): Boolean =
-        false
-
-    fun hasAttackAction(session: Session): Boolean =
-        false
-
-    fun hasFortifyAction(session: Session): Boolean =
-        false
 
     fun createDraftAction(
         session: Session,

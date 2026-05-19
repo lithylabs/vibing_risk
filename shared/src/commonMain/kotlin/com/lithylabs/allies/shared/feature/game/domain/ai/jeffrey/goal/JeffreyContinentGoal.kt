@@ -208,10 +208,7 @@ class JeffreyContinentObjective(
         session: JeffreyAiSession,
         random: Random,
     ): GameAction? =
-        if (
-            claim != null &&
-            hasFortifyAction(session)
-        ) findFortifyMove(session)?.let { move ->
+        if (claim != null && session.context.phase == TurnPhase.Fortify) findFortifyMove(session)?.let { move ->
             GameAction.FortifyCountry(
                 actionIndex = session.context.nextActionIndex,
                 sourceCountry = move.sourceCountry,
@@ -221,11 +218,19 @@ class JeffreyContinentObjective(
             )
         } else null
 
-    override fun hasFortifyAction(session: JeffreyAiSession): Boolean =
-        claim != null &&
-            status.isOpen &&
+    override fun processLastMove(
+        session: JeffreyAiSession,
+        lastAction: GameAction?,
+    ): AiObjectiveStatus =
+        if (
+            claim != null &&
             session.context.phase == TurnPhase.Fortify &&
             findFortifyMove(session) != null
+        ) {
+            AiObjectiveStatus.Active
+        } else {
+            AiObjectiveStatus.NoAction
+        }
 
     private fun findFortifyMove(session: JeffreyAiSession): ContinentFortifyMove? {
         val continentCountryIds = session.context.pickedContinentCountryIds

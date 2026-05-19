@@ -14,7 +14,7 @@ data object JeffreyGetCardGoal : AiGoal<JeffreyAiSession> {
             JeffreyGetCardObjective(
                 targets = JeffreyCheapCaptureTargets
                     .targets(session)
-                    .filter { target -> target.isAvailableForCurrentPhase(session) },
+                    .filter { target -> target.isCandidateForCurrentPhase(session) },
                 noTargetReason = noTargetReason(session),
             )
         )
@@ -45,7 +45,7 @@ data object JeffreyContinentCardGoal : AiGoal<JeffreyAiSession> {
         JeffreyCheapCaptureTargets
             .targets(session)
             .filter { target -> target.isInsidePickedContinent }
-            .filter { target -> target.isAvailableForCurrentPhase(session) }
+            .filter { target -> target.isCandidateForCurrentPhase(session) }
             .firstOrNull()
 
     private fun noTargetReason(session: JeffreyAiSession): String =
@@ -137,6 +137,7 @@ class JeffreyGetCardObjective(
     )
 
     private val targets: MutableList<JeffreyGetCardTarget> = targets.toMutableList()
+    private var capturedCardTarget: Boolean = false
 
     override val goal: AiGoal<JeffreyAiSession> = JeffreyGetCardGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
@@ -154,10 +155,14 @@ class JeffreyGetCardObjective(
     override fun commentDecision(session: JeffreyAiSession): String? =
         selectedTarget(session)?.let { target -> "${target.attackerCountry} -> ${target.defenderCountry}" }
 
-    override fun evaluate(
+    override fun processLastMove(
         session: JeffreyAiSession,
-        lastAction: GameAction,
-    ): AiObjectiveEvaluation {
+        lastAction: GameAction?,
+    ): AiObjectiveStatus {
+        if (capturedCardTarget) {
+            return AiObjectiveStatus.Success
+        }
+
         val target = targets.firstOrNull { target ->
             lastAction is GameAction.AttackCountry &&
                 lastAction.attackerCountry == target.attackerCountry &&
@@ -169,24 +174,31 @@ class JeffreyGetCardObjective(
             lastAction.attackerCountry == target.attackerCountry &&
             lastAction.defenderCountry == target.defenderCountry
         ) {
-            return if (lastAction.conquered) {
-                AiObjectiveEvaluation(AiObjectiveStatus.Success, "captured card target")
+            if (lastAction.conquered) {
+                capturedCardTarget = true
+                statusReason = "captured card target"
+                return AiObjectiveStatus.Success
             } else {
                 targets.remove(target)
-                if (targets.isEmpty()) {
-                    AiObjectiveEvaluation(AiObjectiveStatus.Replace, "all card attacks failed")
+                statusReason = if (targets.isEmpty()) {
+                    "all card attacks failed"
                 } else {
-                    AiObjectiveEvaluation(AiObjectiveStatus.Active, "card attack failed, trying next target")
+                    "card attack failed, trying next target"
                 }
             }
         }
 
         removeUnavailableTargets(session)
         if (targets.isEmpty()) {
-            return AiObjectiveEvaluation(AiObjectiveStatus.Replace, "card target is no longer available")
+            statusReason = "card target is no longer available"
+            return AiObjectiveStatus.NoAction
         }
 
-        return AiObjectiveEvaluation(status, statusReason)
+        return if (selectedTarget(session) != null) {
+            AiObjectiveStatus.Active
+        } else {
+            AiObjectiveStatus.Success
+        }
     }
 
     override fun createDraftAction(
@@ -196,7 +208,7 @@ class JeffreyGetCardObjective(
         val target = selectedTarget(session) ?: return null
         val draftNeeded = target.draftNeeded(session)
         return if (
-            hasDraftAction(session) &&
+            canDraft(session) &&
             session.context.phase == TurnPhase.Draft &&
             draftNeeded in 1..session.context.draftTroopsRemaining
         ) {
@@ -211,11 +223,10 @@ class JeffreyGetCardObjective(
         }
     }
 
-    override fun hasDraftAction(session: JeffreyAiSession): Boolean {
+    private fun canDraft(session: JeffreyAiSession): Boolean {
         val target = selectedTarget(session) ?: return false
         val draftNeeded = target.draftNeeded(session)
-        return status.isOpen &&
-            session.context.phase == TurnPhase.Draft &&
+        return session.context.phase == TurnPhase.Draft &&
             draftNeeded in 1..session.context.draftTroopsRemaining
     }
 
@@ -225,7 +236,7 @@ class JeffreyGetCardObjective(
     ): GameAction? {
         val target = selectedTarget(session) ?: return null
         return if (
-            hasAttackAction(session)
+            canAttack(session)
         ) {
             GameAction.AttackCountry(
                 actionIndex = session.context.nextActionIndex,
@@ -238,13 +249,16 @@ class JeffreyGetCardObjective(
         }
     }
 
-    override fun hasAttackAction(session: JeffreyAiSession): Boolean =
-        status.isOpen &&
-            session.context.phase == TurnPhase.Attack &&
+    private fun canAttack(session: JeffreyAiSession): Boolean =
+        session.context.phase == TurnPhase.Attack &&
             selectedTarget(session)?.isReadyToAttack(session) == true
 
     private fun selectedTarget(session: JeffreyAiSession): JeffreyGetCardTarget? =
-        targets.firstOrNull { target -> target.isAvailableForCurrentPhase(session) }
+        when (session.context.phase) {
+            TurnPhase.Draft -> targets.firstOrNull()
+            TurnPhase.Attack -> targets.firstOrNull { target -> target.isReadyToAttack(session) }
+            TurnPhase.Fortify -> null
+        }
 
     private fun removeUnavailableTargets(session: JeffreyAiSession) {
         if (session.context.phase == TurnPhase.Attack) {
@@ -260,6 +274,8 @@ class JeffreyContinentCardObjective(
     override val goal: AiGoal<JeffreyAiSession> = JeffreyContinentCardGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
     override var statusReason: String? = if (target == null) noTargetReason else null
+    private var targetSpent: Boolean = false
+    private var capturedTarget: Boolean = false
 
     override fun commentReason(session: JeffreyAiSession): String =
         if (target == null) {
@@ -272,10 +288,17 @@ class JeffreyContinentCardObjective(
     override fun commentDecision(session: JeffreyAiSession): String? =
         target?.let { target -> "${target.attackerCountry} -> ${target.defenderCountry}" }
 
-    override fun evaluate(
+    override fun processLastMove(
         session: JeffreyAiSession,
-        lastAction: GameAction,
-    ): AiObjectiveEvaluation {
+        lastAction: GameAction?,
+    ): AiObjectiveStatus {
+        if (capturedTarget) {
+            return AiObjectiveStatus.Success
+        }
+        if (targetSpent) {
+            return AiObjectiveStatus.NoAction
+        }
+
         if (
             lastAction is GameAction.AttackCountry &&
             target != null &&
@@ -283,9 +306,13 @@ class JeffreyContinentCardObjective(
             lastAction.defenderCountry == target.defenderCountry
         ) {
             return if (lastAction.conquered) {
-                AiObjectiveEvaluation(AiObjectiveStatus.Success, "captured continent card target")
+                capturedTarget = true
+                statusReason = "captured continent card target"
+                AiObjectiveStatus.Success
             } else {
-                AiObjectiveEvaluation(AiObjectiveStatus.Failed, "continent card attack failed")
+                targetSpent = true
+                statusReason = "continent card attack failed"
+                AiObjectiveStatus.NoAction
             }
         }
 
@@ -294,17 +321,22 @@ class JeffreyContinentCardObjective(
             target != null &&
             target.currentTargetAttack(session) == null
         ) {
-            return AiObjectiveEvaluation(AiObjectiveStatus.Failed, "continent card target is no longer available")
+            targetSpent = true
+            statusReason = "continent card target is no longer available"
+            return AiObjectiveStatus.NoAction
         }
 
-        return AiObjectiveEvaluation(status, statusReason)
+        return when {
+            target == null -> AiObjectiveStatus.NoAction
+            target.isAvailableForCurrentPhase(session) -> AiObjectiveStatus.Active
+            else -> AiObjectiveStatus.Success
+        }
     }
 
-    override fun hasDraftAction(session: JeffreyAiSession): Boolean {
+    private fun canDraft(session: JeffreyAiSession): Boolean {
         val target = target ?: return false
         val draftNeeded = target.draftNeeded(session)
-        return status.isOpen &&
-            session.context.phase == TurnPhase.Draft &&
+        return session.context.phase == TurnPhase.Draft &&
             draftNeeded in 1..session.context.draftTroopsRemaining
     }
 
@@ -314,7 +346,7 @@ class JeffreyContinentCardObjective(
     ): GameAction? {
         val target = target ?: return null
         val draftNeeded = target.draftNeeded(session)
-        return if (hasDraftAction(session)) {
+        return if (canDraft(session)) {
             GameAction.AdjustDraftTroops(
                 actionIndex = session.context.nextActionIndex,
                 country = target.attackerCountry,
@@ -326,9 +358,8 @@ class JeffreyContinentCardObjective(
         }
     }
 
-    override fun hasAttackAction(session: JeffreyAiSession): Boolean =
+    private fun canAttack(session: JeffreyAiSession): Boolean =
         target != null &&
-            status.isOpen &&
             session.context.phase == TurnPhase.Attack &&
             target.isReadyToAttack(session)
 
@@ -336,7 +367,7 @@ class JeffreyContinentCardObjective(
         session: JeffreyAiSession,
         random: Random,
     ): GameAction? =
-        if (hasAttackAction(session) && target != null) {
+        if (canAttack(session) && target != null) {
             GameAction.AttackCountry(
                 actionIndex = session.context.nextActionIndex,
                 attackerCountry = target.attackerCountry,
@@ -349,6 +380,13 @@ class JeffreyContinentCardObjective(
 }
 
 private fun JeffreyGetCardTarget.isAvailableForCurrentPhase(session: JeffreyAiSession): Boolean =
+    when (session.context.phase) {
+        TurnPhase.Draft -> draftNeeded(session) in 1..session.context.draftTroopsRemaining
+        TurnPhase.Attack -> isReadyToAttack(session)
+        TurnPhase.Fortify -> false
+    }
+
+private fun JeffreyGetCardTarget.isCandidateForCurrentPhase(session: JeffreyAiSession): Boolean =
     when (session.context.phase) {
         TurnPhase.Draft -> draftNeeded(session) <= session.context.draftTroopsRemaining
         TurnPhase.Attack -> isReadyToAttack(session)

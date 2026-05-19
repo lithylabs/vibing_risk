@@ -74,8 +74,8 @@ comment log can show what each goal decided.
 `AiObjective<Session>` is a concrete turn objective that can produce phase
 specific actions. It has three responsibilities:
 
-- `evaluate(session, lastAction)` updates the objective status after the latest
-  applied action.
+- `processLastMove(session, lastAction)` updates the objective status after the
+  latest applied action and current phase state.
 - `createDraftAction`, `createAttackAction`, and `createFortifyAction` return
   the next `GameAction` for the current phase, or `null` when the objective
   cannot act.
@@ -86,10 +86,9 @@ specific actions. It has three responsibilities:
 - analyze history
 - ask analyzers to update facts
 - ask goals to create initial objectives
-- evaluate active objectives after each applied action
-- append replacement objectives when an objective returns `Replace`
+- process objectives after each applied action
 - sort objectives with `ObjectiveRanking`
-- use the first ranked objective that returns a non-null phase action
+- use the first ranked `Active` objective
 - call `session.endPhaseAction()` if no objective can act
 
 ## Jeffrey Memory
@@ -238,11 +237,8 @@ Attack phase behavior:
 Evaluation:
 
 - conquered target: `Success`
-- attack failed: `Replace`
-- target no longer available before attacking: `Replace`
-
-Replacement asks `JeffreyGetCardGoal` to create another cheap capture objective
-from the updated board.
+- attack failed: remove that attack candidate and try the next candidate
+- no remaining candidate: `NoAction`
 
 ## Random Drafting
 

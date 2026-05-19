@@ -30,23 +30,22 @@ class JeffreyRandomAttackObjective(
 
     private fun canAttack(session: JeffreyAiSession): Boolean =
         (
-            status.isOpen &&
             session.context.phase == TurnPhase.Attack &&
             session.context.attackActionsThisTurn < MAX_ATTACKS_PER_TURN &&
             availableAttacks(session).isNotEmpty()
         )
 
-    override fun hasAttackAction(session: JeffreyAiSession): Boolean =
-        canAttack(session)
-
-    override fun evaluate(
+    override fun processLastMove(
         session: JeffreyAiSession,
-        lastAction: GameAction,
-    ): AiObjectiveEvaluation =
-        if (status.isOpen && !canAttack(session)) {
-            AiObjectiveEvaluation(AiObjectiveStatus.Success, "random attack objective no longer has attack work")
-        } else {
-            AiObjectiveEvaluation(status, statusReason)
+        lastAction: GameAction?,
+    ): AiObjectiveStatus =
+        when {
+            canAttack(session) -> AiObjectiveStatus.Active
+            session.context.phase == TurnPhase.Attack -> {
+                statusReason = "random attack objective no longer has attack work"
+                AiObjectiveStatus.Success
+            }
+            else -> AiObjectiveStatus.NoAction
         }
 
     override fun createAttackAction(
