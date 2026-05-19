@@ -27,7 +27,28 @@ class JeffreyGetCardGoalTest {
     }
 
     @Test
-    fun `prefers one troop target inside picked continent before outside target that needs less draft`() {
+    fun `continent card prefers one troop target inside picked continent before outside target that needs less draft`() {
+        val session = testSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 1,
+            pickedContinentCountryIds = setOf("d"),
+            legalAttacks = mutableListOf(
+                legalAttack("a", "b", attackerTroops = 4, defenderTroops = 1),
+                legalAttack("c", "d", attackerTroops = 3, defenderTroops = 1),
+            ),
+        )
+
+        val objective = JeffreyContinentCardGoal.createObjectives(session).single()
+
+        assertTrue(objective is JeffreyContinentCardObjective)
+        val action = objective.createDraftAction(session, Random(1))
+        assertTrue(action is GameAction.AdjustDraftTroops)
+        assertEquals("c", action.country)
+        assertEquals(1, action.numberTroops)
+    }
+
+    @Test
+    fun `get card prefers target that needs less draft instead of knowing about continent`() {
         val session = testSession(
             phase = TurnPhase.Draft,
             draftTroopsRemaining = 1,
@@ -42,9 +63,8 @@ class JeffreyGetCardGoalTest {
 
         assertTrue(objective is JeffreyGetCardObjective)
         val action = objective.createDraftAction(session, Random(1))
-        assertTrue(action is GameAction.AdjustDraftTroops)
-        assertEquals("c", action.country)
-        assertEquals(1, action.numberTroops)
+        assertNull(action)
+        assertEquals("a -> b", objective.commentDecision(session))
     }
 
     @Test
@@ -122,6 +142,37 @@ class JeffreyGetCardGoalTest {
         )
 
         assertNull(objective.createAttackAction(session, Random(1)))
+    }
+
+    @Test
+    fun `get card tries next attack after failed attack`() {
+        val session = testSession(
+            phase = TurnPhase.Attack,
+            legalAttacks = mutableListOf(
+                legalAttack("a", "b", attackerTroops = 4, defenderTroops = 1),
+                legalAttack("c", "d", attackerTroops = 4, defenderTroops = 1),
+            ),
+        )
+        val objective = JeffreyGetCardGoal.createObjectives(session).single()
+
+        assertTrue(objective is JeffreyGetCardObjective)
+        val firstAction = objective.createAttackAction(session, Random(1))
+        assertTrue(firstAction is GameAction.AttackCountry)
+        assertEquals("a", firstAction.attackerCountry)
+        assertEquals("b", firstAction.defenderCountry)
+
+        objective.evaluate(
+            session = session,
+            lastAction = firstAction.copy(conquered = false),
+        ).also { evaluation ->
+            objective.status = evaluation.status
+            objective.statusReason = evaluation.reason
+        }
+
+        val nextAction = objective.createAttackAction(session, Random(1))
+        assertTrue(nextAction is GameAction.AttackCountry)
+        assertEquals("c", nextAction.attackerCountry)
+        assertEquals("d", nextAction.defenderCountry)
     }
 
     private fun testSession(
