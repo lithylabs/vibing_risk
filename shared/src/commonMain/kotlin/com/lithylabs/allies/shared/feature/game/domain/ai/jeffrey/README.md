@@ -291,6 +291,8 @@ A `JeffreyContinentClaim` contains:
 - `playerId`
 - `insideTroops`
 - `nearbyTroops`
+- `strongestOpponentInsideTroops`
+- `troopsToConquer`
 - `strength`
 - `isOwned`
 
@@ -298,10 +300,13 @@ Claim strength is 0 to 100.
 
 - `100` means the player owns every country in the continent.
 - `0` means the player has no useful troop presence in or near the continent.
-- inside troops count fully.
-- nearby troops within one or two countries count as partial support.
+- the player's inside troops count fully.
+- the player's nearby troops within one or two countries count as partial support.
+- opponent nearby troops are not counted because those troops may be pursuing a
+  neighboring continent instead of defending this one.
 - claims above 50 are stored in context.
-- Jeffrey's picked continent claim is the strongest applicable Jeffrey claim.
+- Jeffrey's picked continent claim is the cheapest applicable claim to conquer,
+  with strength used as a tie-breaker.
 
 `JeffreyContinentGoal.createObjective()` always returns an objective. When a
 continent claim has been selected, the objective comments on that selected

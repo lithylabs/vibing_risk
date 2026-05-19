@@ -38,6 +38,8 @@ data class JeffreyContinentClaim(
     val playerId: String,
     val insideTroops: Int,
     val nearbyTroops: Int,
+    val strongestOpponentInsideTroops: Int = 0,
+    val troopsToConquer: Int = 0,
     val strength: Int,
     val isOwned: Boolean,
 )

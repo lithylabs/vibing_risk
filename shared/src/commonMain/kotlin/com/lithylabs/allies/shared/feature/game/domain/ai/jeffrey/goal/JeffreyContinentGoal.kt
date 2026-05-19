@@ -32,7 +32,10 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
         session.context.continentClaims.addAll(claims)
         val pickedClaim = claims
             .filter { claim -> claim.playerId == session.memory.playerId }
-            .maxByOrNull { claim -> claim.strength }
+            .minWithOrNull(
+                compareBy<JeffreyContinentClaim> { claim -> claim.troopsToConquer }
+                    .thenByDescending { claim -> claim.strength }
+            )
         session.context.pickedContinentClaim = pickedClaim
         session.context.pickedContinentCountryIds = pickedClaim
             ?.let { claim ->
@@ -93,6 +96,15 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
                     playerId = player.id,
                     insideTroops = troops.insideTroops,
                     nearbyTroops = troops.nearbyTroops,
+                    strongestOpponentInsideTroops = strongestOpponentInsideTroops(
+                        playerId = player.id,
+                        playerTroops = playerTroops,
+                    ),
+                    troopsToConquer = troopsToConquer(
+                        playerId = player.id,
+                        continentCountryIds = continent.countryIds,
+                        gameState = gameState,
+                    ),
                     strength = claimStrength(
                         playerId = player.id,
                         isOwned = isOwned,
@@ -121,16 +133,15 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
         }
 
         val claimTroops = troops.claimTroops
-        val strongestOpponentClaimTroops = playerTroops
-            .filterKeys { opponentId -> opponentId != playerId }
-            .values
-            .maxOfOrNull { opponentTroops -> opponentTroops.claimTroops }
-            ?: 0.0
+        val strongestOpponentInsideTroops = strongestOpponentInsideTroops(
+            playerId = playerId,
+            playerTroops = playerTroops,
+        ).toDouble()
 
-        val rawStrength = if (claimTroops == 0.0 && strongestOpponentClaimTroops == 0.0) {
+        val rawStrength = if (claimTroops == 0.0 && strongestOpponentInsideTroops == 0.0) {
             NO_CLAIM_STRENGTH
         } else {
-            round((claimTroops / (claimTroops + strongestOpponentClaimTroops)) * 100).toInt()
+            round((claimTroops / (claimTroops + strongestOpponentInsideTroops)) * 100).toInt()
         }
 
         return if (troops.insideTroops == 0) {
@@ -139,6 +150,26 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
             min(rawStrength, UNOWNED_CLAIM_CAP)
         }
     }
+
+    private fun strongestOpponentInsideTroops(
+        playerId: String,
+        playerTroops: Map<String, ClaimTroops>,
+    ): Int =
+        playerTroops
+            .filterKeys { opponentId -> opponentId != playerId }
+            .values
+            .maxOfOrNull { opponentTroops -> opponentTroops.insideTroops }
+            ?: 0
+
+    private fun troopsToConquer(
+        playerId: String,
+        continentCountryIds: Iterable<String>,
+        gameState: GameState,
+    ): Int =
+        continentCountryIds.sumOf { countryId ->
+            val country = gameState.map[countryId] ?: return@sumOf 0
+            if (country.ownerId == playerId) 0 else country.troopCount
+        }
 
     private data class ClaimTroops(
         val insideTroops: Int,
@@ -162,7 +193,7 @@ class JeffreyContinentObjective(
     override val goal: AiGoal<JeffreyAiSession> = JeffreyContinentGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
     override var statusReason: String? =
-        "selectedContinent=${claim.continentId}, strength=${claim.strength}, insideTroops=${claim.insideTroops}, nearbyTroops=${claim.nearbyTroops}, isOwned=${claim.isOwned}"
+        "selectedContinent=${claim.continentId}, strength=${claim.strength}, insideTroops=${claim.insideTroops}, nearbyTroops=${claim.nearbyTroops}, strongestOpponentInsideTroops=${claim.strongestOpponentInsideTroops}, troopsToConquer=${claim.troopsToConquer}, isOwned=${claim.isOwned}"
     override val commentName: String = "Continent ${claim.continentId}"
 
     override fun commentReason(session: JeffreyAiSession): String =

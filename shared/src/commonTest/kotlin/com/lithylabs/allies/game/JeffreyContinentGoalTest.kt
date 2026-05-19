@@ -39,6 +39,8 @@ class JeffreyContinentGoalTest {
                     playerId = "0",
                     insideTroops = 8,
                     nearbyTroops = 0,
+                    strongestOpponentInsideTroops = 3,
+                    troopsToConquer = 6,
                     strength = 73,
                     isOwned = false,
                 )
@@ -124,6 +126,8 @@ class JeffreyContinentGoalTest {
             playerId = "0",
             insideTroops = 8,
             nearbyTroops = 0,
+            strongestOpponentInsideTroops = 3,
+            troopsToConquer = 6,
             strength = 73,
             isOwned = false,
         )
@@ -134,9 +138,83 @@ class JeffreyContinentGoalTest {
         assertEquals("Continent north", objective.commentName)
         assertEquals(-1, objective.getPhaseStrength(session))
         assertEquals(
-            "selectedContinent=north, strength=73, insideTroops=8, nearbyTroops=0, isOwned=false",
+            "selectedContinent=north, strength=73, insideTroops=8, nearbyTroops=0, strongestOpponentInsideTroops=3, troopsToConquer=6, isOwned=false",
             objective.statusReason,
         )
+    }
+
+    @Test
+    fun `opponent nearby troops do not block claims and cheapest continent is picked`() {
+        val session = testJeffreySession()
+        val mapConfig = MapConfig(
+            width = 100.0,
+            height = 100.0,
+            countries = listOf(
+                MapCountryConfig(id = "africaMine", name = "Africa Mine", path = "", connectedCountries = listOf("africaFive", "outsideEnemy")),
+                MapCountryConfig(id = "africaFive", name = "Africa Five", path = "", connectedCountries = listOf("africaMine", "africaTwo")),
+                MapCountryConfig(id = "africaTwo", name = "Africa Two", path = "", connectedCountries = listOf("africaFive")),
+                MapCountryConfig(id = "outsideEnemy", name = "Outside Enemy", path = "", connectedCountries = listOf("africaMine")),
+                MapCountryConfig(id = "naMine", name = "NA Mine", path = "", connectedCountries = listOf("naEight")),
+                MapCountryConfig(id = "naEight", name = "NA Eight", path = "", connectedCountries = listOf("naMine", "naSix")),
+                MapCountryConfig(id = "naSix", name = "NA Six", path = "", connectedCountries = listOf("naEight", "naFourA")),
+                MapCountryConfig(id = "naFourA", name = "NA Four A", path = "", connectedCountries = listOf("naSix", "naFourB")),
+                MapCountryConfig(id = "naFourB", name = "NA Four B", path = "", connectedCountries = listOf("naFourA")),
+            ),
+            continents = listOf(
+                ContinentConfig(
+                    id = "africa",
+                    name = "Africa",
+                    countryIds = listOf("africaMine", "africaFive", "africaTwo"),
+                    troopBonus = 3,
+                ),
+                ContinentConfig(
+                    id = "northAmerica",
+                    name = "North America",
+                    countryIds = listOf("naMine", "naEight", "naSix", "naFourA", "naFourB"),
+                    troopBonus = 5,
+                ),
+            ),
+        )
+        val gameState = continentGameState(
+            players = listOf(
+                PlayerState(id = "0", colorPaletteIndex = 0),
+                PlayerState(id = "1", colorPaletteIndex = 1),
+                PlayerState(id = "2", colorPaletteIndex = 2),
+                PlayerState(id = "3", colorPaletteIndex = 3),
+                PlayerState(id = "4", colorPaletteIndex = 4),
+            ),
+            countries = linkedMapOf(
+                "africaMine" to CountryState(ownerId = "0", troopCount = 9),
+                "africaFive" to CountryState(ownerId = "1", troopCount = 5),
+                "africaTwo" to CountryState(ownerId = "2", troopCount = 2),
+                "outsideEnemy" to CountryState(ownerId = "1", troopCount = 20),
+                "naMine" to CountryState(ownerId = "0", troopCount = 10),
+                "naEight" to CountryState(ownerId = "1", troopCount = 8),
+                "naSix" to CountryState(ownerId = "2", troopCount = 6),
+                "naFourA" to CountryState(ownerId = "3", troopCount = 4),
+                "naFourB" to CountryState(ownerId = "4", troopCount = 4),
+            ),
+        )
+
+        JeffreyContinentGoal.analyze(
+            session = session,
+            step = GameStep(
+                action = GameAction.StartGame(actionIndex = 0, playerId = "0"),
+                gameState = gameState,
+            ),
+            mapConfig = mapConfig,
+        )
+
+        val yellowClaims = session.context.continentClaims
+            .filter { claim -> claim.playerId == "0" }
+            .associateBy(JeffreyContinentClaim::continentId)
+
+        assertEquals(2, yellowClaims.size)
+        assertEquals(64, yellowClaims.getValue("africa").strength)
+        assertEquals(7, yellowClaims.getValue("africa").troopsToConquer)
+        assertEquals(56, yellowClaims.getValue("northAmerica").strength)
+        assertEquals(22, yellowClaims.getValue("northAmerica").troopsToConquer)
+        assertEquals("africa", session.context.pickedContinentClaim?.continentId)
     }
 
     @Test
@@ -244,13 +322,14 @@ class JeffreyContinentGoalTest {
 
     private fun continentGameState(
         countries: Map<String, CountryState>,
+        players: List<PlayerState> = listOf(
+            PlayerState(id = "0", colorPaletteIndex = 0),
+            PlayerState(id = "1", colorPaletteIndex = 1),
+            PlayerState(id = "2", colorPaletteIndex = 2),
+        ),
     ): GameState =
         GameState(
-            players = listOf(
-                PlayerState(id = "0", colorPaletteIndex = 0),
-                PlayerState(id = "1", colorPaletteIndex = 1),
-                PlayerState(id = "2", colorPaletteIndex = 2),
-            ),
+            players = players,
             map = countries,
             turnIndex = 0,
             roundNumber = 1,
