@@ -34,6 +34,15 @@ data object JeffreyBasicAnalyzer : AiAnalyzer<JeffreyAiSession> {
             gameState = gameState,
             playerId = session.memory.playerId,
         )
+        session.context.countryStates.clear()
+        session.context.countryStates.putAll(gameState.map)
+        session.context.adjacentCountryIdsByCountry.clear()
+        mapConfig.countries.forEach { country ->
+            session.context.adjacentCountryIdsByCountry[country.id] = MapLogic.adjacentCountryIds(
+                mapConfig = mapConfig,
+                countryId = country.id,
+            )
+        }
         session.context.tradeableCardIds.clear()
         GameLogic.firstTradeableSet(gameState.player(session.memory.playerId).cards)
             ?.mapTo(session.context.tradeableCardIds) { card -> card.id }

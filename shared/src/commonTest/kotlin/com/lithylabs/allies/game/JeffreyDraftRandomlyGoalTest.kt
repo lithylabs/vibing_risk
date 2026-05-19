@@ -25,7 +25,7 @@ class JeffreyDraftRandomlyGoalTest {
     }
 
     @Test
-    fun `does not create objective when no draft troops remain`() {
+    fun `creates inactive objective when no draft troops remain`() {
         val session = JeffreyAiSession(
             memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
@@ -38,6 +38,8 @@ class JeffreyDraftRandomlyGoalTest {
 
         val objective = JeffreyDraftRandomlyGoal.createObjective(session)
 
-        assertNull(objective)
+        assertEquals("RandomDraft", objective.commentName)
+        assertEquals("no draft troops remaining", objective.statusReason)
+        assertEquals(-1, objective.getPhaseStrength(session))
     }
 }

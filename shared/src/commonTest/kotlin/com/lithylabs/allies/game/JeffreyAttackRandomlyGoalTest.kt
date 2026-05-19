@@ -45,7 +45,7 @@ class JeffreyAttackRandomlyGoalTest {
     }
 
     @Test
-    fun `does not create objective when no legal attacks are available`() {
+    fun `creates inactive objective when no legal attacks are available`() {
         val session = testSession(
             phase = TurnPhase.Attack,
             legalAttacks = mutableListOf(),
@@ -53,7 +53,9 @@ class JeffreyAttackRandomlyGoalTest {
 
         val objective = JeffreyAttackRandomlyGoal.createObjective(session)
 
-        assertNull(objective)
+        assertEquals("RandomAttack", objective.commentName)
+        assertEquals("no legal attacks", objective.statusReason)
+        assertEquals(-1, objective.getPhaseStrength(session))
     }
 
     @Test

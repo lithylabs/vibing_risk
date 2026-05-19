@@ -4,6 +4,7 @@ import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
+import kotlin.random.*
 import kotlin.test.*
 
 class JeffreyContinentGoalTest {
@@ -106,10 +107,13 @@ class JeffreyContinentGoalTest {
     }
 
     @Test
-    fun `create objective returns null until continent objective is defined`() {
+    fun `create objective explains missing continent claim`() {
         val session = testJeffreySession()
+        val objective = JeffreyContinentGoal.createObjective(session)
 
-        assertNull(JeffreyContinentGoal.createObjective(session))
+        assertEquals("Continent", objective.commentName)
+        assertEquals("no continent claim above 50", objective.statusReason)
+        assertEquals(-1, objective.getPhaseStrength(session))
     }
 
     @Test
@@ -135,12 +139,106 @@ class JeffreyContinentGoalTest {
         )
     }
 
+    @Test
+    fun `fortify uses largest external source connected to owned continent country`() {
+        val session = fortifySession(
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 2),
+                "b" to CountryState(ownerId = "0", troopCount = 5),
+                "x" to CountryState(ownerId = "0", troopCount = 8),
+                "y" to CountryState(ownerId = "0", troopCount = 4),
+                "enemy" to CountryState(ownerId = "1", troopCount = 1),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "a" to setOf("x", "enemy"),
+                "b" to setOf("y"),
+                "x" to setOf("a"),
+                "y" to setOf("b"),
+                "enemy" to setOf("a"),
+            ),
+            pickedContinentCountryIds = setOf("a", "b", "enemy"),
+        )
+        val objective = JeffreyContinentObjective(
+            JeffreyContinentClaim(
+                continentId = "north",
+                playerId = "0",
+                insideTroops = 6,
+                nearbyTroops = 0,
+                strength = 73,
+                isOwned = false,
+            )
+        )
+
+        assertEquals(65, objective.getPhaseStrength(session))
+        val action = objective.createFortifyAction(session, Random(1))
+
+        assertTrue(action is GameAction.FortifyCountry)
+        assertEquals("x", action.sourceCountry)
+        assertEquals("a", action.targetCountry)
+        assertEquals(7, action.numberTroops)
+    }
+
+    @Test
+    fun `fortify uses internal source and weakest adjacent enemy when no external source exists`() {
+        val session = fortifySession(
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 4),
+                "b" to CountryState(ownerId = "0", troopCount = 7),
+                "c" to CountryState(ownerId = "0", troopCount = 2),
+                "enemyWeak" to CountryState(ownerId = "1", troopCount = 1),
+                "enemyStrong" to CountryState(ownerId = "1", troopCount = 5),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "a" to setOf("b", "enemyWeak"),
+                "b" to setOf("a", "c"),
+                "c" to setOf("b", "enemyStrong"),
+                "enemyWeak" to setOf("a"),
+                "enemyStrong" to setOf("c"),
+            ),
+            pickedContinentCountryIds = setOf("a", "b", "c", "enemyWeak", "enemyStrong"),
+        )
+        val objective = JeffreyContinentObjective(
+            JeffreyContinentClaim(
+                continentId = "north",
+                playerId = "0",
+                insideTroops = 13,
+                nearbyTroops = 0,
+                strength = 73,
+                isOwned = false,
+            )
+        )
+
+        assertEquals(65, objective.getPhaseStrength(session))
+        val action = objective.createFortifyAction(session, Random(1))
+
+        assertTrue(action is GameAction.FortifyCountry)
+        assertEquals("b", action.sourceCountry)
+        assertEquals("a", action.targetCountry)
+        assertEquals(6, action.numberTroops)
+    }
+
     private fun testJeffreySession(): JeffreyAiSession =
         JeffreyAiSession(
             memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
                 phase = TurnPhase.Draft,
                 nextActionIndex = 0,
+            ),
+        )
+
+    private fun fortifySession(
+        countries: Map<String, CountryState>,
+        adjacentCountryIdsByCountry: Map<String, Set<String>>,
+        pickedContinentCountryIds: Set<String>,
+    ): JeffreyAiSession =
+        JeffreyAiSession(
+            memory = JeffreyMemory(playerId = "0"),
+            context = JeffreyAiContext(
+                phase = TurnPhase.Fortify,
+                nextActionIndex = 7,
+                countryStates = countries.toMutableMap(),
+                adjacentCountryIdsByCountry = adjacentCountryIdsByCountry.toMutableMap(),
+                pickedContinentCountryIds = pickedContinentCountryIds,
             ),
         )
 

@@ -29,7 +29,7 @@ class JeffreyTradeCardsGoalTest {
     }
 
     @Test
-    fun `does not create trade objective without tradeable cards`() {
+    fun `creates inactive trade objective without tradeable cards`() {
         val session = JeffreyAiSession(
             memory = JeffreyMemory(playerId = "0"),
             context = JeffreyAiContext(
@@ -38,6 +38,10 @@ class JeffreyTradeCardsGoalTest {
             ),
         )
 
-        assertNull(JeffreyTradeCardsGoal.createObjective(session))
+        val objective = JeffreyTradeCardsGoal.createObjective(session)
+
+        assertEquals("TradeCards", objective.commentName)
+        assertEquals("no tradeable card set", objective.statusReason)
+        assertEquals(-1, objective.getPhaseStrength(session))
     }
 }

@@ -234,8 +234,13 @@ class JeffreyKillGoalTest {
     }
 
     @Test
-    fun `create objective returns null until kill objective is defined`() {
-        assertNull(JeffreyKillGoal.createObjective(testJeffreySession()))
+    fun `create objective explains missing kill candidate`() {
+        val session = testJeffreySession()
+        val objective = JeffreyKillGoal.createObjective(session)
+
+        assertEquals("KillPlayer", objective.commentName)
+        assertEquals("no affordable kill paths", objective.statusReason)
+        assertEquals(-1, objective.getPhaseStrength(session))
     }
 
     private fun analyze(

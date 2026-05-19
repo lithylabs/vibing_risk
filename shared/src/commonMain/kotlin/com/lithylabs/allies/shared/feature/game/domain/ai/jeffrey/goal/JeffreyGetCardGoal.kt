@@ -9,10 +9,23 @@ import kotlin.random.*
  * Goal to earn a card by capturing one cheap adjacent country.
  */
 data object JeffreyGetCardGoal : AiGoal<JeffreyAiSession> {
-    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession>? {
-        val target = pickTarget(session) ?: return null
-        return JeffreyGetCardObjective(target)
-    }
+    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession> =
+        pickTarget(session)
+            ?.let(::JeffreyGetCardObjective)
+            ?: InactiveAiObjective(
+                goal = this,
+                commentName = "GetCard",
+                reason = noTargetReason(session),
+            )
+
+    private fun noTargetReason(session: JeffreyAiSession): String =
+        if (session.context.legalAttacks.none { attack -> attack.defenderTroops in CHEAP_DEFENDER_TROOPS }) {
+            "no cheap 1-2 troop capture target"
+        } else if (session.context.phase == TurnPhase.Draft) {
+            "cheap capture targets require more draft troops than available"
+        } else {
+            "cheap capture targets are not ready to attack"
+        }
 
     private fun pickTarget(session: JeffreyAiSession): JeffreyGetCardTarget? {
         val draftTroopsRemaining = if (session.context.phase == TurnPhase.Draft) {

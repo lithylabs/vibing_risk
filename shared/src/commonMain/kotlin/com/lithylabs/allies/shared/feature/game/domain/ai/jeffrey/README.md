@@ -68,8 +68,10 @@ The framework is generic around the session type.
 `AiAnalyzer<Session>` is a skill that extracts facts from the current
 `GameState` and latest `GameAction` into the session memory/context.
 
-`AiGoal<Session>` is a skill that may create an `AiObjective` from the analyzed
-session facts. A goal returns `null` when it does not apply.
+`AiGoal<Session>` is a skill that creates an `AiObjective` from the analyzed
+session facts. Every goal returns an objective so the AI comment log can show
+what each goal decided. A goal that cannot currently act returns an objective
+with phase strength `-1` and a reason that explains why it was skipped.
 
 `AiObjective<Session>` is a concrete turn objective that can produce phase
 specific actions. It has one phase priority signal and three responsibilities:
@@ -301,9 +303,10 @@ Claim strength is 0 to 100.
 - claims above 50 are stored in context.
 - Jeffrey's picked continent claim is the strongest applicable Jeffrey claim.
 
-The current `JeffreyContinentGoal.createObjective()` returns `null`. The
-analyzer is in place so future continent objectives can use the same claim
-facts.
+`JeffreyContinentGoal.createObjective()` always returns an objective. When a
+continent claim has been selected, the objective comments on that selected
+claim and can create fortify actions. When no claim is strong enough, it returns
+an inactive objective with a skip reason so the decision appears in AI comments.
 
 ## Kill Goal Design
 
@@ -355,7 +358,10 @@ toward another start country's path.
 
 `pickedKillPath` is still populated for one-path candidates as compatibility
 state for older kill-path consumers.
-`JeffreyKillGoal.createObjective()` currently returns `null`.
+
+`JeffreyKillGoal.createObjective()` currently returns an inactive objective that
+comments on the selected kill candidate, or explains why no kill objective can
+act yet. The action-producing kill objective is still future work.
 
 ## Helper Objects
 

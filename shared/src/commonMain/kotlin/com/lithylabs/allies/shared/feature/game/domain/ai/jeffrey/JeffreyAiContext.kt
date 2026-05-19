@@ -1,6 +1,7 @@
 package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey
 
 import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 /**
  * Current facts available to Jeffrey's rule AI for this turn/current board state.
@@ -12,6 +13,8 @@ class JeffreyAiContext(
     var cardResourceGain: Int = 0,
     val tradeableCardIds: MutableList<String> = mutableListOf(),
     var attackActionsThisTurn: Int = 0,
+    val countryStates: MutableMap<String, CountryState> = mutableMapOf(),
+    val adjacentCountryIdsByCountry: MutableMap<String, Set<String>> = mutableMapOf(),
     val ownedCountriesByPlayer: MutableMap<String, MutableList<String>> = mutableMapOf(),
     val legalAttacks: MutableList<AiLegalAttack> = mutableListOf(),
     val continentClaims: MutableList<JeffreyContinentClaim> = mutableListOf(),

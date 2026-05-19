@@ -9,14 +9,22 @@ import kotlin.random.*
  * Goal to trade cards before drafting when a tradeable set is available.
  */
 data object JeffreyTradeCardsGoal : AiGoal<JeffreyAiSession> {
-    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession>? =
+    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession> =
         if (
             session.context.phase == TurnPhase.Draft &&
             session.context.tradeableCardIds.isNotEmpty()
         ) {
             JeffreyTradeCardsObjective(cardIds = session.context.tradeableCardIds.toList())
         } else {
-            null
+            InactiveAiObjective(
+                goal = this,
+                commentName = "TradeCards",
+                reason = if (session.context.phase == TurnPhase.Draft) {
+                    "no tradeable card set"
+                } else {
+                    "not in draft phase"
+                },
+            )
         }
 }
 

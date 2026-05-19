@@ -17,6 +17,10 @@ import kotlin.random.*
 class GamePlayService(
     private val gameStore: GameStore,
     private val mapConfigForGame: (String) -> MapConfig,
+    private val aiForController: (PlayerController, AiConfig) -> Ai? = { controller, config ->
+        controller.createAi(config)
+    },
+    private val fallbackAiFactory: (AiConfig) -> Ai = RandomAi::create,
 ) {
     /**
      * Applies and persists a submitted action, then optionally persists AI follow-up actions.
@@ -146,16 +150,61 @@ class GamePlayService(
             ErrorCode.GAME_AI_ACTION_LIMIT.raise("maxActions" to MAX_AI_ACTIONS_PER_SUBMISSION)
         }
 
-        val playerId = GameProjector.projectCurrentState(currentGameState).currentPlayerId
-        val ai = currentGameState.player(playerId).controller.createAi(
-            AiConfig(
+        val startingGameState = currentGameState
+        val startingPreviousAction = previousAction
+        val playerId = GameProjector.projectCurrentState(startingGameState).currentPlayerId
+        val controller = startingGameState.player(playerId).controller
+        val config = AiConfig(
+            gameId = gameId,
+            playerId = playerId,
+            mapConfig = mapConfig,
+            random = random,
+        )
+        return runCatching {
+            val ai = aiForController(controller, config)
+                ?: ErrorCode.GAME_CURRENT_PLAYER_NOT_AI.raise("playerId" to playerId)
+            playAiWith(
+                ai = ai,
+                currentGameState = startingGameState,
+                previousAction = startingPreviousAction,
+                mapConfig = mapConfig,
+                gameId = gameId,
+                random = random,
+                remainingActionBudget = remainingActionBudget,
+                playerId = playerId,
+            )
+        }.getOrElse { error ->
+            logAiFailure(
                 gameId = gameId,
                 playerId = playerId,
-                mapConfig = mapConfig,
-                random = random,
+                controller = controller,
+                currentGameState = startingGameState,
+                previousAction = startingPreviousAction,
+                error = error,
             )
-        )
-            ?: ErrorCode.GAME_CURRENT_PLAYER_NOT_AI.raise("playerId" to playerId)
+            playAiWith(
+                ai = fallbackAiFactory(config),
+                currentGameState = startingGameState,
+                previousAction = startingPreviousAction,
+                mapConfig = mapConfig,
+                gameId = gameId,
+                random = random,
+                remainingActionBudget = remainingActionBudget,
+                playerId = playerId,
+            )
+        }
+    }
+
+    private fun playAiWith(
+        ai: Ai,
+        currentGameState: GameState,
+        previousAction: GameAction?,
+        mapConfig: MapConfig,
+        gameId: String,
+        random: Random,
+        remainingActionBudget: Int,
+        playerId: String,
+    ): AiPlayResult {
         val actionHistory = mutableListOf<GameAction>()
         previousAction?.let(actionHistory::add)
         seedAi(
@@ -208,6 +257,23 @@ class GamePlayService(
             previousAction = latestAction,
             actions = actions,
         )
+    }
+
+    private fun logAiFailure(
+        gameId: String,
+        playerId: String,
+        controller: PlayerController,
+        currentGameState: GameState,
+        previousAction: GameAction?,
+        error: Throwable,
+    ) {
+        println(
+            "AI failed. Falling back to RandomAi. " +
+                "gameId=$gameId, playerId=$playerId, controller=$controller, " +
+                "phase=${currentGameState.phase}, nextActionIndex=${currentGameState.nextActionIndex}, " +
+                "previousAction=$previousAction, error=${error.message}"
+        )
+        error.printStackTrace()
     }
 
     private fun seedAi(

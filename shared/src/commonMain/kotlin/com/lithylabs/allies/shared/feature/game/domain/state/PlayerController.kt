@@ -13,7 +13,8 @@ enum class PlayerController {
     fun createAi(config: AiConfig): Ai? =
         when (this) {
             Human -> null
-            RandomAi -> com.lithylabs.allies.shared.feature.game.domain.ai.RandomAi.create(config)
+            // RandomAi -> com.lithylabs.allies.shared.feature.game.domain.ai.RandomAi.create(config)
+            RandomAi,
             JeffreyAi -> com.lithylabs.allies.shared.feature.game.domain.ai.JeffreyAi.create(config)
         }
 

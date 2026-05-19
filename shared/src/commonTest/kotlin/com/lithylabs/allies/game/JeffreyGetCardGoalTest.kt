@@ -88,7 +88,7 @@ class JeffreyGetCardGoalTest {
     }
 
     @Test
-    fun `does not create draft objective when target needs more troops than available`() {
+    fun `creates inactive draft objective when target needs more troops than available`() {
         val session = testSession(
             phase = TurnPhase.Draft,
             draftTroopsRemaining = 1,
@@ -97,7 +97,11 @@ class JeffreyGetCardGoalTest {
             ),
         )
 
-        assertNull(JeffreyGetCardGoal.createObjective(session))
+        val objective = JeffreyGetCardGoal.createObjective(session)
+
+        assertEquals("GetCard", objective.commentName)
+        assertEquals("cheap capture targets require more draft troops than available", objective.statusReason)
+        assertEquals(-1, objective.getPhaseStrength(session))
     }
 
     @Test

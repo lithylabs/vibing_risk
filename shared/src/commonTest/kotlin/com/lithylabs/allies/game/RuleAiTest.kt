@@ -32,9 +32,44 @@ class RuleAiTest {
         assertContains(action.comment.orEmpty(), "2. WeakObjective | Active | 1")
     }
 
-    private class TestSession : AiSession {
+    @Test
+    fun `ends turn after ai fortifies instead of selecting another objective`() {
+        val ai = RuleAi(
+            mapConfig = testMapConfig(),
+            session = TestSession(phase = TurnPhase.Fortify),
+            skills = listOf(
+                TestGoal(
+                    TestObjective(
+                        strength = 100,
+                        action = GameAction.FortifyCountry(
+                            actionIndex = 3,
+                            sourceCountry = "a",
+                            targetCountry = "b",
+                        ),
+                        name = "FortifyAgain",
+                    )
+                )
+            ),
+            random = Random(1),
+        )
+
+        val action = ai.nextAction(
+            gameState = testGameState().copy(phase = TurnPhase.Fortify),
+            lastAction = GameAction.FortifyCountry(
+                actionIndex = 2,
+                sourceCountry = "a",
+                targetCountry = "b",
+                playerId = "0",
+            ),
+        )
+
+        assertEquals(GameAction.EndTurn(actionIndex = -1), action)
+    }
+
+    private class TestSession(
+        override val phase: TurnPhase = TurnPhase.Draft,
+    ) : AiSession {
         override val memory: AiMemory = TestMemory()
-        override val phase: TurnPhase = TurnPhase.Draft
 
         override fun endPhaseAction(): GameAction =
             GameAction.EndTurn(actionIndex = -1)
@@ -63,6 +98,11 @@ class RuleAiTest {
         override fun getPhaseStrength(session: TestSession): Int = strength
 
         override fun createDraftAction(
+            session: TestSession,
+            random: Random,
+        ): GameAction = action
+
+        override fun createFortifyAction(
             session: TestSession,
             random: Random,
         ): GameAction = action

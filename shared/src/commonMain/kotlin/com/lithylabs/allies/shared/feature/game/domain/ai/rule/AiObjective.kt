@@ -66,3 +66,14 @@ interface AiObjective<Session : AiSession> {
     ): GameAction =
         session.endPhaseAction()
 }
+
+class InactiveAiObjective<Session : AiSession>(
+    override val goal: AiGoal<Session>,
+    override val commentName: String,
+    reason: String,
+) : AiObjective<Session> {
+    override var status: AiObjectiveStatus = AiObjectiveStatus.Active
+    override var statusReason: String? = reason
+
+    override fun getPhaseStrength(session: Session): Int = -1
+}

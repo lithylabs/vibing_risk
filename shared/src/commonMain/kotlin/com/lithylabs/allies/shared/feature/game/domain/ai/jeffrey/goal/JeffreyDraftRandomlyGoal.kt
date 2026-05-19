@@ -9,7 +9,7 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
  * Goal to place available draft troops without a more specific strategic target.
  */
 data object JeffreyDraftRandomlyGoal : AiGoal<JeffreyAiSession> {
-    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession>? {
+    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession> {
         val context = session.context
         val ownedCountries = context.ownedCountriesByPlayer[session.memory.playerId].orEmpty()
         return if (
@@ -22,7 +22,16 @@ data object JeffreyDraftRandomlyGoal : AiGoal<JeffreyAiSession> {
                 candidateCountries = ownedCountries,
             )
         } else {
-            null
+            InactiveAiObjective(
+                goal = this,
+                commentName = "RandomDraft",
+                reason = when {
+                    context.phase != TurnPhase.Draft -> "not in draft phase"
+                    context.draftTroopsRemaining <= 0 -> "no draft troops remaining"
+                    ownedCountries.isEmpty() -> "no owned countries to draft on"
+                    else -> "random draft unavailable"
+                },
+            )
         }
     }
 }

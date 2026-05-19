@@ -52,7 +52,21 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
             ?.singleOrNull()
     }
 
-    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession>? = null
+    override fun createObjective(session: JeffreyAiSession): AiObjective<JeffreyAiSession> =
+        InactiveAiObjective(
+            goal = this,
+            commentName = "KillPlayer",
+            reason = killObjectiveReason(session),
+        )
+
+    private fun killObjectiveReason(session: JeffreyAiSession): String =
+        session.context.pickedKillCandidate?.let { candidate ->
+            "candidate=${candidate.killedPlayerId}, totalCost=${candidate.totalCost}, paths=${candidate.paths.size}"
+        } ?: if (session.context.killPathsByStartCountry.isEmpty()) {
+            "no affordable kill paths"
+        } else {
+            "no kill candidate selected"
+        }
 
     /**
      * Returns the countries required to eliminate each opponent.

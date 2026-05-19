@@ -81,6 +81,13 @@ open class RuleAi<Session: AiSession>(
             action = lastAction,
         )
         evaluateObjectives(lastAction)
+        if (
+            session.phase == TurnPhase.Fortify &&
+            lastAction is GameAction.FortifyCountry &&
+            lastAction.playerId == gameState.currentPlayerId
+        ) {
+            return endPhase()
+        }
         return createObjectiveAction()
     }
 
@@ -128,7 +135,7 @@ open class RuleAi<Session: AiSession>(
     private fun createObjectives() {
         objectives.clear()
         objectives += skills.filterIsInstance<AiGoal<Session>>()
-            .mapNotNull { goal -> goal.createObjective(session) }
+            .map { goal -> goal.createObjective(session) }
     }
 
     /**
@@ -144,7 +151,7 @@ open class RuleAi<Session: AiSession>(
                 objective.statusReason = evaluation.reason
                 if (evaluation.status == AiObjectiveStatus.Replace) {
                     objective.goal.createReplacementObjective(session, objective)
-                        ?.let(replacements::add)
+                        .let(replacements::add)
                 }
             }
 

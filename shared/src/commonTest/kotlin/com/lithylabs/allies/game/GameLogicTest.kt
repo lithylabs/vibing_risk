@@ -669,6 +669,100 @@ class GameLogicTest {
     }
 
     @Test
+    fun `game play service falls back to random ai when configured ai fails`() {
+        val gameState = testGameState(startingResources = 0).copy(
+            players = listOf(
+                PlayerState(
+                    id = "0",
+                    colorPaletteIndex = 0,
+                    controller = PlayerController.Human,
+                ),
+                PlayerState(
+                    id = "1",
+                    colorPaletteIndex = 1,
+                    controller = PlayerController.JeffreyAi,
+                ),
+            ),
+        )
+        val attackState = endDraft(gameState)
+        val fortifyState = endAttack(attackState)
+        val gameId = "game"
+        val gameStore = InMemoryGameStore()
+        gameStore.createGame(
+            game = GameEntity(
+                id = gameId,
+                lastActionIndex = fortifyState.nextActionIndex - 1,
+                initialGameState = gameState,
+                currentGameState = fortifyState,
+            ),
+            actions = listOf(GameAction.EndAttack(attackState.nextActionIndex).toEntity(gameId)),
+        )
+        val gamePlayService = GamePlayService(
+            gameStore = gameStore,
+            mapConfigForGame = { testMapConfig() },
+            aiForController = { _, _ -> FailingAi },
+        )
+
+        val result = gamePlayService.submitAction(
+            gameId = gameId,
+            action = GameAction.EndTurn(fortifyState.nextActionIndex),
+        )
+
+        assertTrue(result.submittedAction.action is GameAction.EndTurn)
+        assertTrue(result.aiActions.isNotEmpty())
+        assertTrue(result.aiActions.all { applied -> applied.action.playerId == "1" })
+        assertTrue(result.aiActions.last().action is GameAction.EndTurn)
+    }
+
+    @Test
+    fun `game play service fallback starts from original ai state after partial configured ai turn fails`() {
+        val gameState = testGameState(startingResources = 0).copy(
+            players = listOf(
+                PlayerState(
+                    id = "0",
+                    colorPaletteIndex = 0,
+                    controller = PlayerController.Human,
+                ),
+                PlayerState(
+                    id = "1",
+                    colorPaletteIndex = 1,
+                    controller = PlayerController.JeffreyAi,
+                ),
+            ),
+        )
+        val attackState = endDraft(gameState)
+        val fortifyState = endAttack(attackState)
+        val gameId = "game"
+        val gameStore = InMemoryGameStore()
+        gameStore.createGame(
+            game = GameEntity(
+                id = gameId,
+                lastActionIndex = fortifyState.nextActionIndex - 1,
+                initialGameState = gameState,
+                currentGameState = fortifyState,
+            ),
+            actions = listOf(GameAction.EndAttack(attackState.nextActionIndex).toEntity(gameId)),
+        )
+        val gamePlayService = GamePlayService(
+            gameStore = gameStore,
+            mapConfigForGame = { testMapConfig() },
+            aiForController = { _, _ -> FailingAfterFirstActionAi() },
+        )
+
+        val submittedEndTurnIndex = fortifyState.nextActionIndex
+        val result = gamePlayService.submitAction(
+            gameId = gameId,
+            action = GameAction.EndTurn(submittedEndTurnIndex),
+        )
+
+        assertTrue(result.submittedAction.action is GameAction.EndTurn)
+        assertTrue(result.aiActions.isNotEmpty())
+        assertEquals(submittedEndTurnIndex + 1, result.aiActions.first().action.actionIndex)
+        assertTrue(result.aiActions.first().action is GameAction.AdjustDraftTroops)
+        assertTrue(result.aiActions.all { applied -> applied.action.playerId == "1" })
+    }
+
+    @Test
     fun `jeffrey ai ends attack after random attack limit`() {
         val attackState = endDraft(
             testGameState(startingResources = 0).copy(
@@ -1343,6 +1437,47 @@ private fun endTurn(
         mapConfig = mapConfig,
         action = GameAction.EndTurn(actionIndex = gameState.nextActionIndex),
     ).gameState
+
+private object FailingAi : Ai {
+    override fun seed(input: AiSeed) {
+        error("configured ai failed during seed")
+    }
+
+    override fun firstAction(): GameAction =
+        error("configured ai failed during firstAction")
+
+    override fun nextAction(
+        gameState: GameState,
+        lastAction: GameAction,
+    ): GameAction =
+        error("configured ai failed during nextAction")
+}
+
+private class FailingAfterFirstActionAi : Ai {
+    private lateinit var gameState: GameState
+
+    override fun seed(input: AiSeed) {
+        gameState = input.gameState
+    }
+
+    override fun firstAction(): GameAction {
+        val countryId = gameState.map.entries
+            .first { (_, country) -> country.ownerId == gameState.currentPlayerId }
+            .key
+        return GameAction.AdjustDraftTroops(
+            actionIndex = gameState.nextActionIndex,
+            country = countryId,
+            numberTroops = 1,
+            playerId = gameState.currentPlayerId,
+        )
+    }
+
+    override fun nextAction(
+        gameState: GameState,
+        lastAction: GameAction,
+    ): GameAction =
+        error("configured ai failed after applying first action")
+}
 
 private class GameLogicDiceSequenceRandom(
     vararg values: Int,
