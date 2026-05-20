@@ -21,7 +21,7 @@ class JeffreyRandomDraftObjective(
 
     override fun commentReason(session: JeffreyAiSession): String =
         if (canDraft(session)) {
-            "fallback draft objective, placed=$troopsPlaced/$totalTroops"
+            "fallback draft objective, placed=$troopsPlaced, remaining=${session.context.draftTroopsRemaining}"
         } else {
             unavailableReason.orEmpty()
         }
@@ -46,12 +46,10 @@ class JeffreyRandomDraftObjective(
 
     private fun canDraft(session: JeffreyAiSession): Boolean {
         val context = session.context
-        return (
-            context.phase == TurnPhase.Draft &&
-            context.draftTroopsRemaining > 0 &&
-            troopsPlaced < totalTroops &&
-            availableCandidates(session).isNotEmpty()
-        )
+        val canDraft = context.phase == TurnPhase.Draft &&
+                context.draftTroopsRemaining > 0 &&
+                availableCandidates(session).isNotEmpty()
+        return canDraft
     }
 
     override fun processLastMove(
@@ -93,9 +91,12 @@ class JeffreyRandomDraftObjective(
      */
     private fun availableCandidates(session: JeffreyAiSession): List<String> {
         val ownedCountries = session.context.ownedCountriesByPlayer[session.memory.playerId].orEmpty()
-        return candidateCountries
+        val cappedCandidates = candidateCountries
             .filter { country -> country in ownedCountries }
             .filter { country -> (draftedTroopsByCountry[country] ?: 0) < maxTroopsPerCountry }
+        return cappedCandidates.ifEmpty {
+            candidateCountries.filter { country -> country in ownedCountries }
+        }
     }
 
     private companion object {

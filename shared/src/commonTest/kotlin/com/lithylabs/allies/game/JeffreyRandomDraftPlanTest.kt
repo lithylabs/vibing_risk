@@ -49,6 +49,7 @@ class JeffreyRandomDraftObjectiveTest {
             placements[action.country] = (placements[action.country] ?: 0) + action.numberTroops
         }
 
+        session.context.draftTroopsRemaining = 0
         assertNull(objective.createDraftAction(session, Random(1)))
         assertTrue(placements.values.all { placedTroops -> placedTroops <= 6 })
         assertEquals(20, placements.values.sum())
@@ -77,6 +78,7 @@ class JeffreyRandomDraftObjectiveTest {
             placements[action.country] = (placements[action.country] ?: 0) + action.numberTroops
         }
 
+        session.context.draftTroopsRemaining = 0
         assertNull(objective.createDraftAction(session, Random(1)))
         assertTrue(placements.values.all { placedTroops -> placedTroops <= 3 })
         assertEquals(4, placements.values.sum())
@@ -113,5 +115,56 @@ class JeffreyRandomDraftObjectiveTest {
             ),
         )
         assertNull(objective.createDraftAction(completedSession, Random(1)))
+    }
+
+    @Test
+    fun `continues drafting when live resources exceed original objective total`() {
+        val objective = JeffreyRandomDraftObjective(
+            totalTroops = 3,
+            candidateCountries = listOf("a", "b"),
+        )
+        val session = JeffreyAiSession(
+            memory = JeffreyMemory(playerId = "0"),
+            context = JeffreyAiContext(
+                phase = TurnPhase.Draft,
+                nextActionIndex = 0,
+                draftTroopsRemaining = 7,
+                ownedCountriesByPlayer = mutableMapOf("0" to mutableListOf("a", "b")),
+            ),
+        )
+
+        repeat(7) { index ->
+            session.context.nextActionIndex = index
+            session.context.draftTroopsRemaining = 7 - index
+            assertTrue(objective.createDraftAction(session, Random(index)) is GameAction.AdjustDraftTroops)
+        }
+
+        session.context.draftTroopsRemaining = 0
+        assertNull(objective.createDraftAction(session, Random(1)))
+    }
+
+    @Test
+    fun `uses owned countries after preferred distribution cap is exhausted`() {
+        val objective = JeffreyRandomDraftObjective(
+            totalTroops = 1,
+            candidateCountries = listOf("a"),
+        )
+        val session = JeffreyAiSession(
+            memory = JeffreyMemory(playerId = "0"),
+            context = JeffreyAiContext(
+                phase = TurnPhase.Draft,
+                nextActionIndex = 0,
+                draftTroopsRemaining = 5,
+                ownedCountriesByPlayer = mutableMapOf("0" to mutableListOf("a")),
+            ),
+        )
+
+        repeat(5) { index ->
+            session.context.nextActionIndex = index
+            session.context.draftTroopsRemaining = 5 - index
+            val action = objective.createDraftAction(session, Random(index))
+            assertTrue(action is GameAction.AdjustDraftTroops)
+            assertEquals("a", action.country)
+        }
     }
 }
