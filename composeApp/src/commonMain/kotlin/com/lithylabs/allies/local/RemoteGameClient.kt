@@ -133,7 +133,20 @@ class RemoteGameClient(
     override suspend fun submitAction(gameId: String, action: GameAction): GameAction {
         val joinedGame = joinedGame?.takeIf { it.gameId == gameId }
             ?: error("Remote game $gameId was not joined")
-        validateClientActionIndex(gameId, action)
+        clientActionIndexError(gameId, action)?.let { error ->
+            val update = fetchRecoveryUpdate(
+                gameId = gameId,
+                playerId = joinedGame.playerId,
+            )
+            recoverToAuthoritative(
+                gameId = gameId,
+                playerId = joinedGame.playerId,
+                update = update,
+                message = error.message,
+                errorCode = error.errorCode,
+            )
+            return update.actions.lastOrNull() ?: action
+        }
         val optimisticStep = if (canResolveOptimistically(gameId, action)) {
             runCatching {
                 submitOptimisticAction(
@@ -282,10 +295,10 @@ class RemoteGameClient(
         val shouldContinue = if (shouldReset) {
             val resetReason = submitResult.errorMessage ?: SERVER_MISMATCH_MESSAGE
             println("Resetting ${queuedSubmit.action.actionIndex}: $resetReason")
-            resetToAuthoritativeUpdate(
+            recoverToAuthoritative(
                 gameId = gameId,
                 playerId = joinedGame.playerId,
-                authoritativeUpdate = authoritativeUpdate,
+                update = authoritativeUpdate,
                 queuedSubmit = queuedSubmit,
                 message = resetReason,
                 errorCode = submitResult.errorCode,
@@ -294,10 +307,10 @@ class RemoteGameClient(
             val changed = runCatching {
                 requireClientViewList(gameId).reconcileAuthoritative(authoritativeUpdate)
             }.getOrElse { error ->
-                resetToAuthoritativeUpdate(
+                recoverToAuthoritative(
                     gameId = gameId,
                     playerId = joinedGame.playerId,
-                    authoritativeUpdate = authoritativeUpdate,
+                    update = authoritativeUpdate,
                     queuedSubmit = queuedSubmit,
                     message = error.message ?: SERVER_MISMATCH_MESSAGE,
                     errorCode = null,
@@ -315,24 +328,37 @@ class RemoteGameClient(
         return shouldContinue
     }
 
-    private suspend fun resetToAuthoritativeUpdate(
+    private suspend fun recoverToAuthoritative(
         gameId: String,
         playerId: String,
-        authoritativeUpdate: PlayerGameUpdate,
-        queuedSubmit: QueuedSubmit,
+        update: PlayerGameUpdate,
         message: String,
         errorCode: String?,
+        queuedSubmit: QueuedSubmit? = null,
     ): Boolean {
-        requireClientViewList(gameId).reset(authoritativeUpdate)
+        requireClientViewList(gameId).reset(update)
         recoverSubmittedPlayer(
             gameId = gameId,
             playerId = playerId,
             message = message,
             errorCode = errorCode,
         )
-        queuedSubmit.completion.complete(authoritativeUpdate.actions.lastOrNull())
+        queuedSubmit?.completion?.complete(update.actions.lastOrNull())
         discardQueuedSubmissionsAfterReset(gameId)
         return false
+    }
+
+    private suspend fun fetchRecoveryUpdate(
+        gameId: String,
+        playerId: String,
+    ): PlayerGameUpdate {
+        val viewList = requireClientViewList(gameId)
+        val afterActionIndex = maxOf(-1, viewList.authoritativeActionIndex - 1)
+        return gameApi.getGameUpdates(
+            gameId = gameId,
+            playerId = playerId,
+            afterActionIndex = afterActionIndex,
+        )
     }
 
     private suspend fun flushBufferedUpdates(gameId: String) {
@@ -401,16 +427,15 @@ class RemoteGameClient(
         update: PlayerGameUpdate,
         error: Throwable,
     ) {
-        requireClientViewList(gameId).reset(update)
-        eventBus.publish(
-            PlayerUpdateEvent(
+        submitScope.launch {
+            recoverToAuthoritative(
+                gameId = gameId,
                 playerId = playerId,
-                latestActionIndex = requireClientViewList(gameId).latestActionIndex,
-                viewsChangedVersion = requireClientViewList(gameId).viewsChangedVersion,
-                isReset = true,
                 message = error.message ?: SERVER_MISMATCH_MESSAGE,
+                errorCode = null,
+                update = update,
             )
-        )
+        }
     }
 
     private fun notifyTurnChanges(actions: List<GameAction>) {
@@ -462,17 +487,22 @@ class RemoteGameClient(
         return viewerStep
     }
 
-    private fun validateClientActionIndex(
+    private fun clientActionIndexError(
         gameId: String,
         action: GameAction,
-    ) {
+    ): RemoteRecoveryError? {
         val expectedActionIndex = requireClientViewList(gameId).authoritativeGameView.nextActionIndex
-        if (action.actionIndex != expectedActionIndex) {
-            ErrorCode.GAME_INVALID_ACTION_INDEX.raise(
-                "expected" to expectedActionIndex,
-                "received" to action.actionIndex,
-            )
+        if (action.actionIndex == expectedActionIndex) {
+            return null
         }
+        val params = mapOf(
+            "expected" to expectedActionIndex.toString(),
+            "received" to action.actionIndex.toString(),
+        )
+        return RemoteRecoveryError(
+            message = ErrorCode.GAME_INVALID_ACTION_INDEX.renderMessage(params),
+            errorCode = ErrorCode.GAME_INVALID_ACTION_INDEX.code,
+        )
     }
 
     private fun publishViewListChanged(
@@ -492,10 +522,18 @@ class RemoteGameClient(
     private fun requireClientViewList(gameId: String): GameViewList =
         clientViewList ?: error("Remote game $gameId has no client view list")
 
+    private val GameViewList.authoritativeActionIndex: Int
+        get() = optimisticFromActionIndex?.minus(1) ?: latestActionIndex
+
     private data class RemoteSubmitQueue(
         val actions: ArrayDeque<QueuedSubmit> = ArrayDeque(),
         val bufferedUpdates: MutableList<PlayerGameUpdate> = mutableListOf(),
         var isDraining: Boolean = false,
+    )
+
+    private data class RemoteRecoveryError(
+        val message: String,
+        val errorCode: String?,
     )
 
     private fun printlnReceived(actions: List<GameAction>) {

@@ -120,53 +120,62 @@ class RemoteGameClientTest {
     }
 
     @Test
-    fun `submit rejects action index that does not match client authoritative state`() = runTest {
+    fun `submit recovers when action index does not match client authoritative state`() = runTest {
+        val initialStep = GameViewStep(
+            action = GameAction.StartGame(actionIndex = 0),
+            view = remoteGameView(
+                ownerOfA = "0",
+                resources = 3,
+                nextActionIndex = 1,
+            ),
+        )
         val gameApi = FakeRemoteGameApi(
             mapConfig = remoteTestMapConfig(),
-            initialSteps = listOf(
-                GameViewStep(
-                    action = GameAction.StartGame(actionIndex = 0),
-                    view = remoteGameView(
-                        ownerOfA = "0",
-                        resources = 3,
-                        nextActionIndex = 1,
-                    ),
-                )
-            ),
-            authoritativeBaseStep = GameViewStep(
-                action = GameAction.StartGame(actionIndex = 0),
-                view = remoteGameView(
-                    ownerOfA = "0",
-                    resources = 3,
-                    nextActionIndex = 1,
-                ),
-            ),
+            initialSteps = listOf(initialStep),
+            authoritativeBaseStep = initialStep,
         )
         val service = RemoteGameClient(
             clientEventBus = CapturingClientEventBus(),
             gameApi = gameApi,
         )
+        val recoveryEvents = mutableListOf<PlayerUpdateEvent>()
+        backgroundScope.launch {
+            service.eventBus.subscribe(object : PlayerUpdateEventListener {
+                override fun onPlayerUpdate(event: PlayerUpdateEvent) {
+                    if (event.isReset) {
+                        recoveryEvents += event
+                    }
+                }
+            })
+        }
+        runCurrent()
 
         service.joinGame(
             gameId = "remote-test",
             playerId = "0",
         )
-        val error = assertFailsWith<ErrorCodeException> {
-            service.submitAction(
-                gameId = "remote-test",
-                action = GameAction.AdjustDraftTroops(
-                    actionIndex = 0,
-                    country = "a",
-                    numberTroops = 1,
-                    playerId = "0",
-                ),
-            )
+        service.submitAction(
+            gameId = "remote-test",
+            action = GameAction.AdjustDraftTroops(
+                actionIndex = 0,
+                country = "a",
+                numberTroops = 1,
+                playerId = "0",
+            ),
+        )
+        runCurrent()
+        withTimeout(1_000.milliseconds) {
+            while (recoveryEvents.isEmpty()) {
+                delay(10.milliseconds)
+            }
         }
 
-        assertEquals(ErrorCode.GAME_INVALID_ACTION_INDEX, error.errorCode)
-        assertEquals("1", error.params["expected"])
-        assertEquals("0", error.params["received"])
         assertTrue(gameApi.submittedActions.isEmpty())
+        assertEquals(listOf(-1), gameApi.getGameUpdatesAfterActionIndexes)
+        assertEquals(listOf(initialStep.action), service.actions("0"))
+        assertEquals(initialStep.view, service.authoritativeGameView("0"))
+        assertEquals("Expected action index 1, but received 0.", recoveryEvents.single().message)
+        assertEquals(ErrorCode.GAME_INVALID_ACTION_INDEX.code, recoveryEvents.single().errorCode)
     }
 
     @Test
@@ -276,6 +285,7 @@ private class FakeRemoteGameApi(
         mapConfigForGame = { mapConfig },
     )
     val submittedActions = mutableListOf<GameAction>()
+    val getGameUpdatesAfterActionIndexes = mutableListOf<Int>()
 
     override suspend fun login(username: String): String = "remote-player"
 
@@ -334,11 +344,19 @@ private class FakeRemoteGameApi(
         gameId: String,
         playerId: String,
         afterActionIndex: Int,
-    ): PlayerGameUpdate = PlayerGameUpdate(
-        playerId = playerId,
-        latestGameView = authoritativeBaseStep.view,
-        actions = emptyList(),
-    )
+    ): PlayerGameUpdate {
+        getGameUpdatesAfterActionIndexes += afterActionIndex
+        val authoritativeSteps = (initialSteps + authoritativeBaseStep)
+            .distinctBy { step -> step.action.actionIndex }
+            .sortedBy { step -> step.action.actionIndex }
+        return PlayerGameUpdate(
+            playerId = playerId,
+            latestGameView = authoritativeBaseStep.view,
+            actions = authoritativeSteps
+                .filter { step -> step.action.actionIndex > afterActionIndex }
+                .map(GameViewStep::action),
+        )
+    }
 }
 
 private fun playerUpdateOf(
