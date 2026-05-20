@@ -231,7 +231,7 @@ private fun DraftBody(
             when {
                 hasSelectedDraftCountry -> {
                     isEditingDefault = false
-                    CompactTroopSlider(
+                    DraftTroopButtons(
                         state = troopSlider,
                         onValueChange = onTroopSliderChange,
                     )
@@ -256,6 +256,80 @@ private fun DraftBody(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DraftTroopButtons(
+    state: ClientTroopSlider,
+    onValueChange: (Int) -> Unit,
+) {
+    val value = state.value.coerceIn(state.min, state.max)
+    val halfValue = maxOf(1, ceil(state.max / 2.0).toInt()).coerceIn(state.min, state.max)
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = state.label,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "$value / ${state.max}",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            DraftTroopButton(label = "+1", targetValue = value + 1, currentValue = value, state = state, onValueChange = onValueChange, modifier = Modifier.weight(1f))
+            DraftTroopButton(label = "+2", targetValue = value + 2, currentValue = value, state = state, onValueChange = onValueChange, modifier = Modifier.weight(1f))
+            DraftTroopButton(label = "+5", targetValue = value + 5, currentValue = value, state = state, onValueChange = onValueChange, modifier = Modifier.weight(1f))
+            DraftTroopButton(label = "+10", targetValue = value + 10, currentValue = value, state = state, onValueChange = onValueChange, modifier = Modifier.weight(1f))
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            DraftTroopButton(label = "50%", targetValue = halfValue, currentValue = value, state = state, onValueChange = onValueChange, modifier = Modifier.weight(1f))
+            DraftTroopButton(label = "100%", targetValue = state.max, currentValue = value, state = state, onValueChange = onValueChange, modifier = Modifier.weight(1f))
+            DraftTroopButton(label = "Reset", targetValue = state.min, currentValue = value, state = state, onValueChange = onValueChange, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun DraftTroopButton(
+    label: String,
+    targetValue: Int,
+    currentValue: Int,
+    state: ClientTroopSlider,
+    onValueChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val coercedTarget = targetValue.coerceIn(state.min, state.max)
+    OutlinedButton(
+        onClick = { onValueChange(coercedTarget) },
+        enabled = coercedTarget != currentValue,
+        modifier = modifier.height(32.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+    ) {
+        Text(
+            text = label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelMedium,
+        )
     }
 }
 
