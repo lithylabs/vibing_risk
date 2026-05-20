@@ -307,10 +307,12 @@ Claim strength is 0 to 100.
 - Jeffrey's picked continent claim is the cheapest applicable claim to conquer,
   with strength used as a tie-breaker.
 
-`JeffreyContinentGoal.createObjectives()` always returns its objective. When a
-continent claim has been selected, the objective comments on that selected
-claim and can create fortify actions. When no claim is strong enough, the same
-objective returns no actions and comments with the skip reason.
+`JeffreyContinentGoal.createObjectives()` returns objectives for continent
+drafting and fortifying. When a continent claim has been selected, the draft
+objective places draft resources on the strongest owned country in that
+continent, and the fortify objective comments on that selected claim and can
+create fortify actions. When no claim is strong enough, the objectives return no
+actions and comment with the skip reason.
 
 ## Kill Goal Design
 

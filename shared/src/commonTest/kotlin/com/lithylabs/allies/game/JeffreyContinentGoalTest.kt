@@ -2,6 +2,7 @@ package com.lithylabs.allies.game
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.random.*
@@ -111,7 +112,9 @@ class JeffreyContinentGoalTest {
     @Test
     fun `create objective explains missing continent claim`() {
         val session = testJeffreySession()
-        val objective = JeffreyContinentGoal.createObjectives(session).single()
+        val objective = JeffreyContinentGoal.createObjectives(session)
+            .filterIsInstance<JeffreyContinentObjective>()
+            .single()
 
         assertEquals("Continent", objective.commentName)
         assertEquals("no continent claim above 50", objective.statusReason)
@@ -132,7 +135,9 @@ class JeffreyContinentGoalTest {
             isOwned = false,
         )
 
-        val objective = JeffreyContinentGoal.createObjectives(session).single()
+        val objective = JeffreyContinentGoal.createObjectives(session)
+            .filterIsInstance<JeffreyContinentObjective>()
+            .single()
 
         assertNotNull(objective)
         assertEquals("Continent", objective.commentName)
@@ -141,6 +146,88 @@ class JeffreyContinentGoalTest {
             "selectedContinent=north, strength=73, insideTroops=8, nearbyTroops=0, strongestOpponentInsideTroops=3, troopsToConquer=6, isOwned=false",
             objective.statusReason,
         )
+    }
+
+    @Test
+    fun `continent draft places all resources on biggest owned country in picked continent`() {
+        val session = draftSession(
+            draftTroopsRemaining = 5,
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 2),
+                "b" to CountryState(ownerId = "0", troopCount = 8),
+                "c" to CountryState(ownerId = "1", troopCount = 12),
+                "outside" to CountryState(ownerId = "0", troopCount = 20),
+            ),
+            pickedContinentCountryIds = setOf("a", "b", "c"),
+        )
+        val objective = JeffreyContinentDraftObjective(
+            claim = JeffreyContinentClaim(
+                continentId = "north",
+                playerId = "0",
+                insideTroops = 10,
+                nearbyTroops = 0,
+                strength = 73,
+                isOwned = false,
+            )
+        )
+
+        assertEquals(AiObjectiveStatus.Active, objective.processLastMove(session, null))
+        val action = objective.createDraftAction(session, Random(1))
+
+        assertTrue(action is GameAction.AdjustDraftTroops)
+        assertEquals("b", action.country)
+        assertEquals(5, action.numberTroops)
+    }
+
+    @Test
+    fun `continent draft succeeds when no draft resources remain`() {
+        val session = draftSession(
+            draftTroopsRemaining = 0,
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 2),
+            ),
+            pickedContinentCountryIds = setOf("a"),
+        )
+        val objective = JeffreyContinentDraftObjective(
+            claim = JeffreyContinentClaim(
+                continentId = "north",
+                playerId = "0",
+                insideTroops = 2,
+                nearbyTroops = 0,
+                strength = 73,
+                isOwned = false,
+            )
+        )
+
+        assertEquals(AiObjectiveStatus.Success, objective.processLastMove(session, null))
+        assertEquals("draft complete", objective.statusReason)
+        assertNull(objective.createDraftAction(session, Random(1)))
+    }
+
+    @Test
+    fun `continent draft has no action when jeffrey owns no country in picked continent`() {
+        val session = draftSession(
+            draftTroopsRemaining = 3,
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "1", troopCount = 2),
+                "b" to CountryState(ownerId = "2", troopCount = 8),
+            ),
+            pickedContinentCountryIds = setOf("a", "b"),
+        )
+        val objective = JeffreyContinentDraftObjective(
+            claim = JeffreyContinentClaim(
+                continentId = "north",
+                playerId = "0",
+                insideTroops = 0,
+                nearbyTroops = 10,
+                strength = 51,
+                isOwned = false,
+            )
+        )
+
+        assertEquals(AiObjectiveStatus.NoAction, objective.processLastMove(session, null))
+        assertEquals("no owned country in selected continent", objective.statusReason)
+        assertNull(objective.createDraftAction(session, Random(1)))
     }
 
     @Test
@@ -314,6 +401,22 @@ class JeffreyContinentGoalTest {
                 nextActionIndex = 7,
                 countryStates = countries.toMutableMap(),
                 adjacentCountryIdsByCountry = adjacentCountryIdsByCountry.toMutableMap(),
+                pickedContinentCountryIds = pickedContinentCountryIds,
+            ),
+        )
+
+    private fun draftSession(
+        draftTroopsRemaining: Int,
+        countries: Map<String, CountryState>,
+        pickedContinentCountryIds: Set<String>,
+    ): JeffreyAiSession =
+        JeffreyAiSession(
+            memory = JeffreyMemory(playerId = "0"),
+            context = JeffreyAiContext(
+                phase = TurnPhase.Draft,
+                nextActionIndex = 7,
+                draftTroopsRemaining = draftTroopsRemaining,
+                countryStates = countries.toMutableMap(),
                 pickedContinentCountryIds = pickedContinentCountryIds,
             ),
         )
