@@ -139,15 +139,16 @@ become stale.
 2. `JeffreyLegalAttackGoalAnalyzer`
 3. `JeffreyContinentGoal`
 4. `JeffreyTradeCardsGoal`
-5. `JeffreyGetCardGoal`
-6. `JeffreyDraftRandomlyGoal`
-7. `JeffreyKillGoal`
-8. `JeffreyAttackRandomlyGoal`
+5. `JeffreyContinentCardGoal`
+6. `JeffreyGetCardGoal`
+7. `JeffreyDraftRandomlyGoal`
+8. `JeffreyKillGoal`
+9. `JeffreyAttackRandomlyGoal`
 
 They provide these default fortify skills:
 
 1. `JeffreyBasicAnalyzer`
-2. `JeffreyContinentGoal`
+2. `JeffreyFortifyGoal`
 
 Order matters when one skill depends on facts from an earlier skill. For
 example, goal skills can rely on common facts collected by
@@ -307,12 +308,11 @@ Claim strength is 0 to 100.
 - Jeffrey's picked continent claim is the cheapest applicable claim to conquer,
   with strength used as a tie-breaker.
 
-`JeffreyContinentGoal.createObjectives()` returns objectives for continent
-drafting and fortifying. When a continent claim has been selected, the draft
-objective places draft resources on the strongest owned country in that
-continent, and the fortify objective comments on that selected claim and can
-create fortify actions. When no claim is strong enough, the objectives return no
-actions and comment with the skip reason.
+`JeffreyContinentGoal.createObjectives()` returns the continent draft objective.
+When a continent claim has been selected, the draft objective places draft
+resources on the strongest owned country in that continent. `JeffreyFortifyGoal`
+is part of the post-combat skill list and creates the fortify objective from the
+existing picked continent claim.
 
 ## Kill Goal Design
 

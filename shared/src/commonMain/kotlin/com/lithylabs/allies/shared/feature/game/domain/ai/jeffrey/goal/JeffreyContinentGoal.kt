@@ -49,10 +49,6 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
 
     override fun createObjectives(session: JeffreyAiSession): List<AiObjective<JeffreyAiSession>> =
         listOf(
-            JeffreyContinentObjective(
-                claim = session.context.pickedContinentClaim,
-                noClaimReason = "no continent claim above 50",
-            ),
             JeffreyContinentDraftObjective(
                 claim = session.context.pickedContinentClaim,
                 noClaimReason = "no continent claim above 50",

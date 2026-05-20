@@ -42,7 +42,7 @@ class JeffreyAi(
         )
         private val defaultFortifySkills: List<AiSkill<JeffreyAiSession>> = listOf(
             JeffreyBasicAnalyzer,
-            JeffreyContinentGoal,
+            JeffreyFortifyGoal,
         )
 
         fun create(config: AiConfig): Ai = JeffreyAi(config)

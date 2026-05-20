@@ -114,16 +114,16 @@ class JeffreyContinentGoalTest {
     fun `create objective explains missing continent claim`() {
         val session = testJeffreySession()
         val objective = JeffreyContinentGoal.createObjectives(session)
-            .filterIsInstance<JeffreyContinentObjective>()
+            .filterIsInstance<JeffreyContinentDraftObjective>()
             .single()
 
-        assertEquals("Continent", objective.commentName)
+        assertEquals("ContinentDraft", objective.commentName)
         assertEquals("no continent claim above 50", objective.statusReason)
-        assertNull(objective.createFortifyAction(session, Random(1)))
+        assertNull(objective.createDraftAction(session, Random(1)))
     }
 
     @Test
-    fun `create objective returns non acting objective for picked continent claim`() {
+    fun `create objective returns draft objective for picked continent claim`() {
         val session = testJeffreySession()
         session.context.pickedContinentClaim = JeffreyContinentClaim(
             continentId = "north",
@@ -137,12 +137,36 @@ class JeffreyContinentGoalTest {
         )
 
         val objective = JeffreyContinentGoal.createObjectives(session)
-            .filterIsInstance<JeffreyContinentObjective>()
+            .filterIsInstance<JeffreyContinentDraftObjective>()
             .single()
 
         assertNotNull(objective)
-        assertEquals("Continent", objective.commentName)
-        assertNull(objective.createFortifyAction(session, Random(1)))
+        assertEquals("ContinentDraft", objective.commentName)
+        assertNull(objective.createDraftAction(session, Random(1)))
+        assertEquals(
+            "selectedContinent=north",
+            objective.statusReason,
+        )
+    }
+
+    @Test
+    fun `fortify goal creates fortify objective from existing picked continent claim`() {
+        val session = testJeffreySession()
+        session.context.pickedContinentClaim = JeffreyContinentClaim(
+            continentId = "north",
+            playerId = "0",
+            insideTroops = 8,
+            nearbyTroops = 0,
+            strongestOpponentInsideTroops = 3,
+            troopsToConquer = 6,
+            strength = 73,
+            isOwned = false,
+        )
+
+        val objective = JeffreyFortifyGoal.createObjectives(session).single()
+
+        assertTrue(objective is JeffreyFortifyObjective)
+        assertEquals("Fortify", objective.commentName)
         assertEquals(
             "selectedContinent=north, strength=73, insideTroops=8, nearbyTroops=0, strongestOpponentInsideTroops=3, troopsToConquer=6, isOwned=false",
             objective.statusReason,
@@ -324,7 +348,7 @@ class JeffreyContinentGoalTest {
             ),
             pickedContinentCountryIds = setOf("a", "b", "enemy"),
         )
-        val objective = JeffreyContinentObjective(
+        val objective = JeffreyFortifyObjective(
             JeffreyContinentClaim(
                 continentId = "north",
                 playerId = "0",
@@ -362,7 +386,7 @@ class JeffreyContinentGoalTest {
             ),
             pickedContinentCountryIds = setOf("a", "b", "c", "enemyWeak", "enemyStrong"),
         )
-        val objective = JeffreyContinentObjective(
+        val objective = JeffreyFortifyObjective(
             JeffreyContinentClaim(
                 continentId = "north",
                 playerId = "0",
@@ -379,6 +403,57 @@ class JeffreyContinentGoalTest {
         assertEquals("b", action.sourceCountry)
         assertEquals("a", action.targetCountry)
         assertEquals(6, action.numberTroops)
+    }
+
+    @Test
+    fun `fortify falls back to strongest connected owned source when no continent move exists`() {
+        val session = fortifySession(
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 5),
+                "b" to CountryState(ownerId = "0", troopCount = 1),
+                "c" to CountryState(ownerId = "0", troopCount = 3),
+                "enemy" to CountryState(ownerId = "1", troopCount = 1),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "a" to setOf("b"),
+                "b" to setOf("a"),
+                "c" to setOf("enemy"),
+                "enemy" to setOf("c"),
+            ),
+            pickedContinentCountryIds = emptySet(),
+        )
+        val objective = JeffreyFortifyObjective(claim = null)
+
+        assertEquals(AiObjectiveStatus.Active, objective.processLastMove(session, null, emptyList()))
+        val action = objective.createFortifyAction(session, Random(1))
+
+        assertTrue(action is GameAction.FortifyCountry)
+        assertEquals("a", action.sourceCountry)
+        assertEquals("b", action.targetCountry)
+        assertEquals(4, action.numberTroops)
+    }
+
+    @Test
+    fun `fortify has no action when no connected owned source can move troops`() {
+        val session = fortifySession(
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 1),
+                "b" to CountryState(ownerId = "0", troopCount = 1),
+                "c" to CountryState(ownerId = "0", troopCount = 5),
+                "enemy" to CountryState(ownerId = "1", troopCount = 1),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "a" to setOf("b"),
+                "b" to setOf("a"),
+                "c" to setOf("enemy"),
+                "enemy" to setOf("c"),
+            ),
+            pickedContinentCountryIds = emptySet(),
+        )
+        val objective = JeffreyFortifyObjective(claim = null)
+
+        assertEquals(AiObjectiveStatus.NoAction, objective.processLastMove(session, null, emptyList()))
+        assertNull(objective.createFortifyAction(session, Random(1)))
     }
 
     private fun testJeffreySession(): JeffreyAiSession =

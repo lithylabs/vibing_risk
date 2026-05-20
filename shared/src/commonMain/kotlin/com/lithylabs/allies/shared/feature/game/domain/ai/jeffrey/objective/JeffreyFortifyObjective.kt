@@ -6,11 +6,12 @@ import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlin.random.*
 
-class JeffreyContinentObjective(
+class JeffreyFortifyObjective(
     private val claim: JeffreyContinentClaim?,
     noClaimReason: String? = null,
 ) : AiObjective<JeffreyAiSession> {
-    override val goal: AiGoal<JeffreyAiSession> = JeffreyContinentGoal
+    override val goal: AiGoal<JeffreyAiSession> = JeffreyFortifyGoal
+    override val commentName: String = "Fortify"
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
     override var statusReason: String? =
         claim?.let { claim ->
@@ -27,8 +28,13 @@ class JeffreyContinentObjective(
     override fun createFortifyAction(
         session: JeffreyAiSession,
         random: Random,
-    ): GameAction? =
-        if (claim != null && session.context.phase == TurnPhase.Fortify) findFortifyMove(session)?.let { move ->
+    ): GameAction? {
+        val move = if (session.context.phase == TurnPhase.Fortify) {
+            findFortifyMove(session)
+        } else {
+            null
+        }
+        return if (move != null) {
             GameAction.FortifyCountry(
                 actionIndex = session.context.nextActionIndex,
                 sourceCountry = move.sourceCountry,
@@ -36,67 +42,71 @@ class JeffreyContinentObjective(
                 numberTroops = move.numberTroops,
                 playerId = session.memory.playerId,
             )
-        } else null
+        } else {
+            null
+        }
+    }
 
     override fun processLastMove(
         session: JeffreyAiSession,
         lastAction: GameAction?,
         objectives: List<AiObjective<JeffreyAiSession>>,
-    ): AiObjectiveStatus =
-        if (
-            claim != null &&
+    ): AiObjectiveStatus {
+        val fortifyMove = findFortifyMove(session)
+        return if (
             session.context.phase == TurnPhase.Fortify &&
-            findFortifyMove(session) != null
+            fortifyMove != null
         ) {
             AiObjectiveStatus.Active
         } else {
             AiObjectiveStatus.NoAction
         }
+    }
 
-    private fun findFortifyMove(session: JeffreyAiSession): ContinentFortifyMove? {
+    private fun findFortifyMove(session: JeffreyAiSession): FortifyMove? {
         val continentCountryIds = session.context.pickedContinentCountryIds
-        if (continentCountryIds.isEmpty()) {
-            return null
+        val continentMove = if (claim != null && continentCountryIds.isNotEmpty()) {
+            bestExternalFortifyMove(
+                session = session,
+                continentCountryIds = continentCountryIds,
+            ) ?: bestInternalFortifyMove(
+                session = session,
+                continentCountryIds = continentCountryIds,
+            )
+        } else {
+            null
         }
-
-        return bestExternalFortifyMove(
-            session = session,
-            continentCountryIds = continentCountryIds,
-        ) ?: bestInternalFortifyMove(
-            session = session,
-            continentCountryIds = continentCountryIds,
-        )
+        return continentMove ?: bestAnyConnectedFortifyMove(session)
     }
 
     private fun bestExternalFortifyMove(
         session: JeffreyAiSession,
         continentCountryIds: Set<String>,
-    ): ContinentFortifyMove? {
+    ): FortifyMove? {
         return continentCountryIds
             .filter { targetCountry -> session.context.countryStates[targetCountry]?.ownerId == session.memory.playerId }
             .mapNotNull { targetCountry ->
-                largestSourceForTarget(
+                val source = largestSourceForTarget(
                     session = session,
                     targetCountry = targetCountry,
                     allowedSource = { sourceCountry -> sourceCountry !in continentCountryIds },
-                )?.let { source ->
-                    val targetTroops = session.context.countryStates[targetCountry]?.troopCount ?: return@let null
-                    ContinentFortifyMove(
-                        sourceCountry = source.countryId,
-                        targetCountry = targetCountry,
-                        numberTroops = source.troopCount - 1,
-                        score = source.troopCount + targetTroops,
-                    )
-                }
+                ) ?: return@mapNotNull null
+                val targetTroops = session.context.countryStates[targetCountry]?.troopCount ?: return@mapNotNull null
+                FortifyMove(
+                    sourceCountry = source.countryId,
+                    targetCountry = targetCountry,
+                    numberTroops = source.troopCount - 1,
+                    score = source.troopCount + targetTroops,
+                )
             }
-            .maxWithOrNull(compareBy<ContinentFortifyMove> { move -> move.score }
+            .maxWithOrNull(compareBy<FortifyMove> { move -> move.score }
                 .thenBy { move -> move.numberTroops })
     }
 
     private fun bestInternalFortifyMove(
         session: JeffreyAiSession,
         continentCountryIds: Set<String>,
-    ): ContinentFortifyMove? =
+    ): FortifyMove? =
         continentCountryIds
             .filter { targetCountry -> session.context.countryStates[targetCountry]?.ownerId == session.memory.playerId }
             .mapNotNull { targetCountry ->
@@ -111,15 +121,45 @@ class JeffreyContinentObjective(
                     allowedSource = { sourceCountry -> sourceCountry in continentCountryIds },
                 ) ?: return@mapNotNull null
                 val targetTroops = session.context.countryStates[targetCountry]?.troopCount ?: return@mapNotNull null
-                ContinentFortifyMove(
+                FortifyMove(
                     sourceCountry = source.countryId,
                     targetCountry = targetCountry,
                     numberTroops = source.troopCount - 1,
                     score = source.troopCount + targetTroops - weakestEnemy.troopCount,
                 )
             }
-            .maxWithOrNull(compareBy<ContinentFortifyMove> { move -> move.score }
+            .maxWithOrNull(compareBy<FortifyMove> { move -> move.score }
                 .thenBy { move -> move.numberTroops })
+
+    private fun bestAnyConnectedFortifyMove(session: JeffreyAiSession): FortifyMove? =
+        session.context.countryStates
+            .filter { (_, country) ->
+                country.ownerId == session.memory.playerId && country.troopCount > 1
+            }
+            .mapNotNull { (sourceCountry, source) ->
+                val targetCountry = connectedOwnedCountryIds(
+                    session = session,
+                    sourceCountry = sourceCountry,
+                )
+                    .filter { countryId -> countryId != sourceCountry }
+                    .minWithOrNull(
+                        compareBy<String>(
+                            { countryId -> session.context.countryStates[countryId]?.troopCount ?: Int.MAX_VALUE },
+                            { countryId -> countryId },
+                        )
+                    ) ?: return@mapNotNull null
+
+                FortifyMove(
+                    sourceCountry = sourceCountry,
+                    targetCountry = targetCountry,
+                    numberTroops = source.troopCount - 1,
+                    score = source.troopCount,
+                )
+            }
+            .maxWithOrNull(
+                compareBy<FortifyMove> { move -> move.score }
+                    .thenByDescending { move -> move.sourceCountry }
+            )
 
     private fun largestSourceForTarget(
         session: JeffreyAiSession,
@@ -191,7 +231,7 @@ class JeffreyContinentObjective(
         return visited
     }
 
-    private data class ContinentFortifyMove(
+    private data class FortifyMove(
         val sourceCountry: String,
         val targetCountry: String,
         val numberTroops: Int,
