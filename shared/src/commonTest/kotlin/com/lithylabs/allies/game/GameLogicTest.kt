@@ -701,6 +701,7 @@ class GameLogicTest {
             gameStore = gameStore,
             mapConfigForGame = { testMapConfig() },
             aiForController = { _, _ -> FailingAi },
+            debugStopOnAiFailure = false,
         )
 
         val result = gamePlayService.submitAction(
@@ -747,6 +748,7 @@ class GameLogicTest {
             gameStore = gameStore,
             mapConfigForGame = { testMapConfig() },
             aiForController = { _, _ -> FailingAfterFirstActionAi() },
+            debugStopOnAiFailure = false,
         )
 
         val submittedEndTurnIndex = fortifyState.nextActionIndex
@@ -760,6 +762,64 @@ class GameLogicTest {
         assertEquals(submittedEndTurnIndex + 1, result.aiActions.first().action.actionIndex)
         assertTrue(result.aiActions.first().action is GameAction.AdjustDraftTroops)
         assertTrue(result.aiActions.all { applied -> applied.action.playerId == "1" })
+    }
+
+    @Test
+    fun `game play service can persist failed ai action with previous state for debug`() {
+        val gameState = testGameState(startingResources = 0).copy(
+            players = listOf(
+                PlayerState(
+                    id = "0",
+                    colorPaletteIndex = 0,
+                    controller = PlayerController.Human,
+                ),
+                PlayerState(
+                    id = "1",
+                    colorPaletteIndex = 1,
+                    controller = PlayerController.JeffreyAi,
+                ),
+            ),
+        )
+        val attackState = endDraft(gameState)
+        val fortifyState = endAttack(attackState)
+        val gameId = "game"
+        val gameStore = InMemoryGameStore()
+        gameStore.createGame(
+            game = GameEntity(
+                id = gameId,
+                lastActionIndex = fortifyState.nextActionIndex - 1,
+                initialGameState = gameState,
+                currentGameState = fortifyState,
+            ),
+            actions = listOf(GameAction.EndAttack(attackState.nextActionIndex).toEntity(gameId)),
+        )
+        val gamePlayService = GamePlayService(
+            gameStore = gameStore,
+            mapConfigForGame = { testMapConfig() },
+            aiForController = { _, _ -> BadTradeCardsAi() },
+            debugStopOnAiFailure = true,
+        )
+
+        val submittedEndTurnIndex = fortifyState.nextActionIndex
+        val result = gamePlayService.submitAction(
+            gameId = gameId,
+            action = GameAction.EndTurn(submittedEndTurnIndex),
+        )
+
+        val failedAction = result.aiActions.single()
+        assertTrue(failedAction.action is GameAction.TradeCards)
+        assertEquals(submittedEndTurnIndex + 1, failedAction.action.actionIndex)
+        assertEquals(result.submittedAction.gameState, failedAction.gameState)
+        assertEquals(result.submittedAction.gameState, gameStore.getGame(gameId).currentGameState)
+        assertEquals(failedAction.action.actionIndex, gameStore.getGame(gameId).lastActionIndex)
+        assertEquals(
+            listOf(
+                attackState.nextActionIndex,
+                submittedEndTurnIndex,
+                submittedEndTurnIndex + 1,
+            ),
+            gameStore.getActions(gameId).map(GameActionEntity::actionIndex),
+        )
     }
 
     @Test
@@ -1477,6 +1537,31 @@ private class FailingAfterFirstActionAi : Ai {
         lastAction: GameAction,
     ): GameAction =
         error("configured ai failed after applying first action")
+}
+
+private class BadTradeCardsAi : Ai {
+    private lateinit var gameState: GameState
+
+    override fun seed(input: AiSeed) {
+        gameState = input.gameState
+    }
+
+    override fun firstAction(): GameAction =
+        GameAction.TradeCards(
+            actionIndex = gameState.nextActionIndex,
+            cardIds = listOf(
+                RiskCardIds.country("eastern_australia", RiskCardSymbol.Infantry),
+                RiskCardIds.country("western_australia", RiskCardSymbol.Cavalry),
+                RiskCardIds.country("indonesia", RiskCardSymbol.Artillery),
+            ),
+            playerId = gameState.currentPlayerId,
+        )
+
+    override fun nextAction(
+        gameState: GameState,
+        lastAction: GameAction,
+    ): GameAction =
+        error("BadTradeCardsAi should stop after failed first action")
 }
 
 private class GameLogicDiceSequenceRandom(

@@ -18,7 +18,7 @@ import kotlin.random.*
 class LocalGameClient(
     override val playerId: String = "",
     override val eventBus: GameEventBus = GameEventBus(),
-    private val debugGameId: String? = "6511",
+    private val debugGameId: String? = null
 ) : GameClient {
     private val gameStore = InMemoryGameStore()
     private val mapConfigsByGameId = mutableMapOf<String, MapConfig>()

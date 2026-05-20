@@ -21,6 +21,7 @@ class GamePlayService(
         controller.createAi(config)
     },
     private val fallbackAiFactory: (AiConfig) -> Ai = RandomAi::create,
+    private val debugStopOnAiFailure: Boolean = false,
 ) {
     /**
      * Applies and persists a submitted action, then optionally persists AI follow-up actions.
@@ -135,6 +136,9 @@ class GamePlayService(
             aiActions += result.actions
             currentGameState = result.currentGameState
             previousAction = result.previousAction
+            if (result.aiFailed) {
+                break
+            }
         }
 
         return aiActions
@@ -184,6 +188,9 @@ class GamePlayService(
                 previousAction = startingPreviousAction,
                 error = error,
             )
+            if (debugStopOnAiFailure) {
+                throw error
+            }
             val fallbackAi = fallbackAiFactory(config)
             playAiWith(
                 ai = fallbackAi,
@@ -223,16 +230,25 @@ class GamePlayService(
         val actions = mutableListOf<AppliedGameAction>()
 
         val firstAction = ai.firstAction()
-        val firstApplied = GameLogic.applyAction(
+        val firstApplyResult = applyAiAction(
             gameState = updatedGameState,
             mapConfig = mapConfig,
             action = firstAction,
             random = random,
             previousAction = latestAction,
         )
+        val firstApplied = firstApplyResult.action
+        actions += firstApplied
+        if (firstApplyResult.failed) {
+            return AiPlayResult(
+                currentGameState = updatedGameState,
+                previousAction = latestAction,
+                actions = actions,
+                aiFailed = true,
+            )
+        }
         updatedGameState = firstApplied.gameState
         latestAction = firstApplied.action
-        actions += firstApplied
 
         while (isCurrentPlayerAi(updatedGameState) && updatedGameState.currentPlayerId == playerId) {
             if (actions.size >= remainingActionBudget) {
@@ -245,16 +261,25 @@ class GamePlayService(
                 gameState = updatedGameState,
                 lastAction = lastAction,
             )
-            val applied = GameLogic.applyAction(
+            val applyResult = applyAiAction(
                 gameState = updatedGameState,
                 mapConfig = mapConfig,
                 action = nextAction,
                 random = random,
                 previousAction = latestAction,
             )
+            val applied = applyResult.action
+            actions += applied
+            if (applyResult.failed) {
+                return AiPlayResult(
+                    currentGameState = updatedGameState,
+                    previousAction = latestAction,
+                    actions = actions,
+                    aiFailed = true,
+                )
+            }
             updatedGameState = applied.gameState
             latestAction = applied.action
-            actions += applied
         }
 
         ai.exportMemory()
@@ -265,6 +290,43 @@ class GamePlayService(
         )
     }
 
+    private fun applyAiAction(
+        gameState: GameState,
+        mapConfig: MapConfig,
+        action: GameAction,
+        random: Random,
+        previousAction: GameAction?,
+    ): AiApplyResult =
+        try {
+            AiApplyResult(
+                action = GameLogic.applyAction(
+                    gameState = gameState,
+                    mapConfig = mapConfig,
+                    action = action,
+                    random = random,
+                    previousAction = previousAction,
+                ),
+                failed = false,
+            )
+        } catch (error: Throwable) {
+            if (!debugStopOnAiFailure) {
+                throw error
+            }
+            println(
+                "AI action failed. Persisting attempted action for debug. " +
+                    "phase=${gameState.phase}, nextActionIndex=${gameState.nextActionIndex}, " +
+                    "action=$action, previousAction=$previousAction, error=${error.message}"
+            )
+            error.printStackTrace()
+            AiApplyResult(
+                action = AppliedGameAction(
+                    action = action,
+                    gameState = gameState,
+                ),
+                failed = true,
+            )
+        }
+
     private fun logAiFailure(
         gameId: String,
         playerId: String,
@@ -273,8 +335,13 @@ class GamePlayService(
         previousAction: GameAction?,
         error: Throwable,
     ) {
+        val response = if (debugStopOnAiFailure) {
+            "Stopping AI processing for debug."
+        } else {
+            "Falling back to RandomAi."
+        }
         println(
-            "AI failed. Falling back to RandomAi. " +
+            "AI failed. $response " +
                 "gameId=$gameId, playerId=$playerId, controller=$controller, " +
                 "phase=${currentGameState.phase}, nextActionIndex=${currentGameState.nextActionIndex}, " +
                 "previousAction=$previousAction, error=${error.message}"
@@ -394,4 +461,10 @@ private data class AiPlayResult(
     val currentGameState: GameState,
     val previousAction: GameAction?,
     val actions: List<AppliedGameAction>,
+    val aiFailed: Boolean = false,
+)
+
+private data class AiApplyResult(
+    val action: AppliedGameAction,
+    val failed: Boolean,
 )

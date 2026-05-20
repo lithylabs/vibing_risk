@@ -13,6 +13,7 @@ class JeffreyTradeCardsObjective(
     override val goal: AiGoal<JeffreyAiSession> = JeffreyTradeCardsGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
     override var statusReason: String? = if (cardIds.size == 3) null else noTradeReason
+    private var traded = false
 
     override fun commentReason(session: JeffreyAiSession): String =
         if (canTrade(session)) "tradeable set available" else noTradeReason.orEmpty()
@@ -26,7 +27,11 @@ class JeffreyTradeCardsObjective(
         objectives: List<AiObjective<JeffreyAiSession>>,
     ): AiObjectiveStatus =
         when {
+            traded -> AiObjectiveStatus.Success
             lastAction is GameAction.TradeCards && lastAction.cardIds.toSet() == cardIds.toSet() -> {
+                traded = true
+                session.context.tradeableCardIds.removeAll(lastAction.cardIds.toSet())
+                session.context.cardResourceGain = 0
                 statusReason = "traded selected card set"
                 AiObjectiveStatus.Success
             }
@@ -49,7 +54,8 @@ class JeffreyTradeCardsObjective(
         ) else null
 
     private fun canTrade(session: JeffreyAiSession): Boolean =
-        session.context.phase == TurnPhase.Draft &&
+        !traded &&
+            session.context.phase == TurnPhase.Draft &&
             cardIds.size == 3 &&
             session.context.tradeableCardIds.containsAll(cardIds)
 }
