@@ -2,6 +2,7 @@ package com.lithylabs.allies.game
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.objective.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlin.random.*
