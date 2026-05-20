@@ -13,12 +13,12 @@ class JeffreyContinentCaptureObjective(
     override val goal: AiGoal<JeffreyAiSession> = JeffreyContinentGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
     override var statusReason: String? = plan?.let { plan ->
-        "continent=${plan.continentId}, start=${plan.startCountry}, myTroops=${plan.startMyTroops}, opponentTroops=${plan.startOpponentTroops}, stopBelow=${plan.stopMyTroopCutoff}"
+        "continent=${plan.continentId}, start=${plan.startCountry}, myTroops=${plan.startMyTroops}, opponentTroops=${plan.startOpponentTroops}, stopBelow=${plan.stopMyTroopCutoff}, needsCards=${plan.needsCards}"
     } ?: unavailableReason
 
     override fun commentReason(session: JeffreyAiSession): String =
         plan?.let { plan ->
-            "start=${plan.startCountry}, steps=${plan.steps.size}, myTroops=${currentMyTroopsInside(session, plan)}, stopBelow=${plan.stopMyTroopCutoff}"
+            "start=${plan.startCountry}, steps=${plan.steps.size}, myTroops=${currentMyTroopsInside(session, plan)}, stopBelow=${plan.stopMyTroopCutoff}, needsCards=${plan.needsCards}"
         } ?: statusReason.orEmpty()
 
     override fun commentDecision(session: JeffreyAiSession): String? =
@@ -43,6 +43,10 @@ class JeffreyContinentCaptureObjective(
         return when (session.context.phase) {
             TurnPhase.Draft -> when {
                 session.context.draftTroopsRemaining > 0 && canDraft(session, plan) -> AiObjectiveStatus.Active
+                plan.needsCards && session.context.cardResourceGain > 0 -> {
+                    statusReason = "needs card trade"
+                    AiObjectiveStatus.NoAction
+                }
                 session.context.draftTroopsRemaining <= 0 -> {
                     statusReason = "draft complete"
                     AiObjectiveStatus.Success
@@ -152,6 +156,7 @@ data class JeffreyContinentCapturePlan(
     val startMyTroops: Int,
     val startOpponentTroops: Int,
     val stopMyTroopCutoff: Double,
+    val needsCards: Boolean = false,
 )
 
 data class JeffreyContinentCaptureStep(

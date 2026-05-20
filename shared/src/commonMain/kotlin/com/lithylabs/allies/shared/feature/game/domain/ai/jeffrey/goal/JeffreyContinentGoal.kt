@@ -75,7 +75,10 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
             continentCountryIds = continentCountryIds,
             ownedByJeffrey = false,
         )
-        if (opponentTroops <= 0 || myTroops < opponentTroops * CAPTURE_START_MULTIPLIER) {
+        val requiredTroops = opponentTroops * CAPTURE_START_MULTIPLIER
+        val potentialMyTroops = myTroops + session.context.cardResourceGain
+        val needsCards = myTroops < requiredTroops && potentialMyTroops >= requiredTroops
+        if (opponentTroops <= 0 || potentialMyTroops < requiredTroops) {
             return null
         }
         val startCountry = largestOwnedCountryInside(
@@ -98,6 +101,7 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
             startMyTroops = myTroops,
             startOpponentTroops = opponentTroops,
             stopMyTroopCutoff = opponentTroops * CAPTURE_STOP_MULTIPLIER,
+            needsCards = needsCards,
         )
     }
 
@@ -118,8 +122,8 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
         )
         return when {
             opponentTroops <= 0 -> "continent already owned"
-            myTroops < opponentTroops * CAPTURE_START_MULTIPLIER ->
-                "continent capture requires ${CAPTURE_START_MULTIPLIER}x troops, myTroops=$myTroops, opponentTroops=$opponentTroops"
+            myTroops + session.context.cardResourceGain < opponentTroops * CAPTURE_START_MULTIPLIER ->
+                "continent capture requires ${CAPTURE_START_MULTIPLIER}x troops, myTroops=$myTroops, cardTroops=${session.context.cardResourceGain}, opponentTroops=$opponentTroops"
             largestOwnedCountryInside(session, continentCountryIds) == null -> "no owned country in selected continent"
             else -> "no path to capture continent"
         }

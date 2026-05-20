@@ -367,9 +367,46 @@ class JeffreyContinentGoalTest {
 
         assertEquals(AiObjectiveStatus.NoAction, objective.processLastMove(session, null))
         assertEquals(
-            "continent capture requires 2.5x troops, myTroops=8, opponentTroops=4",
+            "continent capture requires 2.5x troops, myTroops=8, cardTroops=0, opponentTroops=4",
             objective.statusReason,
         )
+    }
+
+    @Test
+    fun `continent capture marks needs cards when card trade would satisfy start ratio`() {
+        val session = continentCaptureSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 0,
+            cardResourceGain = 2,
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 5),
+                "b" to CountryState(ownerId = "0", troopCount = 3),
+                "c" to CountryState(ownerId = "1", troopCount = 2),
+                "d" to CountryState(ownerId = "2", troopCount = 2),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "a" to setOf("c"),
+                "b" to setOf("d"),
+                "c" to setOf("a", "d"),
+                "d" to setOf("b", "c"),
+            ),
+        )
+        val objective = JeffreyContinentGoal.createObjectives(session)
+            .filterIsInstance<JeffreyContinentCaptureObjective>()
+            .single()
+
+        assertEquals(AiObjectiveStatus.NoAction, objective.processLastMove(session, null))
+        assertEquals("needs card trade", objective.statusReason)
+        assertTrue(objective.commentReason(session).contains("needsCards=true"))
+
+        session.context.cardResourceGain = 0
+        session.context.draftTroopsRemaining = 2
+
+        assertEquals(AiObjectiveStatus.Active, objective.processLastMove(session, null))
+        val action = objective.createDraftAction(session, Random(1))
+        assertTrue(action is GameAction.AdjustDraftTroops)
+        assertEquals("a", action.country)
+        assertEquals(2, action.numberTroops)
     }
 
     @Test
@@ -619,6 +656,7 @@ class JeffreyContinentGoalTest {
         countries: Map<String, CountryState>,
         adjacentCountryIdsByCountry: Map<String, Set<String>>,
         draftTroopsRemaining: Int = 0,
+        cardResourceGain: Int = 0,
     ): JeffreyAiSession =
         JeffreyAiSession(
             memory = JeffreyMemory(playerId = "0"),
@@ -626,6 +664,7 @@ class JeffreyContinentGoalTest {
                 phase = phase,
                 nextActionIndex = 7,
                 draftTroopsRemaining = draftTroopsRemaining,
+                cardResourceGain = cardResourceGain,
                 countryStates = countries.toMutableMap(),
                 adjacentCountryIdsByCountry = adjacentCountryIdsByCountry.toMutableMap(),
                 pickedContinentClaim = JeffreyContinentClaim(
