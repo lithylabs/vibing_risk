@@ -49,11 +49,168 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
 
     override fun createObjectives(session: JeffreyAiSession): List<AiObjective<JeffreyAiSession>> =
         listOf(
+            JeffreyContinentCaptureObjective(
+                plan = continentCapturePlan(session),
+                unavailableReason = continentCaptureUnavailableReason(session),
+            ),
             JeffreyContinentDraftObjective(
                 claim = session.context.pickedContinentClaim,
                 noClaimReason = "no continent claim above 50",
             ),
         )
+
+    private fun continentCapturePlan(session: JeffreyAiSession): JeffreyContinentCapturePlan? {
+        val claim = session.context.pickedContinentClaim ?: return null
+        val continentCountryIds = session.context.pickedContinentCountryIds
+        if (continentCountryIds.isEmpty()) {
+            return null
+        }
+        val myTroops = troopCountInside(
+            session = session,
+            continentCountryIds = continentCountryIds,
+            ownedByJeffrey = true,
+        )
+        val opponentTroops = troopCountInside(
+            session = session,
+            continentCountryIds = continentCountryIds,
+            ownedByJeffrey = false,
+        )
+        if (opponentTroops <= 0 || myTroops < opponentTroops * CAPTURE_START_MULTIPLIER) {
+            return null
+        }
+        val startCountry = largestOwnedCountryInside(
+            session = session,
+            continentCountryIds = continentCountryIds,
+        ) ?: return null
+        val steps = capturePathFrom(
+            session = session,
+            startCountry = startCountry,
+            continentCountryIds = continentCountryIds,
+        )
+        if (steps.isEmpty()) {
+            return null
+        }
+        return JeffreyContinentCapturePlan(
+            continentId = claim.continentId,
+            continentCountryIds = continentCountryIds,
+            startCountry = startCountry,
+            steps = steps,
+            startMyTroops = myTroops,
+            startOpponentTroops = opponentTroops,
+            stopMyTroopCutoff = opponentTroops * CAPTURE_STOP_MULTIPLIER,
+        )
+    }
+
+    private fun continentCaptureUnavailableReason(session: JeffreyAiSession): String {
+        val continentCountryIds = session.context.pickedContinentCountryIds
+        if (session.context.pickedContinentClaim == null || continentCountryIds.isEmpty()) {
+            return "no picked continent"
+        }
+        val myTroops = troopCountInside(
+            session = session,
+            continentCountryIds = continentCountryIds,
+            ownedByJeffrey = true,
+        )
+        val opponentTroops = troopCountInside(
+            session = session,
+            continentCountryIds = continentCountryIds,
+            ownedByJeffrey = false,
+        )
+        return when {
+            opponentTroops <= 0 -> "continent already owned"
+            myTroops < opponentTroops * CAPTURE_START_MULTIPLIER ->
+                "continent capture requires ${CAPTURE_START_MULTIPLIER}x troops, myTroops=$myTroops, opponentTroops=$opponentTroops"
+            largestOwnedCountryInside(session, continentCountryIds) == null -> "no owned country in selected continent"
+            else -> "no path to capture continent"
+        }
+    }
+
+    private fun troopCountInside(
+        session: JeffreyAiSession,
+        continentCountryIds: Set<String>,
+        ownedByJeffrey: Boolean,
+    ): Int =
+        continentCountryIds.sumOf { countryId ->
+            val country = session.context.countryStates[countryId] ?: return@sumOf 0
+            val isJeffreyCountry = country.ownerId == session.memory.playerId
+            if (isJeffreyCountry == ownedByJeffrey) country.troopCount else 0
+        }
+
+    private fun largestOwnedCountryInside(
+        session: JeffreyAiSession,
+        continentCountryIds: Set<String>,
+    ): String? =
+        continentCountryIds
+            .mapNotNull { countryId ->
+                val country = session.context.countryStates[countryId] ?: return@mapNotNull null
+                if (country.ownerId == session.memory.playerId) {
+                    CaptureSource(countryId, country.troopCount)
+                } else {
+                    null
+                }
+            }
+            .maxWithOrNull(
+                compareBy<CaptureSource> { source -> source.troopCount }
+                    .thenByDescending { source -> source.countryId }
+            )
+            ?.countryId
+
+    private fun capturePathFrom(
+        session: JeffreyAiSession,
+        startCountry: String,
+        continentCountryIds: Set<String>,
+    ): List<JeffreyContinentCaptureStep> {
+        val plannedOwnedCountryIds = mutableSetOf(startCountry)
+        val plannedOpponentCountryIds = continentCountryIds
+            .filter { countryId -> session.context.countryStates[countryId]?.ownerId != session.memory.playerId }
+            .toMutableSet()
+        val steps = mutableListOf<JeffreyContinentCaptureStep>()
+
+        while (plannedOpponentCountryIds.isNotEmpty()) {
+            val step = nextCaptureStep(
+                session = session,
+                plannedOwnedCountryIds = plannedOwnedCountryIds,
+                plannedOpponentCountryIds = plannedOpponentCountryIds,
+            ) ?: return emptyList()
+            steps += step
+            plannedOwnedCountryIds += step.defenderCountry
+            plannedOpponentCountryIds -= step.defenderCountry
+        }
+
+        return steps
+    }
+
+    private fun nextCaptureStep(
+        session: JeffreyAiSession,
+        plannedOwnedCountryIds: Set<String>,
+        plannedOpponentCountryIds: Set<String>,
+    ): JeffreyContinentCaptureStep? =
+        plannedOwnedCountryIds
+            .flatMap { attackerCountry ->
+                session.context.adjacentCountryIdsByCountry[attackerCountry].orEmpty()
+                    .filter { defenderCountry -> defenderCountry in plannedOpponentCountryIds }
+                    .map { defenderCountry ->
+                        val defenderTroops = session.context.countryStates[defenderCountry]?.troopCount ?: 0
+                        CaptureStepCandidate(
+                            attackerCountry = attackerCountry,
+                            defenderCountry = defenderCountry,
+                            defenderTroops = defenderTroops,
+                        )
+                    }
+            }
+            .minWithOrNull(
+                compareBy<CaptureStepCandidate>(
+                    CaptureStepCandidate::defenderTroops,
+                    CaptureStepCandidate::defenderCountry,
+                    CaptureStepCandidate::attackerCountry,
+                )
+            )
+            ?.let { candidate ->
+                JeffreyContinentCaptureStep(
+                    attackerCountry = candidate.attackerCountry,
+                    defenderCountry = candidate.defenderCountry,
+                )
+            }
 
     /**
      * Builds continent claims for players with enough presence to matter.
@@ -177,7 +334,20 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
         val claimTroops: Double = insideTroops + (nearbyTroops * NEARBY_TROOP_WEIGHT)
     }
 
+    private data class CaptureSource(
+        val countryId: String,
+        val troopCount: Int,
+    )
+
+    private data class CaptureStepCandidate(
+        val attackerCountry: String,
+        val defenderCountry: String,
+        val defenderTroops: Int,
+    )
+
     private const val MIN_CLAIM_STRENGTH = 50
+    private const val CAPTURE_START_MULTIPLIER = 2.5
+    private const val CAPTURE_STOP_MULTIPLIER = 1.5
     private const val OWNED_CLAIM_STRENGTH = 100
     private const val UNOWNED_CLAIM_CAP = 99
     private const val NEARBY_ONLY_CLAIM_CAP = 49

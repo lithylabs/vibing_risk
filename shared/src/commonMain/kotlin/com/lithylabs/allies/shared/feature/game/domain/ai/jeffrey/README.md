@@ -310,9 +310,17 @@ Claim strength is 0 to 100.
 
 `JeffreyContinentGoal.createObjectives()` returns the continent draft objective.
 When a continent claim has been selected, the draft objective places draft
-resources on the strongest owned country in that continent. `JeffreyFortifyGoal`
-is part of the post-combat skill list and creates the fortify objective from the
-existing picked continent claim.
+resources on the strongest owned country in that continent.
+
+`JeffreyContinentGoal` also creates a continent capture objective when Jeffrey's
+troops inside the picked continent are at least 2.5x the opponent troops inside
+that continent. The capture objective calculates its stop cutoff at creation
+time as 1.5x the starting opponent troops in the continent. It drafts toward the
+largest owned country in the continent, then attacks along a path from that
+country while the current friendly troop count remains above the fixed cutoff.
+
+`JeffreyFortifyGoal` is part of the post-combat skill list and creates the
+fortify objective from the existing picked continent claim.
 
 ## Kill Goal Design
 
