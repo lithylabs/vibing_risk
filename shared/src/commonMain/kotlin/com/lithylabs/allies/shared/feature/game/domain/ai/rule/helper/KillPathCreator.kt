@@ -5,82 +5,80 @@ import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 /**
- * Creates low-cost attack paths from candidate starting countries.
+ * Creates the cheapest single attack path from each candidate starting country.
  */
 class KillPathCreator {
     /**
-     * Grows paths from each starting country until each completion group is reached or paths dead-end.
+     * Finds one completed kill path for each starting country that can stay within its cost budget.
      */
     fun createPaths(
-        startingCountries: List<String>,
-        countriesForCompletion: Map<String, Set<String>>,
+        startingCountryMaxCosts: Map<String, Int>,
+        targetPlayerId: String,
+        targetCountryIds: Set<String>,
         countries: Map<String, CountryState>,
         mapConfig: MapConfig,
         blockedOwnerId: String,
     ): Map<String, List<JeffreyKillPath>> =
-        startingCountries.associateWith { startCountryId ->
-            createPathsForStartCountry(
+        startingCountryMaxCosts.mapNotNull { (startCountryId, maxCost) ->
+            val killPath = createPathForStartCountry(
                 startCountryId = startCountryId,
-                countriesForCompletion = countriesForCompletion,
+                targetPlayerId = targetPlayerId,
+                targetCountryIds = targetCountryIds,
                 countries = countries,
                 mapConfig = mapConfig,
                 blockedOwnerId = blockedOwnerId,
+                maxCost = maxCost,
             )
-        }
+            killPath?.let { path -> startCountryId to listOf(path) }
+        }.toMap()
 
     /**
-     * Grows paths from one starting country until each completion group is reached or paths dead-end.
+     * Grows paths from one starting country until the cheapest completed kill path is found.
      */
-    private fun createPathsForStartCountry(
+    private fun createPathForStartCountry(
         startCountryId: String,
-        countriesForCompletion: Map<String, Set<String>>,
+        targetPlayerId: String,
+        targetCountryIds: Set<String>,
         countries: Map<String, CountryState>,
         mapConfig: MapConfig,
         blockedOwnerId: String,
-    ): List<JeffreyKillPath> {
+        maxCost: Int,
+    ): JeffreyKillPath? {
         val openPaths = initialPaths(
             startCountryId = startCountryId,
             countries = countries,
             mapConfig = mapConfig,
             blockedOwnerId = blockedOwnerId,
+            maxCost = maxCost,
         ).toMutableList()
-        val createdPaths = openPaths.toMutableList()
-        val completedIds = mutableSetOf<String>()
         val bestCostByState = openPaths.associate { path -> path.stateKey() to path.totalCost }
             .toMutableMap()
 
-        while (openPaths.isNotEmpty() && completedIds.size < countriesForCompletion.size) {
+        while (openPaths.isNotEmpty()) {
             val path = openPaths.removeCheapest()
-            val newCompletedId = path.firstNewCompletionId(
-                countriesForCompletion = countriesForCompletion,
-                completedIds = completedIds,
-            )
-            if (newCompletedId != null) {
-                path.markKilledPlayer(newCompletedId)
-                completedIds.add(newCompletedId)
-                if (completedIds.size == countriesForCompletion.size) {
-                    break
-                }
-                continue
+            if (path.completes(targetCountryIds)) {
+                path.markKilledPlayer(targetPlayerId)
+                return path
             }
 
-            expandedPaths(
+            val expandedPaths = expandedPaths(
                 path = path,
                 countries = countries,
                 mapConfig = mapConfig,
                 blockedOwnerId = blockedOwnerId,
-            ).forEach { expandedPath ->
+                maxCost = maxCost,
+            )
+            expandedPaths.forEach { expandedPath ->
                 val stateKey = expandedPath.stateKey()
                 val previousBestCost = bestCostByState[stateKey]
                 if (previousBestCost == null || expandedPath.totalCost < previousBestCost) {
                     bestCostByState[stateKey] = expandedPath.totalCost
                     openPaths.add(expandedPath)
-                    createdPaths.add(expandedPath)
                 }
             }
         }
 
-        return createdPaths
+        return null
     }
 
     /**
@@ -91,11 +89,16 @@ class KillPathCreator {
         countries: Map<String, CountryState>,
         mapConfig: MapConfig,
         blockedOwnerId: String,
+        maxCost: Int,
     ): List<JeffreyKillPath> =
         MapLogic.adjacentCountryIds(mapConfig, startCountryId)
             .mapNotNull { attackedCountryId ->
                 val attackedCountry = countries[attackedCountryId] ?: return@mapNotNull null
                 if (attackedCountry.ownerId == blockedOwnerId) {
+                    return@mapNotNull null
+                }
+                val aggregateCost = attackedCountry.attackCost
+                if (aggregateCost > maxCost) {
                     return@mapNotNull null
                 }
 
@@ -104,7 +107,7 @@ class KillPathCreator {
                     previousPath = null,
                     attackedCountry = attackedCountry(
                         countryId = attackedCountryId,
-                        aggregateCost = attackedCountry.attackCost,
+                        aggregateCost = aggregateCost,
                     ),
                 )
             }
@@ -117,6 +120,7 @@ class KillPathCreator {
         countries: Map<String, CountryState>,
         mapConfig: MapConfig,
         blockedOwnerId: String,
+        maxCost: Int,
     ): List<JeffreyKillPath> =
         MapLogic.adjacentCountryIds(mapConfig, path.currentCountryId)
             .mapNotNull { nextCountryId ->
@@ -126,6 +130,9 @@ class KillPathCreator {
                 }
 
                 val aggregateCost = path.totalCost + nextCountry.attackCost
+                if (aggregateCost > maxCost) {
+                    return@mapNotNull null
+                }
                 JeffreyKillPath(
                     startCountryId = path.startCountryId,
                     previousPath = path,
@@ -140,16 +147,6 @@ class KillPathCreator {
         val cheapestIndex = indices.minBy { index -> this[index].totalCost }
         return removeAt(cheapestIndex)
     }
-
-    private fun JeffreyKillPath.firstNewCompletionId(
-        countriesForCompletion: Map<String, Set<String>>,
-        completedIds: Set<String>,
-    ): String? =
-        countriesForCompletion
-            .filterKeys { completionId -> completionId !in completedIds }
-            .entries
-            .firstOrNull { (_, countryIds) -> completes(countryIds) }
-            ?.key
 
     private fun JeffreyKillPath.completes(countryIds: Set<String>): Boolean =
         countryIds.all { countryId -> hasAttacked(countryId) }

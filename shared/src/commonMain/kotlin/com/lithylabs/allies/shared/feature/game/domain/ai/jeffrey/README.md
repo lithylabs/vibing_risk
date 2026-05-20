@@ -324,12 +324,13 @@ fortify objective from the existing picked continent claim.
 
 ## Kill Goal Design
 
-The kill goal explores attack paths that could eliminate players.
+The kill goal explores one attack path that could eliminate a player.
 
-For each owned starting country, the path creator grows attack paths through
-countries not owned by Jeffrey. There is no troop restriction on starting
-countries because troops may be drafted onto any owned country before the kill
-attempt.
+For each opponent, the goal first checks whether each owned starting country has
+enough local troops plus this turn's draft gain and optional card trade gain to
+cover a lower-bound kill cost. The lower bound is the target player's country
+troops plus the capture cost for each target country. Starts that cannot cover
+that minimum cost with the 1.25 kill buffer are skipped before pathing.
 
 `JeffreyKillPath` is optimized as a linked path object rather than an immutable
 data class with copied lists. It stores:
@@ -359,19 +360,19 @@ The context stores:
 - `pickedKillPath`
 - `pickedKillCandidate`
 
-The current pick logic looks for completed kill paths that are affordable:
+The current pick logic looks for completed single kill paths that are affordable:
 
-`path.totalCost * 1.25 < countryTroops + playerResourceGain + cardResourceGain`
+`ceil(path.totalCost * 1.25) + reserveTroops < countryTroops + playerResourceGain + cardResourceGain`
+
+`reserveTroops` is the next card trade amount. If Jeffrey is using a card trade
+this turn, the reserve is the trade amount after that trade; otherwise it is the
+current `nextCardTradeBonus`.
 
 The cheapest affordable completed kill candidate is stored as
-`pickedKillCandidate`. A candidate can be either one completed path or two
-disjoint paths from different starting countries that together cover every
-country owned by the target player. Two-path affordability is calculated by
-per-start deficits so troops already sitting on one start country do not count
-toward another start country's path.
+`pickedKillCandidate`. Kill candidates currently contain one completed path.
 
-`pickedKillPath` is still populated for one-path candidates as compatibility
-state for older kill-path consumers.
+`pickedKillPath` is populated from the selected candidate as compatibility state
+for older kill-path consumers.
 
 `JeffreyKillGoal.createObjectives()` currently returns a kill objective that
 comments on the selected kill candidate, or explains why no kill objective can
@@ -388,9 +389,9 @@ act yet. The action-producing kill behavior is still future work.
 
 `KillPathCreator` handles path creation:
 
-- receives starting countries
-- receives completion groups, such as countries owned by each opponent
-- grows paths until all completion groups have a kill path or paths dead-end
+- receives starting countries with per-start maximum path costs
+- receives one target player's completion country set
+- grows paths until the cheapest completed kill path is found or paths dead-end
 - blocks movement through Jeffrey-owned countries
 - uses country troop count plus one capture cost as attack cost
 

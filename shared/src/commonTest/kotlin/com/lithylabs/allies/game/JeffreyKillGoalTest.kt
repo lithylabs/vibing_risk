@@ -15,7 +15,7 @@ class JeffreyKillGoalTest {
         val mapConfig = killPathMapConfig()
         val gameState = killPathGameState(
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = "0", troopCount = 8),
+                "a" to CountryState(ownerId = "0", troopCount = 12),
                 "b" to CountryState(ownerId = "1", troopCount = 2),
                 "c" to CountryState(ownerId = "1", troopCount = 1),
                 "d" to CountryState(ownerId = "0", troopCount = 1),
@@ -52,7 +52,7 @@ class JeffreyKillGoalTest {
         val mapConfig = blockedByOwnCountryMapConfig()
         val gameState = killPathGameState(
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = "0", troopCount = 8),
+                "a" to CountryState(ownerId = "0", troopCount = 12),
                 "b" to CountryState(ownerId = "1", troopCount = 1),
                 "c" to CountryState(ownerId = "0", troopCount = 8),
                 "d" to CountryState(ownerId = "1", troopCount = 1),
@@ -71,11 +71,11 @@ class JeffreyKillGoalTest {
     }
 
     @Test
-    fun `creates paths from owned countries without troop restriction`() {
+    fun `uses draft resource gain when evaluating start country budget`() {
         val session = testJeffreySession()
         val mapConfig = killPathMapConfig()
         val gameState = killPathGameState(
-            playerResourceGain = 5,
+            playerResourceGain = 12,
             countries = linkedMapOf(
                 "a" to CountryState(ownerId = "0", troopCount = 1),
                 "b" to CountryState(ownerId = "1", troopCount = 2),
@@ -92,7 +92,7 @@ class JeffreyKillGoalTest {
         assertTrue(
             session.context.killPathsByStartCountry.getValue("a").any { path ->
                 path.startCountryId == "a" &&
-                    path.attackedCountries.map { attackedCountry -> attackedCountry.countryId } == listOf("b")
+                    path.attackedCountries.map { attackedCountry -> attackedCountry.countryId } == listOf("b", "c")
             }
         )
     }
@@ -110,7 +110,7 @@ class JeffreyKillGoalTest {
             playerResourceGain = 3,
             nextCardTradeBonus = 4,
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = "0", troopCount = 1),
+                "a" to CountryState(ownerId = "0", troopCount = 8),
                 "b" to CountryState(ownerId = "1", troopCount = 2),
                 "c" to CountryState(ownerId = "1", troopCount = 1),
                 "d" to CountryState(ownerId = "0", troopCount = 1),
@@ -127,7 +127,7 @@ class JeffreyKillGoalTest {
     }
 
     @Test
-    fun `picks cheapest kill candidate split across two paths`() {
+    fun `does not pick kill candidate split across two paths`() {
         val session = testJeffreySession()
         val mapConfig = splitKillPathMapConfig()
         val gameState = killPathGameState(
@@ -147,10 +147,7 @@ class JeffreyKillGoalTest {
         )
 
         val candidate = session.context.pickedKillCandidate
-        assertEquals("1", candidate?.killedPlayerId)
-        assertEquals(4, candidate?.totalCost)
-        assertEquals(setOf("b", "c"), candidate?.coveredCountryIds)
-        assertEquals(listOf("a", "d"), candidate?.paths?.map(JeffreyKillPath::startCountryId)?.sorted())
+        assertNull(candidate)
         assertNull(session.context.pickedKillPath)
     }
 
