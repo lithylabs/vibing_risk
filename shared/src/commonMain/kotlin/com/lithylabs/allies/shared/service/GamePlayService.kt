@@ -42,16 +42,16 @@ class GamePlayService(
             action = action,
             continueAiTurns = continueAiTurns,
         )
-        appendActionsAndUpdateGame(
+        val submittedActions = listOf(result.submittedAction)
+        val acceptedActionGame = appendActionsAndUpdateGame(
             game = game,
-            appliedActions = listOf(result.submittedAction),
-        ).also { acceptedActionGame ->
-            if (result.aiActions.isNotEmpty()) {
-                appendActionsAndUpdateGame(
-                    game = acceptedActionGame,
-                    appliedActions = result.aiActions,
-                )
-            }
+            appliedActions = submittedActions,
+        )
+        if (result.aiActions.isNotEmpty()) {
+            appendActionsAndUpdateGame(
+                game = acceptedActionGame,
+                appliedActions = result.aiActions,
+            )
         }
         return result
     }
@@ -65,14 +65,16 @@ class GamePlayService(
         mapConfig: MapConfig,
         gameId: String,
         action: GameAction,
-    ): AppliedGameAction =
-        GameLogic.applyAction(
+    ): AppliedGameAction {
+        val random = randomFor(gameId, action.actionIndex)
+        return GameLogic.applyAction(
             gameState = currentGameState,
             mapConfig = mapConfig,
             action = action,
-            random = randomFor(gameId, action.actionIndex),
+            random = random,
             previousAction = previousAction,
         )
+    }
 
     private fun applyAction(
         currentGameState: GameState,
@@ -182,8 +184,9 @@ class GamePlayService(
                 previousAction = startingPreviousAction,
                 error = error,
             )
+            val fallbackAi = fallbackAiFactory(config)
             playAiWith(
-                ai = fallbackAiFactory(config),
+                ai = fallbackAi,
                 currentGameState = startingGameState,
                 previousAction = startingPreviousAction,
                 mapConfig = mapConfig,
@@ -219,10 +222,11 @@ class GamePlayService(
         var latestAction = previousAction
         val actions = mutableListOf<AppliedGameAction>()
 
+        val firstAction = ai.firstAction()
         val firstApplied = GameLogic.applyAction(
             gameState = updatedGameState,
             mapConfig = mapConfig,
-            action = ai.firstAction(),
+            action = firstAction,
             random = random,
             previousAction = latestAction,
         )
@@ -235,14 +239,16 @@ class GamePlayService(
                 ErrorCode.GAME_AI_ACTION_LIMIT.raise("maxActions" to MAX_AI_ACTIONS_PER_SUBMISSION)
             }
 
+            val lastAction = latestAction
+                ?: ErrorCode.GAME_CURRENT_PLAYER_NOT_AI.raise("playerId" to playerId)
+            val nextAction = ai.nextAction(
+                gameState = updatedGameState,
+                lastAction = lastAction,
+            )
             val applied = GameLogic.applyAction(
                 gameState = updatedGameState,
                 mapConfig = mapConfig,
-                action = ai.nextAction(
-                    gameState = updatedGameState,
-                    lastAction = latestAction
-                        ?: ErrorCode.GAME_CURRENT_PLAYER_NOT_AI.raise("playerId" to playerId),
-                ),
+                action = nextAction,
                 random = random,
                 previousAction = latestAction,
             )
@@ -287,24 +293,24 @@ class GamePlayService(
         val requestedHistory = if (historyIndex == null) {
             emptyList()
         } else {
+            val latestActionIndex = (gameState.nextActionIndex - 1).coerceAtLeast(0)
             ensureActionHistoryAfter(
                 gameId = gameId,
                 afterActionIndex = historyIndex,
                 actionHistory = actionHistory,
-                latestActionIndex = (gameState.nextActionIndex - 1).coerceAtLeast(0),
+                latestActionIndex = latestActionIndex,
             )
             actionHistory
                 .filter { action -> action.actionIndex > historyIndex }
                 .sortedBy(GameAction::actionIndex)
         }
-        ai.seed(
-            AiSeed(
-                gameState = gameState,
-                lastAction = previousAction,
-                memory = null,
-                actionHistory = requestedHistory,
-            )
+        val seed = AiSeed(
+            gameState = gameState,
+            lastAction = previousAction,
+            memory = null,
+            actionHistory = requestedHistory,
         )
+        ai.seed(seed)
     }
 
     private fun ensureActionHistoryAfter(
@@ -316,12 +322,12 @@ class GamePlayService(
         if (hasAllActionsAfter(actionHistory, afterActionIndex, latestActionIndex)) {
             return
         }
-        actionHistory.addAll(
-            gameStore.getActionsAfter(
-                gameId = gameId,
-                afterActionIndex = afterActionIndex,
-            ).map(GameActionEntity::action)
+        val storedActions = gameStore.getActionsAfter(
+            gameId = gameId,
+            afterActionIndex = afterActionIndex,
         )
+        val storedGameActions = storedActions.map(GameActionEntity::action)
+        actionHistory.addAll(storedGameActions)
         val uniqueActions = actionHistory
             .distinctBy(GameAction::actionIndex)
             .sortedBy(GameAction::actionIndex)

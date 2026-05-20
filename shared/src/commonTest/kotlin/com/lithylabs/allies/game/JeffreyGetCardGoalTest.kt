@@ -197,6 +197,8 @@ class JeffreyGetCardGoalTest {
         val objective = JeffreyGetCardGoal.createObjectives(session).single()
 
         assertTrue(objective is JeffreyGetCardObjective)
+        assertEquals(AiObjectiveStatus.Success, objective.processLastMove(session, null, emptyList()))
+        assertEquals("card target already ready to attack", objective.statusReason)
         val action = objective.createDraftAction(session, Random(1))
         assertNull(action)
         assertEquals("a -> b", objective.commentDecision(session))

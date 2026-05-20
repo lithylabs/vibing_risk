@@ -37,8 +37,9 @@ open class RuleAi<Session: AiSession>(
         }
         input.actionHistory.maxOfOrNull(GameAction::actionIndex)
             ?.let { actionIndex -> session.memory.lastKnownActionIndex = actionIndex }
+        val seedActionIndex = (input.gameState.nextActionIndex - 1).coerceAtLeast(0)
         val seedAction = input.lastAction ?: GameAction.StartGame(
-            actionIndex = (input.gameState.nextActionIndex - 1).coerceAtLeast(0),
+            actionIndex = seedActionIndex,
             playerId = input.gameState.currentPlayerId,
         )
         session.syncTurnState(
@@ -113,8 +114,9 @@ open class RuleAi<Session: AiSession>(
                     mapConfig = mapConfig,
                 )
                 if (logAnalyzerTiming) {
+                    val elapsed = startedAt.elapsedNow()
                     println(
-                        "JeffreyAi analyzer ${analyzer.analyzerName()} took ${startedAt.elapsedNow()} " +
+                        "JeffreyAi analyzer ${analyzer.analyzerName()} took $elapsed " +
                             "for action ${action?.actionIndex}"
                     )
                 }
@@ -129,8 +131,7 @@ open class RuleAi<Session: AiSession>(
      */
     private fun createObjectives() {
         objectives.clear()
-        objectives += combatSkills.filterIsInstance<AiGoal<Session>>()
-            .flatMap { goal -> goal.createObjectives(session) }
+        objectives += createRankedObjectives(combatSkills)
     }
 
     private fun enterFortifyWindow(
@@ -143,21 +144,22 @@ open class RuleAi<Session: AiSession>(
             skills = fortifySkills,
         )
         objectives.clear()
-        objectives += fortifySkills.filterIsInstance<AiGoal<Session>>()
-            .flatMap { goal -> goal.createObjectives(session) }
+        objectives += createRankedObjectives(fortifySkills)
     }
 
+    private fun createRankedObjectives(skills: List<AiSkill<Session>>): List<AiObjective<Session>> =
+        skills.filterIsInstance<AiGoal<Session>>()
+            .flatMap { goal -> goal.createObjectives(session) }
+            .sortedByDescending { objective -> objectiveRanking.priority(objective::class) }
+
     private fun processLastMove(lastAction: GameAction?) {
-        val rankedObjectives = objectives
-            .map { objective -> objective to objectiveRanking.priority(objective::class) }
-            .sortedByDescending { (_, priority) -> priority }
-            .map { (objective, _) -> objective }
-        rankedObjectives.forEach { objective ->
-            objective.status = objective.processLastMove(
+        objectives.forEach { objective ->
+            val status = objective.processLastMove(
                 session = session,
                 lastAction = lastAction,
-                objectives = rankedObjectives,
+                objectives = objectives,
             )
+            objective.status = status
         }
     }
 
@@ -165,47 +167,47 @@ open class RuleAi<Session: AiSession>(
      * Creates an action from the highest-ranked objective that can act in the current phase.
      */
     private fun createObjectiveAction(): GameAction {
-        val rankedObjectives = objectives
-            .map { objective -> objective to objectiveRanking.priority(objective::class) }
-            .sortedByDescending { (_, priority) -> priority }
-        val selectedObjective = rankedObjectives
-            .map { (objective, _) -> objective }
+        val selectedObjective = objectives
             .firstOrNull { objective -> objective.status == AiObjectiveStatus.Active }
             ?: return endPhase()
         val action = selectedObjective.createPhaseAction()
-            ?: return endPhase()
+        val comment = buildActionComment(
+            action = action,
+            selectedObjective = selectedObjective,
+            objectives = objectives,
+        )
         return action.withComment(
-            buildActionComment(
-                action = action,
-                selectedObjective = selectedObjective,
-                rankedObjectives = rankedObjectives,
-            )
+            comment
         )
     }
 
     private fun buildActionComment(
         action: GameAction,
         selectedObjective: AiObjective<Session>,
-        rankedObjectives: List<Pair<AiObjective<Session>, Int>>,
+        objectives: List<AiObjective<Session>>,
     ): String =
         buildString {
             appendLine("Phase: ${session.phase}")
             appendLine("Selected: ${selectedObjective.commentName}")
-            selectedObjective.commentReason(session)
+            val selectedReason = selectedObjective.commentReason(session)
+            selectedReason
                 ?.takeIf(String::isNotBlank)
                 ?.let { reason -> appendLine("Reason: $reason") }
-            appendLine("Action: ${action.actionTypeName()}")
+            val actionTypeName = action.actionTypeName()
+            appendLine("Action: $actionTypeName")
             appendLine()
             appendLine("Objectives:")
-            rankedObjectives.forEach { (objective, _) ->
+            objectives.forEach { objective ->
                 appendLine(objective.commentLine())
             }
         }.trimEnd()
 
     private fun AiObjective<Session>.commentLine(): String {
+        val decision = commentDecision(session)?.takeIf(String::isNotBlank)
+        val reason = commentReason(session)?.takeIf(String::isNotBlank)
         val details = listOfNotNull(
-            commentDecision(session)?.takeIf(String::isNotBlank),
-            commentReason(session)?.takeIf(String::isNotBlank),
+            decision,
+            reason,
         ).joinToString(" | ")
         val suffix = details
             .takeIf(String::isNotBlank)
@@ -217,12 +219,14 @@ open class RuleAi<Session: AiSession>(
     private val AiObjectiveStatus.commentName: String
         get() = name.replaceFirstChar { character -> character.lowercase() }
 
-    private fun AiObjective<Session>.createPhaseAction(): GameAction? =
-        when (session.phase) {
+    private fun AiObjective<Session>.createPhaseAction(): GameAction {
+        val action = when (session.phase) {
             TurnPhase.Draft -> createDraftAction(session, random)
             TurnPhase.Attack -> createAttackAction(session, random)
             TurnPhase.Fortify -> createFortifyAction(session, random)
         }
+        return action ?: error("Active objective $commentName did not create an action for ${session.phase}")
+    }
 
     /**
      * Creates the phase-ending action used when no current objective can act.

@@ -204,10 +204,23 @@ class JeffreyGetCardObjective(
             return AiObjectiveStatus.NoAction
         }
 
-        return if (selectedTarget(session) != null) {
-            AiObjectiveStatus.Active
-        } else {
-            AiObjectiveStatus.Success
+        val selectedTarget = selectedTarget(session)
+        return when (session.context.phase) {
+            TurnPhase.Draft -> when {
+                canDraft(session) -> AiObjectiveStatus.Active
+                selectedTarget?.draftNeeded(session) == 0 -> {
+                    statusReason = "card target already ready to attack"
+                    AiObjectiveStatus.Success
+                }
+                else -> AiObjectiveStatus.NoAction
+            }
+            TurnPhase.Attack ->
+                if (canAttack(session)) {
+                    AiObjectiveStatus.Active
+                } else {
+                    AiObjectiveStatus.NoAction
+                }
+            TurnPhase.Fortify -> AiObjectiveStatus.NoAction
         }
     }
 

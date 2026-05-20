@@ -90,6 +90,25 @@ class RuleAiTest {
     }
 
     @Test
+    fun `active objective without phase action fails instead of ending phase`() {
+        val ai = RuleAi(
+            mapConfig = testMapConfig(),
+            session = TestSession(),
+            combatSkills = listOf(
+                TestGoal(ActiveWithoutActionObjective()),
+            ),
+            objectiveRanking = testObjectiveRanking,
+            random = Random(1),
+        )
+
+        val error = assertFailsWith<IllegalStateException> {
+            ai.firstStep()
+        }
+
+        assertEquals("Active objective ActiveWithoutAction did not create an action for Draft", error.message)
+    }
+
+    @Test
     fun `ends turn after ai fortifies instead of selecting another objective`() {
         val ai = RuleAi(
             mapConfig = testMapConfig(),
@@ -183,6 +202,12 @@ class RuleAiTest {
         override fun commentReason(session: TestSession): String = "no legal targets"
     }
 
+    private class ActiveWithoutActionObjective : AiObjective<TestSession> {
+        override val goal: AiGoal<TestSession> = TestGoal(this)
+        override var status: AiObjectiveStatus = AiObjectiveStatus.Active
+        override var statusReason: String? = null
+    }
+
     private class NoActionObjective : AiObjective<TestSession> {
         override val goal: AiGoal<TestSession> = TestGoal(this)
         override var status: AiObjectiveStatus = AiObjectiveStatus.Active
@@ -205,6 +230,7 @@ class RuleAiTest {
             DecisionObjective::class to 20,
             ReasonOnlyObjective::class to 20,
             FortifyAgainObjective::class to 100,
+            ActiveWithoutActionObjective::class to 100,
         )
     )
 }
