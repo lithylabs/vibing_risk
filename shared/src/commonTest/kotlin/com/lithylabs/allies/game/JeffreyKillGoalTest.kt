@@ -47,7 +47,7 @@ class JeffreyKillGoalTest {
     }
 
     @Test
-    fun `does not route through jeffrey owned countries after path starts`() {
+    fun `uses jeffrey owned countries as separate kill path sources`() {
         val session = testJeffreySession()
         val mapConfig = blockedByOwnCountryMapConfig()
         val gameState = killPathGameState(
@@ -64,10 +64,11 @@ class JeffreyKillGoalTest {
             mapConfig = mapConfig,
         )
 
-        assertFalse(
-            session.context.allKillPaths()
-                .any { path -> "1" in path.killedPlayerIds }
-        )
+        val candidate = session.context.pickedKillCandidate
+        assertNotNull(candidate)
+        assertEquals("1", candidate.killedPlayerId)
+        assertEquals(setOf("b", "d"), candidate.coveredCountryIds)
+        assertTrue(candidate.paths.any { path -> path.startCountryId == "c" })
     }
 
     @Test
@@ -89,11 +90,12 @@ class JeffreyKillGoalTest {
             mapConfig = mapConfig,
         )
 
-        assertTrue(
-            session.context.killPathsByStartCountry.getValue("a").any { path ->
-                path.startCountryId == "a" &&
-                    path.attackedCountries.map { attackedCountry -> attackedCountry.countryId } == listOf("b", "c")
-            }
+        assertEquals(
+            setOf("b", "c"),
+            session.context.allKillPaths()
+                .flatMap(JeffreyKillPath::attackedCountries)
+                .map(AttackedCountry::countryId)
+                .filterTo(mutableSetOf()) { countryId -> countryId in setOf("b", "c") },
         )
     }
 
@@ -127,10 +129,11 @@ class JeffreyKillGoalTest {
     }
 
     @Test
-    fun `does not pick kill candidate split across two paths`() {
+    fun `picks kill candidate split across two paths`() {
         val session = testJeffreySession()
         val mapConfig = splitKillPathMapConfig()
         val gameState = killPathGameState(
+            playerResourceGain = 8,
             countries = linkedMapOf(
                 "a" to CountryState(ownerId = "0", troopCount = 6),
                 "b" to CountryState(ownerId = "1", troopCount = 1),
@@ -147,7 +150,11 @@ class JeffreyKillGoalTest {
         )
 
         val candidate = session.context.pickedKillCandidate
-        assertNull(candidate)
+        assertNotNull(candidate)
+        assertEquals("1", candidate.killedPlayerId)
+        assertEquals(setOf("b", "c"), candidate.coveredCountryIds)
+        assertEquals(2, candidate.paths.size)
+        assertEquals(setOf("a", "d"), candidate.paths.map(JeffreyKillPath::startCountryId).toSet())
         assertNull(session.context.pickedKillPath)
     }
 
@@ -229,6 +236,34 @@ class JeffreyKillGoalTest {
                 path.attackedCountries.map(AttackedCountry::countryId).toSet() == setOf("b", "c")
             }
         )
+    }
+
+    @Test
+    fun `does not create kill candidate when target is behind unaffordable blockers`() {
+        val session = testJeffreySession()
+        val mapConfig = blockedTargetMapConfig()
+        val gameState = killPathGameState(
+            playerResourceGain = 8,
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 10),
+                "b" to CountryState(ownerId = "2", troopCount = 1),
+                "c" to CountryState(ownerId = "2", troopCount = 1),
+                "d" to CountryState(ownerId = "2", troopCount = 1),
+                "e" to CountryState(ownerId = "2", troopCount = 1),
+                "x" to CountryState(ownerId = "2", troopCount = 40),
+                "y" to CountryState(ownerId = "2", troopCount = 40),
+                "t" to CountryState(ownerId = "1", troopCount = 1),
+            ),
+        )
+
+        analyze(
+            session = session,
+            gameState = gameState,
+            mapConfig = mapConfig,
+        )
+
+        assertNull(session.context.pickedKillCandidate)
+        assertNull(session.context.pickedKillPath)
     }
 
     @Test
@@ -343,6 +378,22 @@ class JeffreyKillGoalTest {
                 MapCountryConfig(id = "c", name = "C", path = "", connectedCountries = listOf("b", "d", "e")),
                 MapCountryConfig(id = "d", name = "D", path = "", connectedCountries = listOf("c", "e")),
                 MapCountryConfig(id = "e", name = "E", path = "", connectedCountries = listOf("c", "d")),
+            ),
+        )
+
+    private fun blockedTargetMapConfig(): MapConfig =
+        MapConfig(
+            width = 100.0,
+            height = 100.0,
+            countries = listOf(
+                MapCountryConfig(id = "a", name = "A", path = "", connectedCountries = listOf("b", "c")),
+                MapCountryConfig(id = "b", name = "B", path = "", connectedCountries = listOf("a", "d")),
+                MapCountryConfig(id = "c", name = "C", path = "", connectedCountries = listOf("a", "e")),
+                MapCountryConfig(id = "d", name = "D", path = "", connectedCountries = listOf("b", "x")),
+                MapCountryConfig(id = "e", name = "E", path = "", connectedCountries = listOf("c", "y")),
+                MapCountryConfig(id = "x", name = "X", path = "", connectedCountries = listOf("d", "t")),
+                MapCountryConfig(id = "y", name = "Y", path = "", connectedCountries = listOf("e", "t")),
+                MapCountryConfig(id = "t", name = "T", path = "", connectedCountries = listOf("x", "y")),
             ),
         )
 }

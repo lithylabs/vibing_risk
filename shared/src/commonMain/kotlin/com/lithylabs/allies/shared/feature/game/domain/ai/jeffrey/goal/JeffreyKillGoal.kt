@@ -38,16 +38,11 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
         }
 
         val candidates = countriesForCompletion.mapNotNull { (playerId, countryIds) ->
-            val minimumKillCost = minimumKillCost(
-                targetCountryIds = countryIds,
-                countries = gameState.map,
-            )
             val startingCountryMaxCosts = startingCountryMaxCosts(
                 startingCountries = session.context.ownedCountriesByPlayer[session.memory.playerId].orEmpty(),
                 countries = gameState.map,
                 availableResourceGain = availableResourceGain,
                 reserveTroops = reserveTroops,
-                minimumKillCost = minimumKillCost,
             )
             if (startingCountryMaxCosts.isEmpty()) {
                 return@mapNotNull null
@@ -127,7 +122,6 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
         countries: Map<String, CountryState>,
         availableResourceGain: Int,
         reserveTroops: Int,
-        minimumKillCost: Int,
     ): Map<String, Int> =
         startingCountries.mapNotNull { countryId ->
             val startTroops = countries[countryId]?.troopCount ?: return@mapNotNull null
@@ -136,20 +130,12 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
                 availableTroops = availableTroops,
                 reserveTroops = reserveTroops,
             )
-            if (minimumKillCost <= maxCost) {
+            if (maxCost > 0) {
                 countryId to maxCost
             } else {
                 null
             }
         }.toMap()
-
-    private fun minimumKillCost(
-        targetCountryIds: Set<String>,
-        countries: Map<String, CountryState>,
-    ): Int =
-        targetCountryIds.sumOf { countryId ->
-            countries[countryId]?.attackCost ?: 0
-        }
 
     /**
      * Chooses the cheapest single-path kill candidate that preserves the card-trade reserve.
@@ -162,24 +148,32 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
         availableResourceGain: Int,
         reserveTroops: Int,
     ): JeffreyKillCandidate? {
-        val path = pathsByStartCountry.values
+        val paths = pathsByStartCountry.values
             .flatten()
-            .filter { killPath -> playerId in killPath.killedPlayerIds }
-            .filter { killPath ->
-                hasReserveAfterKill(
+        val coveredCountryIds = paths
+            .flatMap(JeffreyKillPath::attackedCountries)
+            .map(AttackedCountry::countryId)
+            .filterTo(mutableSetOf()) { countryId -> countryId in countryIds }
+        if (!coveredCountryIds.containsAll(countryIds)) {
+            return null
+        }
+        if (
+            paths.any { killPath ->
+                !hasReserveAfterKill(
                     path = killPath,
                     gameState = gameState,
                     availableResourceGain = availableResourceGain,
                     reserveTroops = reserveTroops,
                 )
             }
-            .minByOrNull(JeffreyKillPath::totalCost)
-            ?: return null
+        ) {
+            return null
+        }
 
         return JeffreyKillCandidate(
             killedPlayerId = playerId,
-            paths = listOf(path),
-            totalCost = path.totalCost,
+            paths = paths,
+            totalCost = paths.sumOf(JeffreyKillPath::totalCost),
             coveredCountryIds = countryIds,
         )
     }
@@ -220,10 +214,6 @@ data object JeffreyKillGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSess
             gameState.nextCardTradeBonus
         }
 
-    private val CountryState.attackCost: Int
-        get() = troopCount + CAPTURE_COST
-
     private const val KILL_COST_SAFETY_MULTIPLIER = 1.25
-    private const val CAPTURE_COST = 1
     private const val MINIMUM_RESERVE_MARGIN = 1
 }
