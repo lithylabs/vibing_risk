@@ -8,5 +8,6 @@ data class CountryShape(
     val country: MapCountryConfig,
     val path: Path,
     val hitTester: PathHitTester,
+    val bounds: Rect,
     val center: Offset,
 )

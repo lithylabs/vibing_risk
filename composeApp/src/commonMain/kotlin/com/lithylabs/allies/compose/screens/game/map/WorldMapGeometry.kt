@@ -14,20 +14,33 @@ class WorldMapGeometry(worldMap: MapConfig) {
     )
     val countries = worldMap.countries.map { country ->
         val path = PathParser().parsePathString(country.path).toPath()
+        val bounds = path.getBounds()
         CountryShape(
             country = country,
             path = path,
             hitTester = PathHitTester(path),
-            center = path.getBounds().center,
+            bounds = bounds,
+            center = bounds.center,
         )
     }
     val countryById = countries.associateBy { it.country.id }
 
     fun countryIdAt(sceneOffset: SceneOffset): String? {
         val localOffset = sceneOffset.raw + bodyPivot.raw
-        return countries
-            .firstOrNull { it.hitTester.contains(localOffset) }
-            ?.country
-            ?.id
+        val boundingCandidates = countries.filter { country -> country.bounds.contains(localOffset) }
+        if (boundingCandidates.isEmpty()) {
+            return null
+        }
+        if (boundingCandidates.size == 1) {
+            return boundingCandidates.single().country.id
+        }
+        val pathCandidate = boundingCandidates.firstOrNull { country -> country.hitTester.contains(localOffset) }
+        if (pathCandidate != null) {
+            return pathCandidate.country.id
+        }
+        return boundingCandidates
+            .minBy { country -> (country.center - localOffset).getDistanceSquared() }
+            .country
+            .id
     }
 }
