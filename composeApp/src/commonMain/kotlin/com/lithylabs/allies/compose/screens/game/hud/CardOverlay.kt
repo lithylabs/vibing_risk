@@ -69,7 +69,9 @@ internal fun PlayerTurnDialog(
         GameLogic.canTradeCards(selectedCards)
     val mustTradeCards = phase == TurnPhase.Draft &&
         visibleCards.size >= GameLogic.FORCED_CARD_TRADE_HAND_SIZE
-    val hasTradeAvailable = GameLogic.firstTradeableSet(visibleCards) != null
+    val tradeableSets = remember(visibleCards) { tradeableCardSets(visibleCards) }
+    val hasTradeAvailable = tradeableSets.isNotEmpty()
+    val hasSelectedCards = selectedCardIds.isNotEmpty()
     val displayedResources = currentResources + pendingTradeBonus
     val displayedNextTradeBonus = pendingNextTradeBonus ?: nextTradeBonus
     val troopGainBreakdown = remember(countries, mapConfig, playerId, displayedResources, troopGain) {
@@ -115,13 +117,14 @@ internal fun PlayerTurnDialog(
                 CardTradeHeader(
                     nextTradeBonus = displayedNextTradeBonus,
                     hasTradeAvailable = hasTradeAvailable,
-                    canTradeSelection = canTradeSelection,
+                    canTradeSelection = inputEnabled && phase == TurnPhase.Draft && hasTradeAvailable,
+                    tradeButtonLabel = "Select Trade",
+                    tradeButtonGreen = true,
                     onTrade = {
-                        pendingTradedCardIds = pendingTradedCardIds + selectedCardIds
-                        pendingTradeBonus += displayedNextTradeBonus
-                        pendingNextTradeBonus = GameLogic.nextTradeBonusAfter(displayedNextTradeBonus)
-                        onTrade(selectedCards)
-                        selectedCardIds = emptySet()
+                        selectedCardIds = nextTradeSelection(
+                            tradeableSets = tradeableSets,
+                            selectedCardIds = selectedCardIds,
+                        )
                     },
                 )
 
@@ -142,14 +145,28 @@ internal fun PlayerTurnDialog(
                 )
 
                 Button(
-                    enabled = !mustTradeCards,
-                    onClick = onDismiss,
+                    enabled = !mustTradeCards || hasSelectedCards,
+                    onClick = {
+                        when {
+                            canTradeSelection -> {
+                                pendingTradedCardIds = pendingTradedCardIds + selectedCardIds
+                                pendingTradeBonus += displayedNextTradeBonus
+                                pendingNextTradeBonus = GameLogic.nextTradeBonusAfter(displayedNextTradeBonus)
+                                onTrade(selectedCards)
+                                selectedCardIds = emptySet()
+                            }
+                            hasSelectedCards -> selectedCardIds = emptySet()
+                            else -> onDismiss()
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 ) {
                     Text(
                         when {
+                            canTradeSelection -> "Trade"
+                            hasSelectedCards -> "Cancel Trade"
                             mustTradeCards -> "Trade Required"
                             else -> "Start Draft"
                         }
@@ -159,6 +176,21 @@ internal fun PlayerTurnDialog(
         }
     }
 }
+
+private fun nextTradeSelection(
+    tradeableSets: List<List<RiskCard>>,
+    selectedCardIds: Set<String>,
+): Set<String> {
+    if (tradeableSets.isEmpty()) {
+        return selectedCardIds
+    }
+    val tradeableSetIds = tradeableSets.map { set -> set.mapTo(mutableSetOf(), RiskCard::id) }
+    val selectedTradeIndex = tradeableSetIds.indexOf(selectedCardIds)
+    return tradeableSetIds[(selectedTradeIndex + 1).floorMod(tradeableSetIds.size)]
+}
+
+private fun Int.floorMod(divisor: Int): Int =
+    ((this % divisor) + divisor) % divisor
 
 @Composable
 private fun TroopGainSection(
