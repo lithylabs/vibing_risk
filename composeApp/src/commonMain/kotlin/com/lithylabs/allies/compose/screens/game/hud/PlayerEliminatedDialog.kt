@@ -15,55 +15,19 @@ import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
 @Composable
-internal fun PlayerEliminatedDialog(
+internal fun KillDialog(
     eliminatedPlayerName: String,
-    attackCountryName: String,
-    conqueredCountryName: String,
-    movableTroops: Int,
     gainedCards: List<RiskCard>,
-    ownedCards: List<RiskCard>,
     mapConfig: MapConfig,
     playerColor: Color,
-    troopSlider: ClientTroopSlider?,
-    nextTradeBonus: Int,
-    phase: TurnPhase,
-    inputEnabled: Boolean,
     onDismiss: () -> Unit,
-    onTroopSliderChange: (Int) -> Unit,
-    onSubmitAttackMove: () -> Unit,
-    onTrade: (List<RiskCard>) -> Unit,
 ) {
-    var selectedCardIds by remember(gainedCards, ownedCards) { mutableStateOf(emptySet<String>()) }
-    var pendingTradedCardIds by remember { mutableStateOf(emptySet<String>()) }
-    var pendingNextTradeBonus by remember { mutableStateOf<Int?>(null) }
-    val allCardIds = remember(gainedCards, ownedCards) {
-        (gainedCards + ownedCards).map(RiskCard::id).toSet()
-    }
-    LaunchedEffect(allCardIds, nextTradeBonus) {
-        if (pendingTradedCardIds.any { cardId -> cardId !in allCardIds }) {
-            pendingTradedCardIds = emptySet()
-            pendingNextTradeBonus = null
-        }
-    }
-
     val countriesById = remember(mapConfig) { mapConfig.countries.associateBy(MapCountryConfig::id) }
-    val visibleGainedCards = gainedCards.filterNot { card -> card.id in pendingTradedCardIds }
-    val visibleOwnedCards = ownedCards.filterNot { card -> card.id in pendingTradedCardIds }
-    val visibleCards = visibleGainedCards + visibleOwnedCards
-    val selectedCards = visibleCards.filter { card -> card.id in selectedCardIds }
-    val canTradeSelection = inputEnabled &&
-        phase == TurnPhase.Draft &&
-        GameLogic.canTradeCards(selectedCards)
-    val mustTradeCards = phase == TurnPhase.Draft &&
-        visibleCards.size >= GameLogic.FORCED_CARD_TRADE_HAND_SIZE
-    val hasTradeAvailable = GameLogic.firstTradeableSet(visibleCards) != null
-    val displayedNextTradeBonus = pendingNextTradeBonus ?: nextTradeBonus
-
     Dialog(onDismissRequest = {}) {
         Surface(
             modifier = Modifier
-                .widthIn(min = 340.dp, max = 620.dp)
-                .heightIn(max = 700.dp),
+                .widthIn(min = 320.dp, max = 520.dp)
+                .heightIn(max = 420.dp),
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
             shape = MaterialTheme.shapes.medium,
@@ -89,71 +53,141 @@ internal fun PlayerEliminatedDialog(
                     )
                 }
 
-                troopSlider?.let { slider ->
-                    AttackMoveSection(
-                        attackCountryName = attackCountryName,
-                        conqueredCountryName = conqueredCountryName,
-                        movableTroops = movableTroops,
-                        troopSlider = slider,
-                        onTroopSliderChange = onTroopSliderChange,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                Text(
+                    text = if (gainedCards.isEmpty()) "No cards gained." else "Cards gained",
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                RiskCardRow(
+                    cards = gainedCards,
+                    countriesById = countriesById,
+                    selectedCardIds = emptySet(),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    onCardClick = {},
+                )
+
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                ) {
+                    Text("OK")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun KillTradeDialog(
+    cards: List<RiskCard>,
+    mapConfig: MapConfig,
+    playerColor: Color,
+    nextTradeBonus: Int,
+    phase: TurnPhase,
+    inputEnabled: Boolean,
+    onDismiss: () -> Unit,
+    onTrade: (List<RiskCard>) -> Unit,
+) {
+    var selectedCardIds by remember(cards) { mutableStateOf(emptySet<String>()) }
+    var pendingTradedCardIds by remember { mutableStateOf(emptySet<String>()) }
+    var pendingNextTradeBonus by remember { mutableStateOf<Int?>(null) }
+    val cardIds = remember(cards) { cards.map(RiskCard::id).toSet() }
+    LaunchedEffect(cardIds, nextTradeBonus) {
+        if (pendingTradedCardIds.any { cardId -> cardId !in cardIds }) {
+            pendingTradedCardIds = emptySet()
+            pendingNextTradeBonus = null
+        }
+    }
+
+    val countriesById = remember(mapConfig) { mapConfig.countries.associateBy(MapCountryConfig::id) }
+    val visibleCards = cards.filterNot { card -> card.id in pendingTradedCardIds }
+    val selectedCards = visibleCards.filter { card -> card.id in selectedCardIds }
+    val canTradeSelection = inputEnabled &&
+        phase == TurnPhase.Draft &&
+        GameLogic.canTradeCards(selectedCards)
+    val mustTradeCards = phase == TurnPhase.Draft &&
+        visibleCards.size >= GameLogic.FORCED_CARD_TRADE_HAND_SIZE
+    val tradeableSets = remember(visibleCards) { tradeableCardSets(visibleCards) }
+    val hasTradeAvailable = tradeableSets.isNotEmpty()
+    val hasSelectedCards = selectedCardIds.isNotEmpty()
+    val displayedNextTradeBonus = pendingNextTradeBonus ?: nextTradeBonus
+
+    Dialog(onDismissRequest = {}) {
+        Surface(
+            modifier = Modifier
+                .widthIn(min = 320.dp, max = 560.dp)
+                .heightIn(max = 460.dp),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = MaterialTheme.shapes.medium,
+            tonalElevation = 6.dp,
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(playerColor)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Trade Cards",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = readableContentColor(playerColor),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-
-                HorizontalDivider()
 
                 CardTradeHeader(
                     nextTradeBonus = displayedNextTradeBonus,
                     hasTradeAvailable = hasTradeAvailable,
-                    canTradeSelection = canTradeSelection,
+                    canTradeSelection = inputEnabled && phase == TurnPhase.Draft && hasTradeAvailable,
+                    tradeButtonLabel = "Select Trade",
+                    tradeButtonGreen = true,
                     onTrade = {
-                        pendingTradedCardIds = pendingTradedCardIds + selectedCardIds
-                        pendingNextTradeBonus = GameLogic.nextTradeBonusAfter(displayedNextTradeBonus)
-                        onTrade(selectedCards)
-                        selectedCardIds = emptySet()
+                        selectedCardIds = nextTradeSelection(
+                            tradeableSets = tradeableSets,
+                            selectedCardIds = selectedCardIds,
+                        )
                     },
                 )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    CardSection(
-                        title = "Gained",
-                        cards = visibleGainedCards,
-                        countriesById = countriesById,
-                        selectedCardIds = selectedCardIds,
-                        modifier = Modifier.weight(1f),
-                        onCardClick = { card ->
-                            selectedCardIds = nextSelectedCardIds(selectedCards, selectedCardIds, card)
-                        },
-                    )
-                    CardSection(
-                        title = "Owned",
-                        cards = visibleOwnedCards,
-                        countriesById = countriesById,
-                        selectedCardIds = selectedCardIds,
-                        modifier = Modifier.weight(1f),
-                        onCardClick = { card ->
-                            selectedCardIds = nextSelectedCardIds(selectedCards, selectedCardIds, card)
-                        },
-                    )
-                }
+                RiskCardRow(
+                    cards = visibleCards,
+                    countriesById = countriesById,
+                    selectedCardIds = selectedCardIds,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    onCardClick = { card ->
+                        selectedCardIds = if (card.id in selectedCardIds) {
+                            selectedCardIds - card.id
+                        } else if (canSelectCardForTrade(selectedCards, card)) {
+                            selectedCardIds + card.id
+                        } else {
+                            selectedCardIds
+                        }
+                    },
+                )
 
                 Button(
-                    enabled = troopSlider != null || !mustTradeCards,
+                    enabled = !mustTradeCards || hasSelectedCards,
                     onClick = {
-                        if (troopSlider != null) {
-                            onSubmitAttackMove()
-                            if (mustTradeCards) {
-                                return@Button
+                        when {
+                            canTradeSelection -> {
+                                pendingTradedCardIds = pendingTradedCardIds + selectedCardIds
+                                pendingNextTradeBonus = GameLogic.nextTradeBonusAfter(displayedNextTradeBonus)
+                                onTrade(selectedCards)
+                                selectedCardIds = emptySet()
                             }
+                            hasSelectedCards -> selectedCardIds = emptySet()
+                            else -> onDismiss()
                         }
-                        onDismiss()
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -161,10 +195,10 @@ internal fun PlayerEliminatedDialog(
                 ) {
                     Text(
                         when {
+                            canTradeSelection -> "Trade"
+                            hasSelectedCards -> "Cancel Trade"
                             mustTradeCards -> "Trade Required"
-                            troopSlider != null -> "Move Troops"
-                            phase == TurnPhase.Draft -> "Start Draft"
-                            else -> "Continue"
+                            else -> "Start Draft"
                         }
                     )
                 }
@@ -173,122 +207,17 @@ internal fun PlayerEliminatedDialog(
     }
 }
 
-@Composable
-private fun AttackMoveSection(
-    attackCountryName: String,
-    conqueredCountryName: String,
-    movableTroops: Int,
-    troopSlider: ClientTroopSlider,
-    modifier: Modifier = Modifier,
-    onTroopSliderChange: (Int) -> Unit,
-) {
-    val movedTroops = troopSlider.value.coerceIn(troopSlider.min, troopSlider.max)
-    val remainingTroops = (movableTroops - movedTroops).coerceAtLeast(1)
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            TroopMoveCountBox(
-                label = attackCountryName,
-                value = remainingTroops,
-                modifier = Modifier.weight(1f),
-            )
-            TroopMoveCountBox(
-                label = conqueredCountryName,
-                value = movedTroops,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Text(
-            text = "Pick troops to move",
-            style = MaterialTheme.typography.titleSmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        CompactTroopSlider(
-            state = troopSlider,
-            onValueChange = onTroopSliderChange,
-        )
-    }
-}
-
-@Composable
-private fun TroopMoveCountBox(
-    label: String,
-    value: Int,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.height(78.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        shape = MaterialTheme.shapes.small,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = value.toString(),
-                style = MaterialTheme.typography.headlineSmall,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CardSection(
-    title: String,
-    cards: List<RiskCard>,
-    countriesById: Map<String, MapCountryConfig>,
+private fun nextTradeSelection(
+    tradeableSets: List<List<RiskCard>>,
     selectedCardIds: Set<String>,
-    modifier: Modifier = Modifier,
-    onCardClick: (RiskCard) -> Unit,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-        RiskCardRow(
-            cards = cards,
-            countriesById = countriesById,
-            selectedCardIds = selectedCardIds,
-            cardWidth = 58.dp,
-            cardHeight = 82.dp,
-            overlap = 14.dp,
-            onCardClick = onCardClick,
-        )
+): Set<String> {
+    if (tradeableSets.isEmpty()) {
+        return selectedCardIds
     }
+    val tradeableSetIds = tradeableSets.map { set -> set.mapTo(mutableSetOf(), RiskCard::id) }
+    val selectedTradeIndex = tradeableSetIds.indexOf(selectedCardIds)
+    return tradeableSetIds[(selectedTradeIndex + 1).floorMod(tradeableSetIds.size)]
 }
 
-private fun nextSelectedCardIds(
-    selectedCards: List<RiskCard>,
-    selectedCardIds: Set<String>,
-    card: RiskCard,
-): Set<String> = when {
-    card.id in selectedCardIds -> selectedCardIds - card.id
-    canSelectCardForTrade(selectedCards, card) -> selectedCardIds + card.id
-    else -> selectedCardIds
-}
+private fun Int.floorMod(divisor: Int): Int =
+    ((this % divisor) + divisor) % divisor

@@ -22,6 +22,7 @@ internal fun PhaseActionWidget(
     playerDarkColor: Color,
     playerTextColor: Color,
     troopSlider: ClientTroopSlider?,
+    pendingKillMove: PendingKillMoveUiState? = null,
     combatOverlay: CombatOverlayState?,
     modifier: Modifier = Modifier,
     onPhaseTransition: () -> Unit,
@@ -32,6 +33,26 @@ internal fun PhaseActionWidget(
     onCancelFortify: () -> Unit,
     onEndTurn: () -> Unit,
 ) {
+    if (pendingKillMove != null) {
+        Surface(
+            modifier = modifier
+                .padding(12.dp)
+                .width(520.dp)
+                .height(132.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = MaterialTheme.shapes.small,
+            tonalElevation = 3.dp,
+        ) {
+            PendingKillMoveWidget(
+                state = pendingKillMove,
+                onTroopSliderChange = onTroopSliderChange,
+                onConfirm = onSubmitAttackMove,
+            )
+        }
+        return
+    }
+
     Surface(
         modifier = modifier
             .padding(12.dp)
@@ -69,6 +90,86 @@ internal fun PhaseActionWidget(
                     onCancelFortify = onCancelFortify,
                     onEndTurn = onEndTurn,
                 )
+            }
+        }
+    }
+}
+
+internal data class PendingKillMoveUiState(
+    val attackCountryName: String,
+    val conqueredCountryName: String,
+    val troopSlider: ClientTroopSlider?,
+)
+
+@Composable
+private fun PendingKillMoveWidget(
+    state: PendingKillMoveUiState,
+    onTroopSliderChange: (Int) -> Unit,
+    onConfirm: () -> Unit,
+) {
+    var isSplittingTroops by remember(state.attackCountryName, state.conqueredCountryName) {
+        mutableStateOf(false)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        when {
+            isSplittingTroops && state.troopSlider != null -> AttackSplitTroopsBody(
+                troopSlider = state.troopSlider,
+                onTroopSliderChange = onTroopSliderChange,
+                onSubmitAttackMove = onConfirm,
+            )
+
+            else -> Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = "Draft Required",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "Confirm troop movement",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Column(
+                    modifier = Modifier.width(132.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        enabled = state.troopSlider != null,
+                        onClick = { isSplittingTroops = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(36.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    ) {
+                        Text("Split")
+                    }
+                    Button(
+                        onClick = onConfirm,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(36.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    ) {
+                        Text("Confirm")
+                    }
+                }
             }
         }
     }

@@ -72,6 +72,12 @@ fun GameScreen(
     var playerEliminatedDialog by remember(worldMap) {
         mutableStateOf<PlayerEliminatedDialogState?>(null)
     }
+    var pendingKillMove by remember(worldMap) {
+        mutableStateOf<PlayerEliminatedDialogState?>(null)
+    }
+    var killTradeDialog by remember(worldMap) {
+        mutableStateOf<PlayerEliminatedDialogState?>(null)
+    }
     var acknowledgedEliminatedActionIndex by remember(worldMap) {
         mutableStateOf<Int?>(null)
     }
@@ -346,12 +352,32 @@ fun GameScreen(
                     playerDarkColor = currentPlayerDarkColor,
                     playerTextColor = currentPlayerTextColor,
                     troopSlider = hudState.troopSlider,
+                    pendingKillMove = pendingKillMove?.toPendingKillMoveUiState(worldMap, mapState),
                     combatOverlay = hudState.combatOverlay,
                     modifier = Modifier.align(Alignment.BottomCenter),
                     onPhaseTransition = ::requestPhaseTransition,
-                    onTroopSliderChange = hudController::changeTroopSlider,
+                    onTroopSliderChange = { value ->
+                        if (pendingKillMove != null) {
+                            mapController.setTroopSliderValue(value)
+                        } else {
+                            hudController.changeTroopSlider(value)
+                        }
+                    },
                     onAttack = hudController::attackSelectedTarget,
-                    onSubmitAttackMove = hudController::submitAttackMove,
+                    onSubmitAttackMove = {
+                        val killMove = pendingKillMove
+                        if (killMove != null) {
+                            hudController.submitAttackMove(
+                                attackerCountry = killMove.attackerCountryId,
+                                defenderCountry = killMove.conqueredCountryId,
+                                movableTroops = killMove.movableTroops,
+                            )
+                            pendingKillMove = null
+                            killTradeDialog = killMove
+                        } else {
+                            hudController.submitAttackMove()
+                        }
+                    },
                     onFortify = hudController::submitFortify,
                     onCancelFortify = hudController::cancelFortify,
                     onEndTurn = hudController::endPhase,
@@ -435,39 +461,27 @@ fun GameScreen(
             ?.baseArgb
             ?.let(::Color)
             ?: currentPlayerColor
-        val maxMoveTroops = dialogState.movableTroops - 1
-        val attackMoveSlider = if (maxMoveTroops >= 1) {
-            ClientTroopSlider(
-                label = "Move troops",
-                min = 1,
-                max = maxMoveTroops,
-                value = mapState.troopSliderValue.coerceIn(1, maxMoveTroops),
-            )
-        } else {
-            null
-        }
-        PlayerEliminatedDialog(
+        KillDialog(
             eliminatedPlayerName = dialogState.eliminatedPlayerName,
-            attackCountryName = countryLabel(worldMap, dialogState.attackerCountryId),
-            conqueredCountryName = countryLabel(worldMap, dialogState.conqueredCountryId),
-            movableTroops = dialogState.movableTroops,
             gainedCards = currentPlayerCards.filter { card -> card.id in gainedCardIds },
-            ownedCards = currentPlayerCards.filterNot { card -> card.id in gainedCardIds },
             mapConfig = worldMap,
             playerColor = eliminatedPlayerColor,
-            troopSlider = attackMoveSlider,
+            onDismiss = {
+                playerEliminatedDialog = null
+                if (dialogState.resumedDraft) {
+                    pendingKillMove = dialogState
+                }
+            },
+        )
+    } else if (killTradeDialog != null) {
+        KillTradeDialog(
+            cards = currentPlayerCards,
+            mapConfig = worldMap,
+            playerColor = currentPlayerColor,
             nextTradeBonus = displayedView.nextCardTradeBonus,
             phase = currentState.phase,
             inputEnabled = inputEnabled,
-            onDismiss = { playerEliminatedDialog = null },
-            onTroopSliderChange = mapController::setTroopSliderValue,
-            onSubmitAttackMove = {
-                hudController.submitAttackMove(
-                    attackerCountry = dialogState.attackerCountryId,
-                    defenderCountry = dialogState.conqueredCountryId,
-                    movableTroops = dialogState.movableTroops,
-                )
-            },
+            onDismiss = { killTradeDialog = null },
             onTrade = { cards -> hudController.tradeCards(cards) },
         )
     } else if (showPlayerTurnDialog) {
@@ -590,6 +604,7 @@ private data class PlayerEliminatedDialogState(
     val conqueredCountryId: String,
     val movableTroops: Int,
     val gainedCardIds: List<String>,
+    val resumedDraft: Boolean,
 ) {
     companion object {
         fun from(
@@ -603,8 +618,31 @@ private data class PlayerEliminatedDialogState(
             conqueredCountryId = attack.defenderCountry,
             movableTroops = attack.attackerTroops - attack.attackerLosses,
             gainedCardIds = attack.conquestCards,
+            resumedDraft = attack.resumedDraft,
         )
     }
+}
+
+private fun PlayerEliminatedDialogState.toPendingKillMoveUiState(
+    mapConfig: MapConfig,
+    mapState: MapUiState,
+): PendingKillMoveUiState {
+    val maxMoveTroops = movableTroops - 1
+    val troopSlider = if (maxMoveTroops >= 1) {
+        ClientTroopSlider(
+            label = "Move troops",
+            min = 1,
+            max = maxMoveTroops,
+            value = mapState.troopSliderValue.coerceIn(1, maxMoveTroops),
+        )
+    } else {
+        null
+    }
+    return PendingKillMoveUiState(
+        attackCountryName = countryLabel(mapConfig, attackerCountryId),
+        conqueredCountryName = countryLabel(mapConfig, conqueredCountryId),
+        troopSlider = troopSlider,
+    )
 }
 
 private fun countryLabel(
