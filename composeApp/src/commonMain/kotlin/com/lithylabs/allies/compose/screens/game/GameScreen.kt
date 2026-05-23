@@ -192,6 +192,14 @@ fun GameScreen(
             eliminatedAttack.playerId == localPlayerId &&
             eliminatedAttack.actionIndex != acknowledgedEliminatedActionIndex
         ) {
+            val activePlayerIds = activePlayerIds(currentState.map)
+            if (activePlayerIds.size == 1 && localPlayerId in activePlayerIds) {
+                playerEliminatedDialog = null
+                pendingKillMove = null
+                killTradeDialog = null
+                acknowledgedEliminatedActionIndex = eliminatedAttack.actionIndex
+                return@LaunchedEffect
+            }
             playerEliminatedDialog = PlayerEliminatedDialogState.from(
                 attack = eliminatedAttack,
                 eliminatedPlayerName = displayedView.playerById[killedPlayerId]?.name ?: playerLabel(killedPlayerId),
@@ -250,7 +258,10 @@ fun GameScreen(
         if (
             inputEnabled &&
             currentState.phase == TurnPhase.Draft &&
+            activePlayerIds(currentState.map).size > 1 &&
             playerEliminatedDialog == null &&
+            pendingKillMove == null &&
+            killTradeDialog == null &&
             acknowledgedTurnIndex != currentState.turnIndex
         ) {
             showPlayerTurnDialog = true
