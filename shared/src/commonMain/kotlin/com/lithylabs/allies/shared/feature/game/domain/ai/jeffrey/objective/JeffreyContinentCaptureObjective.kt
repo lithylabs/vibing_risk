@@ -126,7 +126,7 @@ class JeffreyContinentCaptureObjective(
             val defender = session.context.countryStates[step.defenderCountry] ?: return@firstOrNull false
             attacker.ownerId == session.memory.playerId &&
                 defender.ownerId != session.memory.playerId &&
-                attacker.troopCount > 1
+                attacker.troopCount >= defender.troopCount * CAPTURE_ATTACK_TROOP_MULTIPLIER
         }
     }
 
@@ -146,6 +146,10 @@ class JeffreyContinentCaptureObjective(
             val country = session.context.countryStates[countryId] ?: return@sumOf 0
             if (country.ownerId == session.memory.playerId) country.troopCount else 0
         }
+
+    private companion object {
+        const val CAPTURE_ATTACK_TROOP_MULTIPLIER = 3
+    }
 }
 
 data class JeffreyContinentCapturePlan(

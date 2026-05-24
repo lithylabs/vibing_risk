@@ -6,6 +6,10 @@ interface AiSession {
     val memory: AiMemory
     val phase: TurnPhase
 
+    fun restoreMemory(inputMemory: AiMemory) {
+        memory.lastKnownActionIndex = inputMemory.lastKnownActionIndex
+    }
+
     /**
      * Updates cheap turn facts that objectives need between strategic analysis windows.
      */
@@ -15,6 +19,8 @@ interface AiSession {
     ) {
         action?.let { appliedAction -> memory.lastKnownActionIndex = appliedAction.actionIndex }
     }
+
+    fun seedActionHistory(actionHistory: List<GameAction>) = Unit
 
     /**
      * Creates the action to use when no objective can act from the current session.

@@ -17,11 +17,12 @@ import kotlin.random.*
 class GamePlayService(
     private val gameStore: GameStore,
     private val mapConfigForGame: (String) -> MapConfig,
+    private val aiMemoryStore: AiMemoryStore = InMemoryAiMemoryStore(),
     private val aiForController: (PlayerController, AiConfig) -> Ai? = { controller, config ->
         controller.createAi(config)
     },
     private val fallbackAiFactory: (AiConfig) -> Ai = RandomAi::create,
-    private val debugStopOnAiFailure: Boolean = false,
+    private val debugStopOnAiFailure: Boolean = true,
 ) {
     /**
      * Applies and persists a submitted action, then optionally persists AI follow-up actions.
@@ -282,7 +283,14 @@ class GamePlayService(
             latestAction = applied.action
         }
 
-        ai.exportMemory()
+        val memory = ai.exportMemory()
+        if (memory != null) {
+            aiMemoryStore.saveMemory(
+                gameId = gameId,
+                playerId = playerId,
+                memory = memory,
+            )
+        }
         return AiPlayResult(
             currentGameState = updatedGameState,
             previousAction = latestAction,
@@ -374,7 +382,10 @@ class GamePlayService(
         val seed = AiSeed(
             gameState = gameState,
             lastAction = previousAction,
-            memory = null,
+            memory = aiMemoryStore.getMemory(
+                gameId = gameId,
+                playerId = gameState.currentPlayerId,
+            ),
             actionHistory = requestedHistory,
         )
         ai.seed(seed)

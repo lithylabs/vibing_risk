@@ -7,6 +7,7 @@ val JeffreyObjectiveRanking = ObjectiveRanking(
     mapOf(
         JeffreyTradeCardsObjective::class to 100,
         JeffreyKillPlayerObjective::class to 90,
+        JeffreyEnemyObjective::class to 85,
         JeffreyContinentCaptureObjective::class to 80,
         JeffreyContinentCardObjective::class to 70,
         JeffreyGetCardObjective::class to 60,

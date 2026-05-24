@@ -15,6 +15,7 @@ class JeffreyAiContext(
     var attackActionsThisTurn: Int = 0,
     val countryStates: MutableMap<String, CountryState> = mutableMapOf(),
     val adjacentCountryIdsByCountry: MutableMap<String, Set<String>> = mutableMapOf(),
+    val recentActions: MutableList<GameAction> = mutableListOf(),
     val ownedCountriesByPlayer: MutableMap<String, MutableList<String>> = mutableMapOf(),
     val legalAttacks: MutableList<AiLegalAttack> = mutableListOf(),
     val continentClaims: MutableList<JeffreyContinentClaim> = mutableListOf(),
@@ -23,6 +24,7 @@ class JeffreyAiContext(
     val killPathsByStartCountry: MutableMap<String, MutableList<JeffreyKillPath>> = mutableMapOf(),
     var pickedKillPath: JeffreyKillPath? = null,
     var pickedKillCandidate: JeffreyKillCandidate? = null,
+    var pickedEnemy: JeffreyEnemyPick? = null,
 )
 
 data class AiLegalAttack(
@@ -51,6 +53,14 @@ data class JeffreyKillCandidate(
     val coveredCountryIds: Set<String>,
 )
 
+data class JeffreyEnemyPick(
+    val playerId: String,
+    val reason: String,
+    val targetContinentId: String? = null,
+    val sourceCountryId: String? = null,
+    val targetCountryId: String? = null,
+)
+
 class JeffreyKillPath(
     val startCountryId: String,
     private val previousPath: JeffreyKillPath?,
@@ -58,16 +68,6 @@ class JeffreyKillPath(
 ) {
     val totalCost: Int
         get() = attackedCountry.aggregateCost
-
-    val currentCountryId: String
-        get() = attackedCountry.countryId
-
-    val attackedCountryIdsKey: String by lazy {
-        attackedCountries
-            .map(AttackedCountry::countryId)
-            .sorted()
-            .joinToString(",")
-    }
 
     val killedPlayerIds: Set<String> by lazy {
         val killedPlayerIds = previousPath?.killedPlayerIds?.toMutableSet() ?: mutableSetOf()

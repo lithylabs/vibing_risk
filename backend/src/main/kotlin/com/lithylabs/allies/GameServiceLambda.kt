@@ -9,6 +9,7 @@ class GameServiceLambda(
         playerStore = DynamoPlayerStore(),
         gameStore = DynamoGameStore(),
         gameSetupStore = DynamoGameSetupStore(),
+        aiMemoryStore = DynamoAiMemoryStore(),
     ),
 ) : RequestHandler<APIGatewayProxyRequestEvent, APIGatewayProxyResponseEvent> {
     override fun handleRequest(

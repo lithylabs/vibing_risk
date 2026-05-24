@@ -33,10 +33,11 @@ open class RuleAi<Session: AiSession>(
 
     override fun seed(input: AiSeed) {
         input.memory?.let { memory ->
-            session.memory.lastKnownActionIndex = memory.lastKnownActionIndex
+            session.restoreMemory(memory)
         }
         input.actionHistory.maxOfOrNull(GameAction::actionIndex)
             ?.let { actionIndex -> session.memory.lastKnownActionIndex = actionIndex }
+        session.seedActionHistory(input.actionHistory)
         val seedActionIndex = (input.gameState.nextActionIndex - 1).coerceAtLeast(0)
         val seedAction = input.lastAction ?: GameAction.StartGame(
             actionIndex = seedActionIndex,

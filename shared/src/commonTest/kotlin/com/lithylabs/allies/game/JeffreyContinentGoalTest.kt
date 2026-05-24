@@ -315,6 +315,31 @@ class JeffreyContinentGoalTest {
     }
 
     @Test
+    fun `continent capture waits when next country does not have triple attacker troops`() {
+        val session = continentCaptureSession(
+            phase = TurnPhase.Attack,
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 5),
+                "b" to CountryState(ownerId = "0", troopCount = 4),
+                "c" to CountryState(ownerId = "1", troopCount = 2),
+                "d" to CountryState(ownerId = "2", troopCount = 1),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "a" to setOf("c"),
+                "b" to setOf("d"),
+                "c" to setOf("a", "d"),
+                "d" to setOf("b", "c"),
+            ),
+        )
+        val objective = JeffreyContinentGoal.createObjectives(session)
+            .filterIsInstance<JeffreyContinentCaptureObjective>()
+            .single()
+
+        assertEquals(AiObjectiveStatus.NoAction, objective.processLastMove(session, null))
+        assertNull(objective.createAttackAction(session, Random(1)))
+    }
+
+    @Test
     fun `continent capture stops when current troops drop below fixed initial cutoff`() {
         val session = continentCaptureSession(
             phase = TurnPhase.Attack,

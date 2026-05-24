@@ -10,6 +10,18 @@ class JeffreyAiSession(
     override val phase: TurnPhase
         get() = context.phase
 
+    override fun restoreMemory(inputMemory: AiMemory) {
+        super.restoreMemory(inputMemory)
+        if (inputMemory is JeffreyMemory) {
+            memory.enemyPlayerId = inputMemory.enemyPlayerId
+        }
+    }
+
+    override fun seedActionHistory(actionHistory: List<GameAction>) {
+        context.recentActions.clear()
+        context.recentActions.addAll(actionHistory)
+    }
+
     override fun syncTurnState(
         gameState: GameState,
         action: GameAction?,

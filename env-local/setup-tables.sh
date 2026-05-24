@@ -17,6 +17,7 @@ PLAYER_TABLE_NAME="${PLAYER_TABLE_NAME:-VrPlayerTable}"
 GAME_TABLE_NAME="${GAME_TABLE_NAME:-VrGameTable}"
 GAME_ACTION_TABLE_NAME="${GAME_ACTION_TABLE_NAME:-VrGameActionTable}"
 GAME_SETUP_TABLE_NAME="${GAME_SETUP_TABLE_NAME:-VrGameSetupTable}"
+AI_MEMORY_TABLE_NAME="${AI_MEMORY_TABLE_NAME:-VrAiMemoryTable}"
 ENDPOINT_URL="${DYNAMODB_ENDPOINT:-http://localhost:8000}"
 AWS_REGION="${AWS_REGION:-us-west-2}"
 export AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-local}"
@@ -180,7 +181,46 @@ create_game_setup_table() {
   echo "Created table $GAME_SETUP_TABLE_NAME at $ENDPOINT_URL."
 }
 
+create_ai_memory_table() {
+  if [[ "$DELETE_EXISTING" != "true" ]] && aws dynamodb describe-table \
+    --table-name "$AI_MEMORY_TABLE_NAME" \
+    --endpoint-url "$ENDPOINT_URL" \
+    --region "$AWS_REGION" >/dev/null 2>&1; then
+    echo "Table $AI_MEMORY_TABLE_NAME already exists."
+    return
+  fi
+
+  delete_table_if_exists "$AI_MEMORY_TABLE_NAME"
+
+  aws dynamodb create-table \
+    --table-name "$AI_MEMORY_TABLE_NAME" \
+    --billing-mode PAY_PER_REQUEST \
+    --attribute-definitions \
+      AttributeName=memoryId,AttributeType=S \
+      AttributeName=gameId,AttributeType=S \
+      AttributeName=playerId,AttributeType=S \
+    --key-schema \
+      AttributeName=memoryId,KeyType=HASH \
+    --global-secondary-indexes '[
+      {
+        "IndexName": "gamePlayerIndex",
+        "KeySchema": [
+          { "AttributeName": "gameId", "KeyType": "HASH" },
+          { "AttributeName": "playerId", "KeyType": "RANGE" }
+        ],
+        "Projection": {
+          "ProjectionType": "ALL"
+        }
+      }
+    ]' \
+    --endpoint-url "$ENDPOINT_URL" \
+    --region "$AWS_REGION"
+
+  echo "Created table $AI_MEMORY_TABLE_NAME at $ENDPOINT_URL."
+}
+
 create_player_table
 create_game_table
 create_game_action_table
 create_game_setup_table
+create_ai_memory_table

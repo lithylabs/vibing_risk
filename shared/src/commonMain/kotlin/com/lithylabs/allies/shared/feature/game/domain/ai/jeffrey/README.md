@@ -103,6 +103,7 @@ Current fields:
 - `lastKnownActionIndex`: where the next AI construction should resume history
   analysis.
 - `playerId`: the player this AI controls.
+- `enemyPlayerId`: the remembered enemy player selected by the enemy goal.
 
 Memory should not become a generic map of facts. Each long-term fact should be
 named directly when it becomes useful.
@@ -126,6 +127,7 @@ Current context fields:
 - `killPathsByStartCountry`
 - `pickedKillPath`
 - `pickedKillCandidate`
+- `pickedEnemy`
 
 Context holds facts, not reusable services. Helpers such as `MapHelper` are
 created by analyzers from the current `GameState` and `MapConfig` so they do not
@@ -143,7 +145,8 @@ become stale.
 6. `JeffreyGetCardGoal`
 7. `JeffreyDraftRandomlyGoal`
 8. `JeffreyKillGoal`
-9. `JeffreyAttackRandomlyGoal`
+9. `JeffreyEnemyGoal`
+10. `JeffreyAttackRandomlyGoal`
 
 They provide these default fortify skills:
 
@@ -181,6 +184,13 @@ example, goal skills can rely on common facts collected by
 
 - kill paths grouped by starting country
 - picked affordable kill path
+
+`JeffreyEnemyGoal` owns enemy selection:
+
+- remembered enemy player
+- player who broke a complete Jeffrey continent
+- enemy with a breakable continent when that enemy cannot counter-break a
+  Jeffrey continent from within two countries
 
 `JeffreyTradeCardsGoal` is currently only a goal. It uses card facts collected
 by `JeffreyBasicAnalyzer`.
@@ -339,7 +349,6 @@ data class with copied lists. It stores:
 - current attacked country
 - previous path reference
 - `totalCost`
-- `currentCountryId`
 - killed player ids
 - attacked countries
 

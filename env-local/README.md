@@ -28,6 +28,7 @@ This currently creates:
 - `VrGameTable`
 - `VrGameActionTable`
 - `VrGameSetupTable`
+- `VrAiMemoryTable`
 
 The script supplies local dummy AWS credentials for DynamoDB Local, so AWS login is not required.
 
@@ -46,6 +47,7 @@ This script sets local defaults for:
 - `GAME_TABLE_NAME=VrGameTable`
 - `GAME_ACTION_TABLE_NAME=VrGameActionTable`
 - `GAME_SETUP_TABLE_NAME=VrGameSetupTable`
+- `AI_MEMORY_TABLE_NAME=VrAiMemoryTable`
 - `AWS_REGION=us-west-2`
 
 To start SAM with a debugger attached, set:

@@ -59,6 +59,7 @@ enum class ErrorCode(
     GAME_TABLE_MISSING(Server, "GAME_TABLE_NAME must be configured."),
     GAME_ACTION_TABLE_MISSING(Server, "GAME_ACTION_TABLE_NAME must be configured."),
     GAME_SETUP_TABLE_MISSING(Server, "GAME_SETUP_TABLE_NAME must be configured."),
+    AI_MEMORY_TABLE_MISSING(Server, "AI_MEMORY_TABLE_NAME must be configured."),
     PLAYER_TABLE_MISSING(Server, "PLAYER_TABLE_NAME must be configured."),
     INTERNAL_SERVER_ERROR(Server, "Request failed.");
 

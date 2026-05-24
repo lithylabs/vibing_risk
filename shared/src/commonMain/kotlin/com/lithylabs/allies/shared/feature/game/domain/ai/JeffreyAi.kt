@@ -38,6 +38,7 @@ class JeffreyAi(
             JeffreyGetCardGoal,
             JeffreyDraftRandomlyGoal,
             JeffreyKillGoal,
+            JeffreyEnemyGoal,
             // JeffreyAttackRandomlyGoal,
         )
         private val defaultFortifySkills: List<AiSkill<JeffreyAiSession>> = listOf(

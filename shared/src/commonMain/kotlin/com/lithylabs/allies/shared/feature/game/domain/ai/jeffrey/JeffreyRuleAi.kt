@@ -24,6 +24,7 @@ class JeffreyRuleAi(
         JeffreyGetCardGoal,
         JeffreyDraftRandomlyGoal,
         JeffreyKillGoal,
+        JeffreyEnemyGoal,
         JeffreyAttackRandomlyGoal,
     ),
     fortifySkills: List<AiSkill<JeffreyAiSession>> = listOf(

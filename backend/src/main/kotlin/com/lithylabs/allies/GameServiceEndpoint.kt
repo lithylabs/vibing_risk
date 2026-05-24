@@ -22,6 +22,7 @@ class GameServiceEndpoint(
         playerStore = DynamoPlayerStore(),
         gameStore = DynamoGameStore(),
         gameSetupStore = DynamoGameSetupStore(),
+        aiMemoryStore = DynamoAiMemoryStore(),
     ),
     private val logger: GameRequestLogger,
     private val nowMillis: () -> Long = { System.currentTimeMillis() },

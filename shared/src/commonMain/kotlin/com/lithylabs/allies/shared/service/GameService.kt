@@ -22,6 +22,7 @@ class GameService(
     private val playerStore: PlayerStore,
     private val gameStore: GameStore,
     private val gameSetupStore: GameSetupStore,
+    private val aiMemoryStore: AiMemoryStore = InMemoryAiMemoryStore(),
 ) {
     private val loginMgr = LoginMgr(
         playerStore = playerStore,
@@ -39,6 +40,7 @@ class GameService(
     private val gamePlayService = GamePlayService(
         gameStore = gameStore,
         mapConfigForGame = { DefaultMapConfig.value },
+        aiMemoryStore = aiMemoryStore,
     )
 
     /**
