@@ -396,6 +396,21 @@ act yet. The action-producing kill behavior is still future work.
 - count troops owned by a player in a country set
 - determine whether all countries in a set are owned by a player
 
+`ai.rule.helper.path` contains newer reusable attack planning helpers:
+
+- `AttackPathFinder` finds cheapest linear paths to target countries using
+  blocked owners, blocked countries, maximum depth, capture cost, and drafted
+  troop cost rules.
+- `AttackForestBuilder` builds a source-to-target attack forest by repeatedly
+  selecting and merging candidate paths. It returns partial forests with
+  `unreachableCountryIds` so goals can still reason about useful partial
+  attacks.
+- `AttackTarget` is the readable tree node: a source owns the targets it should
+  attack next.
+
+These helpers are generic and are not Jeffrey-specific. They are available for
+future kill, continent-capture, break-continent, and counterattack planning.
+
 `KillPathCreator` handles path creation:
 
 - receives starting countries with per-start maximum path costs

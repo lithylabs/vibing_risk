@@ -111,6 +111,27 @@ instead of every objective repeating a `when (phase)` block.
 Default phase actions return `null`. Objectives override only the phases they
 can use.
 
+## Path Planning Helpers
+
+Reusable attack path helpers live in `ai.rule.helper.path`. They are intended
+for goals that need to reason about projected attack routes without coupling to
+one AI personality.
+
+`AttackPathFinder` finds cheapest linear attack paths from candidate sources to
+requested target countries. It applies path rules such as blocked owners,
+blocked countries, maximum depth, and capture cost. When a source includes draft
+troops, the finder only applies the draft troop multiplier to the portion of the
+path that actually needs drafted capacity.
+
+`AttackForestBuilder` repeatedly uses `AttackPathFinder` to build a readable
+source-to-target forest. It starts from the largest available root, merges each
+selected path into the forest, and reports `unreachableCountryIds` when only a
+partial plan is possible.
+
+The path package is currently a reusable planning layer. Existing Jeffrey kill
+path behavior still uses its older Jeffrey-specific helper until that behavior
+is migrated deliberately.
+
 ## GetCard Example
 
 Turn start creates:
