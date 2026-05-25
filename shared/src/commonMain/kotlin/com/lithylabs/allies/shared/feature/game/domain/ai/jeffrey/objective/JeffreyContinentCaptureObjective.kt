@@ -3,9 +3,26 @@ package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.objective
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.rule.helper.path.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.random.*
 
+/**
+ * Captures a selected continent one ranked attack at a time.
+ *
+ * The plan stores one [AttackForest] built from all Jeffrey-owned countries on the board toward
+ * the unowned countries in the selected continent. The forest is a ranking tool, not a commitment
+ * to complete the continent. During draft and attack, the objective scans the stored forest's
+ * cheapest execution order and uses the first live target that passes the phase rules.
+ *
+ * Draft is only used to make the cheapest currently reachable target pass the 90% combat
+ * probability check. If the target already has 90% odds, capture skips draft so the turn can move
+ * directly to attack. During attack, a target is valid when the attacker and defender are still
+ * adjacent enemies, Jeffrey's owned troops inside the continent exceed the defender troops by at
+ * least ten, and the full-battle odds are at least 90%.
+ */
 class JeffreyContinentCaptureObjective(
     private val plan: JeffreyContinentCapturePlan?,
     unavailableReason: String,
@@ -13,17 +30,19 @@ class JeffreyContinentCaptureObjective(
     override val goal: AiGoal<JeffreyAiSession> = JeffreyContinentGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
     override var statusReason: String? = plan?.let { plan ->
-        "continent=${plan.continentId}, start=${plan.startCountry}, myTroops=${plan.startMyTroops}, opponentTroops=${plan.startOpponentTroops}, stopBelow=${plan.stopMyTroopCutoff}, needsCards=${plan.needsCards}"
+        "continent=${plan.continentId}, roots=${plan.rootCountryIds.size}, targets=${plan.unownedContinentCountryIds.size}, ownedContinentTroops=${plan.startOwnedContinentTroops}"
     } ?: unavailableReason
 
     override fun commentReason(session: JeffreyAiSession): String =
         plan?.let { plan ->
-            "start=${plan.startCountry}, steps=${plan.steps.size}, myTroops=${currentMyTroopsInside(session, plan)}, stopBelow=${plan.stopMyTroopCutoff}, needsCards=${plan.needsCards}"
+            "roots=${plan.rootCountryIds.size}, targets=${currentUnownedContinentCountryIds(session, plan).size}, ownedContinentTroops=${currentOwnedContinentTroops(session, plan)}"
         } ?: statusReason.orEmpty()
 
     override fun commentDecision(session: JeffreyAiSession): String? =
-        nextAttackStep(session)?.let { step -> "${step.attackerCountry} -> ${step.defenderCountry}" }
-            ?: plan?.startCountry
+        plan?.let { plan ->
+            nextAttackTarget(session, plan)?.let { target -> "${target.attackCountryId} -> ${target.countryId}" }
+                ?: nextDraftTarget(session, plan)?.let { target -> "${target.attackCountryId} -> ${target.countryId}" }
+        }
 
     override fun processLastMove(
         session: JeffreyAiSession,
@@ -35,30 +54,26 @@ class JeffreyContinentCaptureObjective(
             statusReason = "continent captured"
             return AiObjectiveStatus.Success
         }
-        val myTroops = currentMyTroopsInside(session, plan)
-        if (myTroops < plan.stopMyTroopCutoff) {
-            statusReason = "continent capture stopped, myTroops=$myTroops below ${plan.stopMyTroopCutoff}"
-            return AiObjectiveStatus.NoAction
-        }
         return when (session.context.phase) {
             TurnPhase.Draft -> when {
-                session.context.draftTroopsRemaining > 0 && canDraft(session, plan) -> AiObjectiveStatus.Active
-                plan.needsCards && session.context.cardResourceGain > 0 -> {
-                    statusReason = "needs card trade"
-                    AiObjectiveStatus.NoAction
-                }
+                nextDraftTarget(session, plan) != null -> AiObjectiveStatus.Active
                 session.context.draftTroopsRemaining <= 0 -> {
                     statusReason = "draft complete"
                     AiObjectiveStatus.Success
                 }
-                else -> AiObjectiveStatus.NoAction
+                else -> {
+                    statusReason = "capture does not need draft"
+                    AiObjectiveStatus.Success
+                }
             }
-            TurnPhase.Attack ->
-                if (nextAttackStep(session) != null) {
+            TurnPhase.Attack -> {
+                if (nextAttackTarget(session, plan) != null) {
                     AiObjectiveStatus.Active
                 } else {
+                    statusReason = "no valid continent capture attack"
                     AiObjectiveStatus.NoAction
                 }
+            }
             TurnPhase.Fortify -> AiObjectiveStatus.NoAction
         }
     }
@@ -68,20 +83,14 @@ class JeffreyContinentCaptureObjective(
         random: Random,
     ): GameAction? {
         val plan = plan ?: return null
-        if (isBelowStopCutoff(session, plan)) {
-            return null
-        }
-        val draftTroops = session.context.draftTroopsRemaining
-        return if (draftTroops > 0 && canDraft(session, plan)) {
-            GameAction.AdjustDraftTroops(
-                actionIndex = session.context.nextActionIndex,
-                country = plan.startCountry,
-                numberTroops = draftTroops,
-                playerId = session.memory.playerId,
-            )
-        } else {
-            null
-        }
+        val target = nextDraftTarget(session, plan) ?: return null
+        val attackCountryId = target.attackCountryId ?: return null
+        return GameAction.AdjustDraftTroops(
+            actionIndex = session.context.nextActionIndex,
+            country = attackCountryId,
+            numberTroops = session.context.draftTroopsRemaining,
+            playerId = session.memory.playerId,
+        )
     }
 
     override fun createAttackAction(
@@ -89,81 +98,139 @@ class JeffreyContinentCaptureObjective(
         random: Random,
     ): GameAction? {
         val plan = plan ?: return null
-        if (isBelowStopCutoff(session, plan)) {
-            return null
-        }
-        val step = nextAttackStep(session) ?: return null
+        val target = nextAttackTarget(session, plan) ?: return null
+        val attackCountryId = target.attackCountryId ?: return null
         return GameAction.AttackCountry(
             actionIndex = session.context.nextActionIndex,
-            attackerCountry = step.attackerCountry,
-            defenderCountry = step.defenderCountry,
+            attackerCountry = attackCountryId,
+            defenderCountry = target.countryId,
             playerId = session.memory.playerId,
         )
     }
 
-    private fun canDraft(
+    private fun nextDraftTarget(
         session: JeffreyAiSession,
         plan: JeffreyContinentCapturePlan,
-    ): Boolean {
-        val startCountry = session.context.countryStates[plan.startCountry] ?: return false
-        return session.context.phase == TurnPhase.Draft &&
-            startCountry.ownerId == session.memory.playerId
+    ): AttackTarget? {
+        if (session.context.phase != TurnPhase.Draft || session.context.draftTroopsRemaining <= 0) {
+            return null
+        }
+        return plan.forest.executionTargets().firstOrNull { target ->
+            val attack = currentAttack(session, target) ?: return@firstOrNull false
+            hasContinentCushion(session, plan, attack.defender.troopCount) &&
+                attack.winProbability < MIN_CAPTURE_WIN_PROBABILITY &&
+                winProbability(
+                    attackerTroops = attack.attacker.troopCount + session.context.draftTroopsRemaining,
+                    defenderTroops = attack.defender.troopCount,
+                ) >= MIN_CAPTURE_WIN_PROBABILITY
+        }
     }
 
-    private fun isBelowStopCutoff(
+    private fun nextAttackTarget(
         session: JeffreyAiSession,
         plan: JeffreyContinentCapturePlan,
-    ): Boolean =
-        currentMyTroopsInside(session, plan) < plan.stopMyTroopCutoff
-
-    private fun nextAttackStep(session: JeffreyAiSession): JeffreyContinentCaptureStep? {
-        val plan = plan ?: return null
+    ): AttackTarget? {
         if (session.context.phase != TurnPhase.Attack) {
             return null
         }
-        return plan.steps.firstOrNull { step ->
-            val attacker = session.context.countryStates[step.attackerCountry] ?: return@firstOrNull false
-            val defender = session.context.countryStates[step.defenderCountry] ?: return@firstOrNull false
-            attacker.ownerId == session.memory.playerId &&
-                defender.ownerId != session.memory.playerId &&
-                attacker.troopCount >= defender.troopCount * CAPTURE_ATTACK_TROOP_MULTIPLIER
+        return plan.forest.executionTargets().firstOrNull { target ->
+            val attack = currentAttack(session, target) ?: return@firstOrNull false
+            hasContinentCushion(session, plan, attack.defender.troopCount) &&
+                attack.winProbability >= MIN_CAPTURE_WIN_PROBABILITY
         }
     }
+
+    private fun currentAttack(
+        session: JeffreyAiSession,
+        target: AttackTarget,
+    ): CurrentContinentCaptureAttack? {
+        val attackCountryId = target.attackCountryId ?: return null
+        val attacker = session.context.countryStates[attackCountryId] ?: return null
+        val defender = session.context.countryStates[target.countryId] ?: return null
+        if (
+            attacker.ownerId != session.memory.playerId ||
+            defender.ownerId == session.memory.playerId ||
+            target.countryId !in session.context.adjacentCountryIdsByCountry[attackCountryId].orEmpty() ||
+            attacker.troopCount <= 1 ||
+            defender.troopCount <= 0
+        ) {
+            return null
+        }
+        return CurrentContinentCaptureAttack(
+            attacker = attacker,
+            defender = defender,
+            winProbability = winProbability(
+                attackerTroops = attacker.troopCount,
+                defenderTroops = defender.troopCount,
+            ),
+        )
+    }
+
+    private fun winProbability(
+        attackerTroops: Int,
+        defenderTroops: Int,
+    ): Double {
+        val availableAttackers = attackerTroops - 1
+        return if (availableAttackers > 0 && defenderTroops > 0) {
+            CombatHandler.getOdds(
+                attackerTotal = availableAttackers,
+                defenderTotal = defenderTroops,
+            ).percentWin / 100.0
+        } else {
+            0.0
+        }
+    }
+
+    private fun hasContinentCushion(
+        session: JeffreyAiSession,
+        plan: JeffreyContinentCapturePlan,
+        defenderTroops: Int,
+    ): Boolean =
+        currentOwnedContinentTroops(session, plan) - defenderTroops >= MIN_CONTINENT_TROOP_CUSHION
 
     private fun allContinentCountriesOwned(
         session: JeffreyAiSession,
         plan: JeffreyContinentCapturePlan,
     ): Boolean =
-        plan.continentCountryIds.all { countryId ->
+        plan.allContinentCountryIds.all { countryId ->
             session.context.countryStates[countryId]?.ownerId == session.memory.playerId
         }
 
-    private fun currentMyTroopsInside(
+    private fun currentOwnedContinentTroops(
         session: JeffreyAiSession,
         plan: JeffreyContinentCapturePlan,
     ): Int =
-        plan.continentCountryIds.sumOf { countryId ->
+        plan.allContinentCountryIds.sumOf { countryId ->
             val country = session.context.countryStates[countryId] ?: return@sumOf 0
             if (country.ownerId == session.memory.playerId) country.troopCount else 0
         }
 
+    private fun currentUnownedContinentCountryIds(
+        session: JeffreyAiSession,
+        plan: JeffreyContinentCapturePlan,
+    ): Set<String> =
+        plan.allContinentCountryIds
+            .filter { countryId -> session.context.countryStates[countryId]?.ownerId != session.memory.playerId }
+            .toSet()
+
     private companion object {
-        const val CAPTURE_ATTACK_TROOP_MULTIPLIER = 3
+        const val MIN_CAPTURE_WIN_PROBABILITY = 0.90
+        const val MIN_CONTINENT_TROOP_CUSHION = 10
     }
 }
 
-data class JeffreyContinentCapturePlan(
-    val continentId: String,
-    val continentCountryIds: Set<String>,
-    val startCountry: String,
-    val steps: List<JeffreyContinentCaptureStep>,
-    val startMyTroops: Int,
-    val startOpponentTroops: Int,
-    val stopMyTroopCutoff: Double,
-    val needsCards: Boolean = false,
+private data class CurrentContinentCaptureAttack(
+    val attacker: CountryState,
+    val defender: CountryState,
+    val winProbability: Double,
 )
 
-data class JeffreyContinentCaptureStep(
-    val attackerCountry: String,
-    val defenderCountry: String,
+data class JeffreyContinentCapturePlan(
+    val continentId: String,
+    val allContinentCountryIds: Set<String>,
+    val ownedContinentCountryIds: Set<String>,
+    val unownedContinentCountryIds: Set<String>,
+    val rootCountryIds: Set<String>,
+    val forest: AttackForest,
+    val startOwnedContinentTroops: Int,
 )

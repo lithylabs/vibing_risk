@@ -322,16 +322,21 @@ Claim strength is 0 to 100.
 When a continent claim has been selected, the draft objective places draft
 resources on the strongest owned country in that continent.
 
-`JeffreyContinentGoal` also creates a continent capture objective when Jeffrey's
-troops inside the picked continent are at least 2.5x the opponent troops inside
-that continent. The capture objective calculates its stop cutoff at creation
-time as 1.5x the starting opponent troops in the continent. It drafts toward the
-largest owned country in the continent, then uses `AttackForestBuilder` to plan
-a path to the needed continent countries. The path may capture outside
-connector countries if that is the cheapest route. If the full continent cannot
-be captured, the goal may plan a one-country partial capture when the selected
-path has 3x troop coverage. It attacks along the selected path while the current
-friendly troop count remains above the fixed cutoff.
+`JeffreyContinentGoal` also creates a continent capture objective whenever a
+continent is selected. The capture objective builds one `AttackForest` from all
+Jeffrey-owned countries on the board toward the unowned countries in the picked
+continent. The forest is used only to rank attacks by cheapest path order; it is
+not a requirement to prove that the whole continent can be captured. Outside
+connector countries can appear naturally in the forest when they are part of the
+cheapest path toward a continent target.
+
+During draft, continent capture scans the forest order and drafts only when the
+draft would make the cheapest reachable attack reach 90% full-battle win odds.
+If the cheapest reachable attack is already at 90%, capture skips draft. During
+attack, it keeps scanning the stored forest order and attacks the first live
+target where Jeffrey still owns the attacker, the defender is still an enemy,
+the countries are adjacent, Jeffrey-owned troops inside the continent minus the
+defender's troops is at least 10, and the full-battle win odds are at least 90%.
 
 `JeffreyFortifyGoal` is part of the post-combat skill list and creates the
 fortify objective from the existing picked continent claim.

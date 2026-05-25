@@ -392,22 +392,21 @@ class JeffreyContinentGoalTest {
     }
 
     @Test
-    fun `continent capture drafts to largest owned country when start ratio qualifies`() {
+    fun `continent capture drafts only when draft makes cheapest attack reach probability`() {
         val session = continentCaptureSession(
             phase = TurnPhase.Draft,
-            draftTroopsRemaining = 4,
+            draftTroopsRemaining = 2,
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = "0", troopCount = 8),
-                "b" to CountryState(ownerId = "0", troopCount = 3),
-                "c" to CountryState(ownerId = "1", troopCount = 2),
-                "d" to CountryState(ownerId = "2", troopCount = 2),
+                "inside" to CountryState(ownerId = "0", troopCount = 12),
+                "source" to CountryState(ownerId = "0", troopCount = 3),
+                "target" to CountryState(ownerId = "1", troopCount = 1),
             ),
             adjacentCountryIdsByCountry = mapOf(
-                "a" to setOf("c"),
-                "b" to setOf("d"),
-                "c" to setOf("a", "d"),
-                "d" to setOf("b", "c"),
+                "inside" to emptySet(),
+                "source" to setOf("target"),
+                "target" to setOf("source"),
             ),
+            pickedContinentCountryIds = setOf("inside", "target"),
         )
         val objective = JeffreyContinentGoal.createObjectives(session)
             .filterIsInstance<JeffreyContinentCaptureObjective>()
@@ -417,26 +416,25 @@ class JeffreyContinentGoalTest {
         val action = objective.createDraftAction(session, Random(1))
 
         assertTrue(action is GameAction.AdjustDraftTroops)
-        assertEquals("a", action.country)
-        assertEquals(4, action.numberTroops)
+        assertEquals("source", action.country)
+        assertEquals(2, action.numberTroops)
     }
 
     @Test
-    fun `continent capture attacks along planned path from largest owned country`() {
+    fun `continent capture attacks cheapest valid forest target`() {
         val session = continentCaptureSession(
             phase = TurnPhase.Attack,
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = "0", troopCount = 8),
-                "b" to CountryState(ownerId = "0", troopCount = 3),
-                "c" to CountryState(ownerId = "1", troopCount = 2),
-                "d" to CountryState(ownerId = "2", troopCount = 2),
+                "inside" to CountryState(ownerId = "0", troopCount = 12),
+                "source" to CountryState(ownerId = "0", troopCount = 5),
+                "target" to CountryState(ownerId = "1", troopCount = 1),
             ),
             adjacentCountryIdsByCountry = mapOf(
-                "a" to setOf("c"),
-                "b" to setOf("d"),
-                "c" to setOf("a", "d"),
-                "d" to setOf("b", "c"),
+                "inside" to emptySet(),
+                "source" to setOf("target"),
+                "target" to setOf("source"),
             ),
+            pickedContinentCountryIds = setOf("inside", "target"),
         )
         val objective = JeffreyContinentGoal.createObjectives(session)
             .filterIsInstance<JeffreyContinentCaptureObjective>()
@@ -446,8 +444,8 @@ class JeffreyContinentGoalTest {
         val action = objective.createAttackAction(session, Random(1))
 
         assertTrue(action is GameAction.AttackCountry)
-        assertEquals("a", action.attackerCountry)
-        assertEquals("c", action.defenderCountry)
+        assertEquals("source", action.attackerCountry)
+        assertEquals("target", action.defenderCountry)
     }
 
     @Test
@@ -481,12 +479,12 @@ class JeffreyContinentGoalTest {
     }
 
     @Test
-    fun `continent capture partially captures one continent country when full capture is unreachable`() {
+    fun `continent capture can attack one target without complete capture path`() {
         val session = continentCaptureSession(
             phase = TurnPhase.Attack,
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = "0", troopCount = 10),
-                "c" to CountryState(ownerId = "1", troopCount = 2),
+                "a" to CountryState(ownerId = "0", troopCount = 12),
+                "c" to CountryState(ownerId = "1", troopCount = 1),
                 "d" to CountryState(ownerId = "2", troopCount = 1),
                 "outsideBlocker" to CountryState(ownerId = "1", troopCount = 8),
             ),
@@ -511,21 +509,20 @@ class JeffreyContinentGoalTest {
     }
 
     @Test
-    fun `continent capture waits when next country does not have triple attacker troops`() {
+    fun `continent capture waits when next country does not have probability`() {
         val session = continentCaptureSession(
             phase = TurnPhase.Attack,
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = "0", troopCount = 5),
-                "b" to CountryState(ownerId = "0", troopCount = 4),
-                "c" to CountryState(ownerId = "1", troopCount = 2),
-                "d" to CountryState(ownerId = "2", troopCount = 1),
+                "a" to CountryState(ownerId = "0", troopCount = 12),
+                "source" to CountryState(ownerId = "0", troopCount = 2),
+                "c" to CountryState(ownerId = "1", troopCount = 1),
             ),
             adjacentCountryIdsByCountry = mapOf(
-                "a" to setOf("c"),
-                "b" to setOf("d"),
-                "c" to setOf("a", "d"),
-                "d" to setOf("b", "c"),
+                "a" to emptySet(),
+                "source" to setOf("c"),
+                "c" to setOf("source"),
             ),
+            pickedContinentCountryIds = setOf("a", "c"),
         )
         val objective = JeffreyContinentGoal.createObjectives(session)
             .filterIsInstance<JeffreyContinentCaptureObjective>()
@@ -536,37 +533,32 @@ class JeffreyContinentGoalTest {
     }
 
     @Test
-    fun `continent capture stops when current troops drop below fixed initial cutoff`() {
+    fun `continent capture waits when continent cushion is too low`() {
         val session = continentCaptureSession(
             phase = TurnPhase.Attack,
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = "0", troopCount = 8),
-                "b" to CountryState(ownerId = "0", troopCount = 3),
-                "c" to CountryState(ownerId = "1", troopCount = 2),
-                "d" to CountryState(ownerId = "2", troopCount = 2),
+                "a" to CountryState(ownerId = "0", troopCount = 10),
+                "source" to CountryState(ownerId = "0", troopCount = 8),
+                "c" to CountryState(ownerId = "1", troopCount = 1),
             ),
             adjacentCountryIdsByCountry = mapOf(
-                "a" to setOf("c"),
-                "b" to setOf("d"),
-                "c" to setOf("a", "d"),
-                "d" to setOf("b", "c"),
+                "a" to emptySet(),
+                "source" to setOf("c"),
+                "c" to setOf("source"),
             ),
+            pickedContinentCountryIds = setOf("a", "c"),
         )
         val objective = JeffreyContinentGoal.createObjectives(session)
             .filterIsInstance<JeffreyContinentCaptureObjective>()
             .single()
-        session.context.countryStates["a"] = CountryState(ownerId = "0", troopCount = 2)
-        session.context.countryStates["b"] = CountryState(ownerId = "0", troopCount = 3)
-        session.context.countryStates["c"] = CountryState(ownerId = "1", troopCount = 1)
-        session.context.countryStates["d"] = CountryState(ownerId = "2", troopCount = 1)
 
         assertEquals(AiObjectiveStatus.NoAction, objective.processLastMove(session, null))
-        assertEquals("continent capture stopped, myTroops=5 below 6.0", objective.statusReason)
+        assertEquals("no valid continent capture attack", objective.statusReason)
         assertNull(objective.createAttackAction(session, Random(1)))
     }
 
     @Test
-    fun `continent capture is unavailable below start ratio`() {
+    fun `continent capture is no action below cushion even when plan exists`() {
         val session = continentCaptureSession(
             phase = TurnPhase.Attack,
             countries = linkedMapOf(
@@ -587,47 +579,33 @@ class JeffreyContinentGoalTest {
             .single()
 
         assertEquals(AiObjectiveStatus.NoAction, objective.processLastMove(session, null))
-        assertEquals(
-            "continent capture requires 2.5x troops, myTroops=8, cardTroops=0, opponentTroops=4",
-            objective.statusReason,
-        )
+        assertEquals("no valid continent capture attack", objective.statusReason)
     }
 
     @Test
-    fun `continent capture marks needs cards when card trade would satisfy start ratio`() {
+    fun `continent capture skips draft when cheapest attack already has probability`() {
         val session = continentCaptureSession(
             phase = TurnPhase.Draft,
-            draftTroopsRemaining = 0,
-            cardResourceGain = 2,
+            draftTroopsRemaining = 3,
             countries = linkedMapOf(
-                "a" to CountryState(ownerId = "0", troopCount = 5),
-                "b" to CountryState(ownerId = "0", troopCount = 3),
-                "c" to CountryState(ownerId = "1", troopCount = 2),
-                "d" to CountryState(ownerId = "2", troopCount = 2),
+                "inside" to CountryState(ownerId = "0", troopCount = 12),
+                "source" to CountryState(ownerId = "0", troopCount = 5),
+                "target" to CountryState(ownerId = "1", troopCount = 1),
             ),
             adjacentCountryIdsByCountry = mapOf(
-                "a" to setOf("c"),
-                "b" to setOf("d"),
-                "c" to setOf("a", "d"),
-                "d" to setOf("b", "c"),
+                "inside" to emptySet(),
+                "source" to setOf("target"),
+                "target" to setOf("source"),
             ),
+            pickedContinentCountryIds = setOf("inside", "target"),
         )
         val objective = JeffreyContinentGoal.createObjectives(session)
             .filterIsInstance<JeffreyContinentCaptureObjective>()
             .single()
 
-        assertEquals(AiObjectiveStatus.NoAction, objective.processLastMove(session, null))
-        assertEquals("needs card trade", objective.statusReason)
-        assertTrue(objective.commentReason(session).contains("needsCards=true"))
-
-        session.context.cardResourceGain = 0
-        session.context.draftTroopsRemaining = 2
-
-        assertEquals(AiObjectiveStatus.Active, objective.processLastMove(session, null))
-        val action = objective.createDraftAction(session, Random(1))
-        assertTrue(action is GameAction.AdjustDraftTroops)
-        assertEquals("a", action.country)
-        assertEquals(2, action.numberTroops)
+        assertEquals(AiObjectiveStatus.Success, objective.processLastMove(session, null))
+        assertEquals("capture does not need draft", objective.statusReason)
+        assertNull(objective.createDraftAction(session, Random(1)))
     }
 
     @Test
