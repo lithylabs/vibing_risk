@@ -15,4 +15,10 @@ data class AttackForest(
      */
     fun executionTargets(): List<AttackTarget> =
         roots.flatMap(AttackTarget::executionTargets)
+
+    /**
+     * Planned targets in depth-first order, with smaller sibling branches before larger ones.
+     */
+    fun branchCostExecutionTargets(): List<AttackTarget> =
+        roots.flatMap(AttackTarget::branchCostExecutionTargets)
 }

@@ -1,5 +1,7 @@
 package com.lithylabs.allies.shared.feature.game.domain.ai.rule.helper.path
 
+import kotlin.math.*
+
 /**
  * Attack tree node. Roots have [attackCountryId] set to null; captured nodes record who attacks them.
  *
@@ -25,4 +27,31 @@ data class AttackTarget(
         targets.flatMap { target ->
             listOf(target) + target.executionTargets()
         }
+
+    /**
+     * Planned targets below this node, with smaller branches executed before larger sibling branches.
+     */
+    fun branchCostExecutionTargets(): List<AttackTarget> =
+        branchCostSortedTargets().flatMap { target ->
+            listOf(target) + target.branchCostExecutionTargets()
+        }
+
+    /**
+     * Capture cost for this node and every planned target below it.
+     */
+    fun subtreeCost(): Int =
+        cost + targets.sumOf(AttackTarget::subtreeCost)
+
+    /**
+     * Troops that should stay on this node after its branch is complete.
+     */
+    fun requiredTroopsForSubtree(): Int =
+        ceil(subtreeCost() * AttackForestConfig.ATTACK_COST_SAFETY_MULTIPLIER).toInt() +
+            AttackForestConfig.BRANCH_TROOP_BUFFER
+
+    private fun branchCostSortedTargets(): List<AttackTarget> =
+        targets.sortedWith(
+            compareBy<AttackTarget> { target -> target.subtreeCost() }
+                .thenBy(AttackTarget::countryId)
+        )
 }

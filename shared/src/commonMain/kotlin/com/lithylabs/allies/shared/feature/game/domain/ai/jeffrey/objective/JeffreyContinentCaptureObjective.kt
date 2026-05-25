@@ -21,7 +21,8 @@ import kotlin.random.*
  * probability check. If the target already has 90% odds, capture skips draft so the turn can move
  * directly to attack. During attack, a target is valid when the attacker and defender are still
  * adjacent enemies, Jeffrey's owned troops inside the continent exceed the defender troops by at
- * least ten, and the full-battle odds are at least 90%.
+ * least ten, and the full-battle odds are at least 90%. Forest execution prefers smaller sibling
+ * branches, and completed leaf branches can return excess troops with an immediate adjust move.
  */
 class JeffreyContinentCaptureObjective(
     private val plan: JeffreyContinentCapturePlan?,
@@ -32,6 +33,7 @@ class JeffreyContinentCaptureObjective(
     override var statusReason: String? = plan?.let { plan ->
         "continent=${plan.continentId}, roots=${plan.rootCountryIds.size}, targets=${plan.unownedContinentCountryIds.size}, ownedContinentTroops=${plan.startOwnedContinentTroops}"
     } ?: unavailableReason
+    private var pendingAttackMove: GameAction.AdjustAttackMove? = null
 
     override fun commentReason(session: JeffreyAiSession): String =
         plan?.let { plan ->
@@ -40,7 +42,8 @@ class JeffreyContinentCaptureObjective(
 
     override fun commentDecision(session: JeffreyAiSession): String? =
         plan?.let { plan ->
-            nextAttackTarget(session, plan)?.let { target -> "${target.attackCountryId} -> ${target.countryId}" }
+            pendingAttackMove?.let { action -> "${action.defenderCountry} -> ${action.attackerCountry}" }
+                ?: nextAttackTarget(session, plan)?.let { target -> "${target.attackCountryId} -> ${target.countryId}" }
                 ?: nextDraftTarget(session, plan)?.let { target -> "${target.attackCountryId} -> ${target.countryId}" }
         }
 
@@ -50,6 +53,25 @@ class JeffreyContinentCaptureObjective(
         objectives: List<AiObjective<JeffreyAiSession>>,
     ): AiObjectiveStatus {
         val plan = plan ?: return AiObjectiveStatus.NoAction
+        if (
+            lastAction is GameAction.AdjustAttackMove &&
+            pendingAttackMove?.attackerCountry == lastAction.attackerCountry &&
+            pendingAttackMove?.defenderCountry == lastAction.defenderCountry
+        ) {
+            pendingAttackMove = null
+        }
+        if (
+            lastAction is GameAction.AttackCountry &&
+            pendingAttackMove == null
+        ) {
+            pendingAttackMove = AttackForestExecutor.adjustMoveAfterConquer(
+                forest = plan.forest,
+                lastAction = lastAction,
+                countryStates = session.context.countryStates,
+                playerId = session.memory.playerId,
+                nextActionIndex = session.context.nextActionIndex,
+            )
+        }
         if (allContinentCountriesOwned(session, plan)) {
             statusReason = "continent captured"
             return AiObjectiveStatus.Success
@@ -67,7 +89,7 @@ class JeffreyContinentCaptureObjective(
                 }
             }
             TurnPhase.Attack -> {
-                if (nextAttackTarget(session, plan) != null) {
+                if (pendingAttackMove != null || nextAttackTarget(session, plan) != null) {
                     AiObjectiveStatus.Active
                 } else {
                     statusReason = "no valid continent capture attack"
@@ -98,6 +120,7 @@ class JeffreyContinentCaptureObjective(
         random: Random,
     ): GameAction? {
         val plan = plan ?: return null
+        pendingAttackMove?.let { action -> return action }
         val target = nextAttackTarget(session, plan) ?: return null
         val attackCountryId = target.attackCountryId ?: return null
         return GameAction.AttackCountry(
@@ -115,7 +138,7 @@ class JeffreyContinentCaptureObjective(
         if (session.context.phase != TurnPhase.Draft || session.context.draftTroopsRemaining <= 0) {
             return null
         }
-        return plan.forest.executionTargets().firstOrNull { target ->
+        return AttackForestExecutor.executionTargets(plan.forest).firstOrNull { target ->
             val attack = currentAttack(session, target) ?: return@firstOrNull false
             hasContinentCushion(session, plan, attack.defender.troopCount) &&
                 attack.winProbability < MIN_CAPTURE_WIN_PROBABILITY &&
@@ -133,7 +156,7 @@ class JeffreyContinentCaptureObjective(
         if (session.context.phase != TurnPhase.Attack) {
             return null
         }
-        return plan.forest.executionTargets().firstOrNull { target ->
+        return AttackForestExecutor.executionTargets(plan.forest).firstOrNull { target ->
             val attack = currentAttack(session, target) ?: return@firstOrNull false
             hasContinentCushion(session, plan, attack.defender.troopCount) &&
                 attack.winProbability >= MIN_CAPTURE_WIN_PROBABILITY

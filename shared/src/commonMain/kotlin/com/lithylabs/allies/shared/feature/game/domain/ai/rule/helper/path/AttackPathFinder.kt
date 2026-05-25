@@ -117,6 +117,7 @@ class AttackPathFinder {
                         AttackPath::cost,
                         AttackPath::draftedTroopsUsed,
                         AttackPath::captureCost,
+                        { path -> -path.currentCostFromRoot },
                         AttackPath::sourceCountryId,
                     )
                 )
@@ -125,6 +126,7 @@ class AttackPathFinder {
                 compareBy<AttackPath>(
                     AttackPath::cost,
                     { path -> path.targetCountryId.orEmpty() },
+                    { path -> -path.currentCostFromRoot },
                     AttackPath::sourceCountryId,
                 )
         )

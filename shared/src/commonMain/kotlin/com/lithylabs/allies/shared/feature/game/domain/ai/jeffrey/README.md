@@ -124,8 +124,6 @@ Current context fields:
 - `legalAttacks`
 - `continentClaims`
 - `pickedContinentClaim`
-- `killPathsByStartCountry`
-- `pickedKillPath`
 - `pickedKillCandidate`
 - `pickedEnemy`
 
@@ -337,64 +335,64 @@ attack, it keeps scanning the stored forest order and attacks the first live
 target where Jeffrey still owns the attacker, the defender is still an enemy,
 the countries are adjacent, Jeffrey-owned troops inside the continent minus the
 defender's troops is at least 10, and the full-battle win odds are at least 90%.
+Forest execution orders smaller sibling branches first. After a conquered leaf
+branch, continent capture can immediately adjust the attack move to return
+excess troops to the attacker while keeping the shared forest safety reserve on
+the captured country.
 
 `JeffreyFortifyGoal` is part of the post-combat skill list and creates the
 fortify objective from the existing picked continent claim.
 
 ## Kill Goal Design
 
-The kill goal explores one attack path that could eliminate a player.
+The kill goal builds full-player kill candidates with `AttackForestBuilder`.
+For each opponent, it uses every Jeffrey-owned country as a root and every
+country owned by the opponent as a required target. A candidate is only kept when
+the forest can reach every target country.
 
-For each opponent, the goal first checks whether each owned starting country has
-enough local troops plus this turn's draft gain and optional card trade gain to
-cover a lower-bound kill cost. The lower bound is the target player's country
-troops plus the capture cost for each target country. Starts that cannot cover
-that minimum cost with the 1.25 kill buffer are skipped before pathing.
+Kill affordability first checks whether root deficits can be funded. Each root
+sums the cost of the targets assigned below that root and applies
+`AttackForestConfig.ATTACK_COST_SAFETY_MULTIPLIER`. Draft troops plus optional
+trade troops are treated as one shared draft pool. If a root does not already
+have its required troops, the deficit is paid from that pool; if the pool goes
+negative, the kill is rejected.
 
-`JeffreyKillPath` is optimized as a linked path object rather than an immutable
-data class with copied lists. It stores:
+After root deficits are funded, viability is checked against Jeffrey's total
+post-kill troop position:
 
-- `startCountryId`
-- current attacked country
-- previous path reference
-- `totalCost`
-- killed player ids
-- attacked countries
+`allOwnedTroops - requiredRootTroops + unusedDraftPool + cardValue`
 
-`AttackedCountry` stores:
+That value must be at least the kill buffer. The kill buffer is half of the
+target player's largest country stack, rounded up, with a minimum of 15 troops.
+Card value is the next trade bonus divided by three, multiplied by the number of
+cards gained from the kill. If the kill does not leave Jeffrey with at least
+five cards and force a trade, the card value is halved.
 
-- `countryId`
-- `cost`
-- `aggregateCost`
+The cheapest affordable full-kill candidate is stored as `pickedKillCandidate`.
+The candidate stores:
+
 - `killedPlayerId`
+- target country ids
+- root country ids
+- `AttackForest`
+- total attack cost
+- kill buffer
+- estimated card value
+- remaining troops after the kill viability calculation
+- per-root plans with current troops, required troops, and draft needed
 
-`killedPlayerId` is set on the attacked country where that path first completes
-the kill for a player. A path can contain multiple killed player ids when it
-completes multiple opponents.
-
-The context stores:
-
-- `killPathsByStartCountry: MutableMap<String, MutableList<JeffreyKillPath>>`
-- `pickedKillPath`
-- `pickedKillCandidate`
-
-The current pick logic looks for completed single kill paths that are affordable:
-
-`ceil(path.totalCost * 1.25) + reserveTroops < countryTroops + playerResourceGain + cardResourceGain`
-
-`reserveTroops` is the next card trade amount. If Jeffrey is using a card trade
-this turn, the reserve is the trade amount after that trade; otherwise it is the
-current `nextCardTradeBonus`.
-
-The cheapest affordable completed kill candidate is stored as
-`pickedKillCandidate`. Kill candidates currently contain one completed path.
-
-`pickedKillPath` is populated from the selected candidate as compatibility state
-for older kill-path consumers.
-
-`JeffreyKillGoal.createObjectives()` currently returns a kill objective that
-comments on the selected kill candidate, or explains why no kill objective can
-act yet. The action-producing kill behavior is still future work.
+`JeffreyKillPlayerObjective` executes the stored forest. During draft, it drafts
+into the first root that is still below its required troop count. During attack,
+it scans the forest execution order, which prefers smaller sibling branches, and
+attacks the first live target where Jeffrey still owns the attacker, the defender
+is still an enemy, the countries are adjacent, and the full-battle odds from
+`CombatHandler` are at least 90%. After a conquered leaf branch, it can emit an
+immediate `AdjustAttackMove` to return excess troops to the attacker. The
+captured country keeps `ceil(subtreeCost *
+AttackForestConfig.ATTACK_COST_SAFETY_MULTIPLIER) +
+AttackForestConfig.BRANCH_TROOP_BUFFER`. If an attack fails or no valid forest
+attack remains, the objective stops so a later AI pass can build a new candidate
+from the updated board.
 
 ## Helper Objects
 
@@ -414,23 +412,14 @@ act yet. The action-producing kill behavior is still future work.
   selecting and merging candidate paths. It returns partial forests with
   `unreachableCountryIds` so goals can still reason about useful partial
   attacks.
+- `AttackForestExecutor` orders execution by smaller sibling branches first and
+  creates post-conquest attack-move adjustments for completed branches.
 - `AttackTarget` is the readable tree node: a source owns the targets it should
-  attack next.
+  attack next. It exposes subtree cost helpers used by forest execution.
 
 These helpers are generic and are not Jeffrey-specific. They are available for
 continent-capture planning and future kill, break-continent, and counterattack
 planning.
-
-`KillPathCreator` handles path creation:
-
-- receives starting countries with per-start maximum path costs
-- receives one target player's completion country set
-- grows paths until the cheapest completed kill path is found or paths dead-end
-- blocks movement through Jeffrey-owned countries
-- uses country troop count plus one capture cost as attack cost
-
-`KillPathCreator` currently returns Jeffrey path objects, so it lives in
-`ai.rule.helper` but is still coupled to Jeffrey path data.
 
 ## Adding New Behavior
 

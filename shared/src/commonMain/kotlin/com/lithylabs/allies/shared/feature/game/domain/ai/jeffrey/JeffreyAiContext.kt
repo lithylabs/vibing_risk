@@ -1,5 +1,6 @@
 package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey
 
+import com.lithylabs.allies.shared.feature.game.domain.ai.rule.helper.path.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 
@@ -21,8 +22,6 @@ class JeffreyAiContext(
     val continentClaims: MutableList<JeffreyContinentClaim> = mutableListOf(),
     var pickedContinentClaim: JeffreyContinentClaim? = null,
     var pickedContinentCountryIds: Set<String> = emptySet(),
-    val killPathsByStartCountry: MutableMap<String, MutableList<JeffreyKillPath>> = mutableMapOf(),
-    var pickedKillPath: JeffreyKillPath? = null,
     var pickedKillCandidate: JeffreyKillCandidate? = null,
     var pickedEnemy: JeffreyEnemyPick? = null,
 )
@@ -48,9 +47,23 @@ data class JeffreyContinentClaim(
 
 data class JeffreyKillCandidate(
     val killedPlayerId: String,
-    val paths: List<JeffreyKillPath>,
+    val targetCountryIds: Set<String>,
+    val rootCountryIds: Set<String>,
+    val forest: AttackForest,
     val totalCost: Int,
+    val buffer: Int,
+    val cardValue: Int,
+    val remainingTroopsAfterKill: Int,
+    val rootPlans: List<JeffreyKillRootPlan>,
     val coveredCountryIds: Set<String>,
+)
+
+data class JeffreyKillRootPlan(
+    val rootCountryId: String,
+    val attackCost: Int,
+    val currentTroops: Int,
+    val requiredTroops: Int,
+    val draftNeeded: Int,
 )
 
 data class JeffreyEnemyPick(
@@ -59,40 +72,4 @@ data class JeffreyEnemyPick(
     val targetContinentId: String? = null,
     val sourceCountryId: String? = null,
     val targetCountryId: String? = null,
-)
-
-class JeffreyKillPath(
-    val startCountryId: String,
-    private val previousPath: JeffreyKillPath?,
-    private val attackedCountry: AttackedCountry,
-) {
-    val totalCost: Int
-        get() = attackedCountry.aggregateCost
-
-    val killedPlayerIds: Set<String> by lazy {
-        val killedPlayerIds = previousPath?.killedPlayerIds?.toMutableSet() ?: mutableSetOf()
-        attackedCountry.killedPlayerId?.let { killedPlayerId -> killedPlayerIds.add(killedPlayerId) }
-        killedPlayerIds
-    }
-
-    val attackedCountries: List<AttackedCountry> by lazy {
-        if (previousPath == null) {
-            listOf(attackedCountry)
-        } else {
-            previousPath.attackedCountries + attackedCountry
-        }
-    }
-
-    fun hasAttacked(countryId: String): Boolean =
-        attackedCountry.countryId == countryId || previousPath?.hasAttacked(countryId) == true
-
-    fun markKilledPlayer(playerId: String) {
-        attackedCountry.killedPlayerId = playerId
-    }
-}
-
-class AttackedCountry(
-    val countryId: String,
-    val aggregateCost: Int,
-    var killedPlayerId: String? = null,
 )

@@ -54,6 +54,33 @@ class AttackForestBuilderTest {
     }
 
     @Test
+    fun `prefers equal cost continuation from tree node over branching from root`() {
+        val forest = builder.buildForest(
+            roots = listOf(AttackForestRoot(countryId = "a", availableTroops = 20)),
+            targetCountryIds = setOf("b", "c"),
+            board = board(
+                countries = mapOf(
+                    "a" to country("a", "0", 20),
+                    "b" to country("b", "1", 1),
+                    "c" to country("c", "1", 1),
+                ),
+                edges = mapOf(
+                    "a" to setOf("b", "c"),
+                    "b" to setOf("c"),
+                ),
+            ),
+            rules = AttackForestRules(
+                pathRules = AttackPathRules(blockedOwnerIds = setOf("0")),
+            ),
+        )
+
+        val b = forest.roots.single().targets.single()
+        assertEquals("b", b.countryId)
+        assertEquals(listOf("c"), b.targets.map(AttackTarget::countryId))
+        assertEquals(listOf("b", "c"), forest.executionTargets().map(AttackTarget::countryId))
+    }
+
+    @Test
     fun `returns forest with unreachable country ids when no target can be reached`() {
         val forest = builder.buildForest(
             roots = listOf(AttackForestRoot(countryId = "a", availableTroops = 2)),
