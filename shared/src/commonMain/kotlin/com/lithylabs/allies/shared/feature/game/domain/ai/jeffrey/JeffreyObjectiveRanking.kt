@@ -6,6 +6,7 @@ import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
 val JeffreyObjectiveRanking = ObjectiveRanking(
     mapOf(
         JeffreyTradeCardsObjective::class to 100,
+        JeffreyContinentConsolidateObjective::class to 99,
         JeffreyKillPlayerObjective::class to 90,
         JeffreyEnemyObjective::class to 85,
         JeffreyContinentCaptureObjective::class to 80,

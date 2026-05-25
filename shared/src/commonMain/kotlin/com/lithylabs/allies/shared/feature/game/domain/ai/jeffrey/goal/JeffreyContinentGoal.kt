@@ -15,6 +15,7 @@ import kotlin.math.*
 data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSession> {
     private val attackForestBuilder = AttackForestBuilder()
     private val attackPathFinder = AttackPathFinder()
+    private val countryNetworkFinder = CountryNetworkFinder()
 
     override fun analyze(
         session: JeffreyAiSession,
@@ -56,6 +57,10 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
             JeffreyContinentCaptureObjective(
                 plan = continentCapturePlan(session),
                 unavailableReason = continentCaptureUnavailableReason(session),
+            ),
+            JeffreyContinentConsolidateObjective(
+                target = continentConsolidateTarget(session),
+                unavailableReason = continentConsolidateUnavailableReason(session),
             ),
             JeffreyContinentDraftObjective(
                 claim = session.context.pickedContinentClaim,
@@ -131,6 +136,111 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
                 "continent capture requires ${CAPTURE_START_MULTIPLIER}x troops, myTroops=$myTroops, cardTroops=${session.context.cardResourceGain}, opponentTroops=$opponentTroops"
             largestOwnedCountryInside(session, continentCountryIds) == null -> "no owned country in selected continent"
             else -> "no path to capture continent"
+        }
+    }
+
+    private fun continentConsolidateTarget(session: JeffreyAiSession): JeffreyContinentConsolidateTarget? {
+        val continentCountryIds = session.context.pickedContinentCountryIds
+        if (session.context.pickedContinentClaim == null || continentCountryIds.isEmpty()) {
+            return null
+        }
+        val board = attackBoard(session)
+        val network = continentNetwork(
+            session = session,
+            continentCountryIds = continentCountryIds,
+            board = board,
+        )
+        if (network.isEmpty()) {
+            return null
+        }
+
+        return board.countries.values
+            .asSequence()
+            .filter { country -> country.ownerId == session.memory.playerId }
+            .filter { country -> country.countryId !in network }
+            .filter { country -> country.troopCount >= MIN_CONSOLIDATE_SOURCE_TROOPS }
+            .sortedWith(
+                compareByDescending<AttackCountry> { country -> country.troopCount }
+                    .thenBy { country -> country.countryId }
+            )
+            .mapNotNull { source ->
+                consolidateConnectorTarget(
+                    source = source,
+                    network = network,
+                    board = board,
+                    playerId = session.memory.playerId,
+                )
+            }
+            .firstOrNull()
+    }
+
+    private fun consolidateConnectorTarget(
+        source: AttackCountry,
+        network: Set<String>,
+        board: AttackBoard,
+        playerId: String,
+    ): JeffreyContinentConsolidateTarget? {
+        val maxConnectorTroops = if (source.troopCount >= STRONG_CONSOLIDATE_SOURCE_TROOPS) {
+            STRONG_CONSOLIDATE_CONNECTOR_TROOPS
+        } else {
+            WEAK_CONSOLIDATE_CONNECTOR_TROOPS
+        }
+        return board.connectedCountries[source.countryId].orEmpty()
+            .asSequence()
+            .mapNotNull { countryId -> board.countries[countryId] }
+            .filter { connector -> connector.ownerId != playerId }
+            .filter { connector -> connector.troopCount in 1..maxConnectorTroops }
+            .mapNotNull { connector ->
+                val networkCountry = board.connectedCountries[connector.countryId].orEmpty()
+                    .filter { countryId -> countryId in network }
+                    .minOrNull()
+                    ?: return@mapNotNull null
+                JeffreyContinentConsolidateTarget(
+                    attackerCountry = source.countryId,
+                    defenderCountry = connector.countryId,
+                    networkCountry = networkCountry,
+                    attackerTroops = source.troopCount,
+                    defenderTroops = connector.troopCount,
+                )
+            }
+            .sortedWith(
+                compareBy<JeffreyContinentConsolidateTarget> { target -> target.defenderTroops }
+                    .thenBy { target -> target.defenderCountry }
+                    .thenBy { target -> target.networkCountry }
+            )
+            .firstOrNull()
+    }
+
+    private fun continentNetwork(
+        session: JeffreyAiSession,
+        continentCountryIds: Set<String>,
+        board: AttackBoard,
+    ): Set<String> {
+        val ownedContinentCountryIds = continentCountryIds
+            .filter { countryId -> board.countries[countryId]?.ownerId == session.memory.playerId }
+            .toSet()
+        return countryNetworkFinder.findContinentNetwork(
+            seedCountryIds = ownedContinentCountryIds,
+            ownerId = session.memory.playerId,
+            board = board,
+        )
+    }
+
+    private fun continentConsolidateUnavailableReason(session: JeffreyAiSession): String {
+        val continentCountryIds = session.context.pickedContinentCountryIds
+        if (session.context.pickedContinentClaim == null || continentCountryIds.isEmpty()) {
+            return "no picked continent"
+        }
+        val board = attackBoard(session)
+        val network = continentNetwork(
+            session = session,
+            continentCountryIds = continentCountryIds,
+            board = board,
+        )
+        return if (network.isEmpty()) {
+            "no owned country in selected continent"
+        } else {
+            "no outside stack can connect to continent network"
         }
     }
 
@@ -394,6 +504,10 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
     private const val CAPTURE_START_MULTIPLIER = 2.5
     private const val PARTIAL_CAPTURE_COST_MULTIPLIER = 3
     private const val CAPTURE_STOP_MULTIPLIER = 1.5
+    private const val MIN_CONSOLIDATE_SOURCE_TROOPS = 3
+    private const val STRONG_CONSOLIDATE_SOURCE_TROOPS = 5
+    private const val WEAK_CONSOLIDATE_CONNECTOR_TROOPS = 2
+    private const val STRONG_CONSOLIDATE_CONNECTOR_TROOPS = 3
     private const val OWNED_CLAIM_STRENGTH = 100
     private const val UNOWNED_CLAIM_CAP = 99
     private const val NEARBY_ONLY_CLAIM_CAP = 49

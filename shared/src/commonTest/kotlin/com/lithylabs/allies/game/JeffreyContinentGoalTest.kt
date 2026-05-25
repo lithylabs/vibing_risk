@@ -230,6 +230,142 @@ class JeffreyContinentGoalTest {
     }
 
     @Test
+    fun `continent consolidate drafts into outside source connected through cheap connector`() {
+        val session = continentCaptureSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 4,
+            countries = linkedMapOf(
+                "inside" to CountryState(ownerId = "0", troopCount = 2),
+                "network" to CountryState(ownerId = "0", troopCount = 2),
+                "connector" to CountryState(ownerId = "1", troopCount = 2),
+                "source" to CountryState(ownerId = "0", troopCount = 4),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "inside" to setOf("network"),
+                "network" to setOf("inside", "connector"),
+                "connector" to setOf("network", "source"),
+                "source" to setOf("connector"),
+            ),
+            pickedContinentCountryIds = setOf("inside"),
+        )
+        val objective = JeffreyContinentGoal.createObjectives(session)
+            .filterIsInstance<JeffreyContinentConsolidateObjective>()
+            .single()
+
+        assertEquals(AiObjectiveStatus.Active, objective.processLastMove(session, null))
+        val action = objective.createDraftAction(session, Random(1))
+
+        assertTrue(action is GameAction.AdjustDraftTroops)
+        assertEquals("source", action.country)
+        assertEquals(4, action.numberTroops)
+    }
+
+    @Test
+    fun `continent consolidate attacks committed connector target`() {
+        val session = continentCaptureSession(
+            phase = TurnPhase.Attack,
+            countries = linkedMapOf(
+                "inside" to CountryState(ownerId = "0", troopCount = 2),
+                "network" to CountryState(ownerId = "0", troopCount = 2),
+                "connector" to CountryState(ownerId = "1", troopCount = 2),
+                "source" to CountryState(ownerId = "0", troopCount = 8),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "inside" to setOf("network"),
+                "network" to setOf("inside", "connector"),
+                "connector" to setOf("network", "source"),
+                "source" to setOf("connector"),
+            ),
+            pickedContinentCountryIds = setOf("inside"),
+        )
+        val objective = JeffreyContinentGoal.createObjectives(session)
+            .filterIsInstance<JeffreyContinentConsolidateObjective>()
+            .single()
+
+        assertEquals(AiObjectiveStatus.Active, objective.processLastMove(session, null))
+        val action = objective.createAttackAction(session, Random(1))
+
+        assertTrue(action is GameAction.AttackCountry)
+        assertEquals("source", action.attackerCountry)
+        assertEquals("connector", action.defenderCountry)
+    }
+
+    @Test
+    fun `continent consolidate prioritizes largest outside source before cheapest connector`() {
+        val session = continentCaptureSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 3,
+            countries = linkedMapOf(
+                "inside" to CountryState(ownerId = "0", troopCount = 2),
+                "bigSource" to CountryState(ownerId = "0", troopCount = 5),
+                "bigConnector" to CountryState(ownerId = "1", troopCount = 3),
+                "smallSource" to CountryState(ownerId = "0", troopCount = 4),
+                "smallConnector" to CountryState(ownerId = "1", troopCount = 1),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "inside" to setOf("bigConnector", "smallConnector"),
+                "bigConnector" to setOf("inside", "bigSource"),
+                "bigSource" to setOf("bigConnector"),
+                "smallConnector" to setOf("inside", "smallSource"),
+                "smallSource" to setOf("smallConnector"),
+            ),
+            pickedContinentCountryIds = setOf("inside"),
+        )
+        val objective = JeffreyContinentGoal.createObjectives(session)
+            .filterIsInstance<JeffreyContinentConsolidateObjective>()
+            .single()
+        val action = objective.createDraftAction(session, Random(1))
+
+        assertTrue(action is GameAction.AdjustDraftTroops)
+        assertEquals("bigSource", action.country)
+    }
+
+    @Test
+    fun `continent consolidate requires five source troops for three troop connector`() {
+        val weakSession = continentCaptureSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 3,
+            countries = linkedMapOf(
+                "inside" to CountryState(ownerId = "0", troopCount = 2),
+                "connector" to CountryState(ownerId = "1", troopCount = 3),
+                "source" to CountryState(ownerId = "0", troopCount = 4),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "inside" to setOf("connector"),
+                "connector" to setOf("inside", "source"),
+                "source" to setOf("connector"),
+            ),
+            pickedContinentCountryIds = setOf("inside"),
+        )
+        val strongSession = continentCaptureSession(
+            phase = TurnPhase.Draft,
+            draftTroopsRemaining = 3,
+            countries = linkedMapOf(
+                "inside" to CountryState(ownerId = "0", troopCount = 2),
+                "connector" to CountryState(ownerId = "1", troopCount = 3),
+                "source" to CountryState(ownerId = "0", troopCount = 5),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "inside" to setOf("connector"),
+                "connector" to setOf("inside", "source"),
+                "source" to setOf("connector"),
+            ),
+            pickedContinentCountryIds = setOf("inside"),
+        )
+        val weakObjective = JeffreyContinentGoal.createObjectives(weakSession)
+            .filterIsInstance<JeffreyContinentConsolidateObjective>()
+            .single()
+        val strongObjective = JeffreyContinentGoal.createObjectives(strongSession)
+            .filterIsInstance<JeffreyContinentConsolidateObjective>()
+            .single()
+
+        assertEquals(AiObjectiveStatus.NoAction, weakObjective.processLastMove(weakSession, null))
+        assertNull(weakObjective.createDraftAction(weakSession, Random(1)))
+        assertEquals(AiObjectiveStatus.Active, strongObjective.processLastMove(strongSession, null))
+        assertNotNull(strongObjective.createDraftAction(strongSession, Random(1)))
+    }
+
+    @Test
     fun `continent draft has no action when jeffrey owns no country in picked continent`() {
         val session = draftSession(
             draftTroopsRemaining = 3,
