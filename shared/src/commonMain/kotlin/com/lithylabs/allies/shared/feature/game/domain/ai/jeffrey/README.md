@@ -341,7 +341,22 @@ excess troops to the attacker while keeping the shared forest safety reserve on
 the captured country.
 
 `JeffreyFortifyGoal` is part of the post-combat skill list and creates the
-fortify objective from the existing picked continent claim.
+fortify objective from the existing picked continent claim. Fortify only acts
+from that continent plan; if no continent-specific move exists, it succeeds
+without producing a fallback fortify.
+
+For an uncaptured continent, fortify tries these moves in order:
+
+- move the largest connected external source into an owned continent country
+- merge disconnected external owned stacks together using the shortest owned path
+- prepare the weakest unowned continent country; if the largest stack is already
+  adjacent to that target, move the second largest connected stack into it
+
+For a captured continent, fortify tries these moves in order:
+
+- move the largest non-border internal stack to the weakest open border
+- if the largest stack is already on a border, move another internal stack to a
+  different weak border
 
 ## Kill Goal Design
 
