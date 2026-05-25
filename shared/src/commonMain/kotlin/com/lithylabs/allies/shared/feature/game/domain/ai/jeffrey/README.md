@@ -326,8 +326,12 @@ resources on the strongest owned country in that continent.
 troops inside the picked continent are at least 2.5x the opponent troops inside
 that continent. The capture objective calculates its stop cutoff at creation
 time as 1.5x the starting opponent troops in the continent. It drafts toward the
-largest owned country in the continent, then attacks along a path from that
-country while the current friendly troop count remains above the fixed cutoff.
+largest owned country in the continent, then uses `AttackForestBuilder` to plan
+a path to the needed continent countries. The path may capture outside
+connector countries if that is the cheapest route. If the full continent cannot
+be captured, the goal may plan a one-country partial capture when the selected
+path has 3x troop coverage. It attacks along the selected path while the current
+friendly troop count remains above the fixed cutoff.
 
 `JeffreyFortifyGoal` is part of the post-combat skill list and creates the
 fortify objective from the existing picked continent claim.
@@ -409,7 +413,8 @@ act yet. The action-producing kill behavior is still future work.
   attack next.
 
 These helpers are generic and are not Jeffrey-specific. They are available for
-future kill, continent-capture, break-continent, and counterattack planning.
+continent-capture planning and future kill, break-continent, and counterattack
+planning.
 
 `KillPathCreator` handles path creation:
 

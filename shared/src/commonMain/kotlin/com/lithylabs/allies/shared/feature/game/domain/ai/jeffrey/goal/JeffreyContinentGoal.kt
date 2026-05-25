@@ -4,6 +4,7 @@ import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.objective.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.rule.helper.*
+import com.lithylabs.allies.shared.feature.game.domain.ai.rule.helper.path.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.math.*
@@ -12,6 +13,9 @@ import kotlin.math.*
  * Goal skill for reasoning about continent claims.
  */
 data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyAiSession> {
+    private val attackForestBuilder = AttackForestBuilder()
+    private val attackPathFinder = AttackPathFinder()
+
     override fun analyze(
         session: JeffreyAiSession,
         gameState: GameState,
@@ -85,10 +89,11 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
             session = session,
             continentCountryIds = continentCountryIds,
         ) ?: return null
-        val steps = capturePathFrom(
+        val steps = captureSteps(
             session = session,
             startCountry = startCountry,
             continentCountryIds = continentCountryIds,
+            availableTroops = potentialMyTroops,
         )
         if (steps.isEmpty()) {
             return null
@@ -159,62 +164,104 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
             )
             ?.countryId
 
-    private fun capturePathFrom(
+    private fun captureSteps(
         session: JeffreyAiSession,
         startCountry: String,
         continentCountryIds: Set<String>,
+        availableTroops: Int,
     ): List<JeffreyContinentCaptureStep> {
-        val plannedOwnedCountryIds = mutableSetOf(startCountry)
-        val plannedOpponentCountryIds = continentCountryIds
+        val targetCountryIds = continentCountryIds
             .filter { countryId -> session.context.countryStates[countryId]?.ownerId != session.memory.playerId }
-            .toMutableSet()
-        val steps = mutableListOf<JeffreyContinentCaptureStep>()
-
-        while (plannedOpponentCountryIds.isNotEmpty()) {
-            val step = nextCaptureStep(
+            .toSet()
+        val forest = attackForestBuilder.buildForest(
+            roots = listOf(
+                AttackForestRoot(
+                    countryId = startCountry,
+                    availableTroops = availableTroops,
+                    draftedTroops = session.context.cardResourceGain,
+                )
+            ),
+            targetCountryIds = targetCountryIds,
+            board = attackBoard(session),
+            rules = AttackForestRules(
+                pathRules = AttackPathRules(
+                    blockedOwnerIds = setOf(session.memory.playerId),
+                )
+            ),
+        )
+        return if (forest.unreachableCountryIds.isEmpty()) {
+            forest.toCaptureSteps()
+        } else {
+            partialCaptureSteps(
                 session = session,
-                plannedOwnedCountryIds = plannedOwnedCountryIds,
-                plannedOpponentCountryIds = plannedOpponentCountryIds,
-            ) ?: return emptyList()
-            steps += step
-            plannedOwnedCountryIds += step.defenderCountry
-            plannedOpponentCountryIds -= step.defenderCountry
+                startCountry = startCountry,
+                targetCountryIds = targetCountryIds,
+                availableTroops = availableTroops,
+            )
         }
-
-        return steps
     }
 
-    private fun nextCaptureStep(
+    private fun partialCaptureSteps(
         session: JeffreyAiSession,
-        plannedOwnedCountryIds: Set<String>,
-        plannedOpponentCountryIds: Set<String>,
-    ): JeffreyContinentCaptureStep? =
-        plannedOwnedCountryIds
-            .flatMap { attackerCountry ->
-                session.context.adjacentCountryIdsByCountry[attackerCountry].orEmpty()
-                    .filter { defenderCountry -> defenderCountry in plannedOpponentCountryIds }
-                    .map { defenderCountry ->
-                        val defenderTroops = session.context.countryStates[defenderCountry]?.troopCount ?: 0
-                        CaptureStepCandidate(
-                            attackerCountry = attackerCountry,
-                            defenderCountry = defenderCountry,
-                            defenderTroops = defenderTroops,
+        startCountry: String,
+        targetCountryIds: Set<String>,
+        availableTroops: Int,
+    ): List<JeffreyContinentCaptureStep> {
+        val board = attackBoard(session)
+        val path = targetCountryIds
+            .mapNotNull { targetCountryId ->
+                attackPathFinder.candidatePaths(
+                    sources = listOf(
+                        AttackPathSource(
+                            countryId = startCountry,
+                            availableTroops = availableTroops,
+                            draftedTroops = session.context.cardResourceGain,
                         )
-                    }
+                    ),
+                    targetCountryIds = setOf(targetCountryId),
+                    board = board,
+                    rules = AttackPathRules(
+                        blockedOwnerIds = setOf(session.memory.playerId),
+                        blockedCountryIds = targetCountryIds - targetCountryId,
+                    ),
+                ).singleOrNull()
             }
+            .filter { path -> availableTroops >= path.captureCost * PARTIAL_CAPTURE_COST_MULTIPLIER }
             .minWithOrNull(
-                compareBy<CaptureStepCandidate>(
-                    CaptureStepCandidate::defenderTroops,
-                    CaptureStepCandidate::defenderCountry,
-                    CaptureStepCandidate::attackerCountry,
+                compareBy<AttackPath>(
+                    AttackPath::cost,
+                    AttackPath::captureCost,
+                    { path -> path.targetCountryId.orEmpty() },
                 )
             )
-            ?.let { candidate ->
-                JeffreyContinentCaptureStep(
-                    attackerCountry = candidate.attackerCountry,
-                    defenderCountry = candidate.defenderCountry,
+            ?: return emptyList()
+
+        return path.targets.toCaptureSteps()
+    }
+
+    private fun AttackForest.toCaptureSteps(): List<JeffreyContinentCaptureStep> =
+        executionTargets().toCaptureSteps()
+
+    private fun List<AttackTarget>.toCaptureSteps(): List<JeffreyContinentCaptureStep> =
+        mapNotNull { target ->
+            val attackerCountry = target.attackCountryId ?: return emptyList()
+            JeffreyContinentCaptureStep(
+                attackerCountry = attackerCountry,
+                defenderCountry = target.countryId,
+            )
+        }
+
+    private fun attackBoard(session: JeffreyAiSession): AttackBoard =
+        AttackBoard(
+            countries = session.context.countryStates.map { (countryId, country) ->
+                countryId to AttackCountry(
+                    countryId = countryId,
+                    ownerId = country.ownerId,
+                    troopCount = country.troopCount,
                 )
-            }
+            }.toMap(),
+            connectedCountries = session.context.adjacentCountryIdsByCountry,
+        )
 
     /**
      * Builds continent claims for players with enough presence to matter.
@@ -343,14 +390,9 @@ data object JeffreyContinentGoal : AiAnalyzer<JeffreyAiSession>, AiGoal<JeffreyA
         val troopCount: Int,
     )
 
-    private data class CaptureStepCandidate(
-        val attackerCountry: String,
-        val defenderCountry: String,
-        val defenderTroops: Int,
-    )
-
     private const val MIN_CLAIM_STRENGTH = 50
     private const val CAPTURE_START_MULTIPLIER = 2.5
+    private const val PARTIAL_CAPTURE_COST_MULTIPLIER = 3
     private const val CAPTURE_STOP_MULTIPLIER = 1.5
     private const val OWNED_CLAIM_STRENGTH = 100
     private const val UNOWNED_CLAIM_CAP = 99

@@ -315,6 +315,66 @@ class JeffreyContinentGoalTest {
     }
 
     @Test
+    fun `continent capture can path through countries outside picked continent`() {
+        val session = continentCaptureSession(
+            phase = TurnPhase.Attack,
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 20),
+                "c" to CountryState(ownerId = "1", troopCount = 5),
+                "d" to CountryState(ownerId = "2", troopCount = 1),
+                "outside" to CountryState(ownerId = "1", troopCount = 1),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "a" to setOf("c", "outside"),
+                "c" to setOf("a", "d"),
+                "d" to setOf("c", "outside"),
+                "outside" to setOf("a", "d"),
+            ),
+            pickedContinentCountryIds = setOf("a", "c", "d"),
+        )
+        val objective = JeffreyContinentGoal.createObjectives(session)
+            .filterIsInstance<JeffreyContinentCaptureObjective>()
+            .single()
+
+        assertEquals(AiObjectiveStatus.Active, objective.processLastMove(session, null))
+        val action = objective.createAttackAction(session, Random(1))
+
+        assertTrue(action is GameAction.AttackCountry)
+        assertEquals("a", action.attackerCountry)
+        assertEquals("outside", action.defenderCountry)
+    }
+
+    @Test
+    fun `continent capture partially captures one continent country when full capture is unreachable`() {
+        val session = continentCaptureSession(
+            phase = TurnPhase.Attack,
+            countries = linkedMapOf(
+                "a" to CountryState(ownerId = "0", troopCount = 10),
+                "c" to CountryState(ownerId = "1", troopCount = 2),
+                "d" to CountryState(ownerId = "2", troopCount = 1),
+                "outsideBlocker" to CountryState(ownerId = "1", troopCount = 8),
+            ),
+            adjacentCountryIdsByCountry = mapOf(
+                "a" to setOf("c"),
+                "c" to setOf("a", "outsideBlocker"),
+                "outsideBlocker" to setOf("c", "d"),
+                "d" to setOf("outsideBlocker"),
+            ),
+            pickedContinentCountryIds = setOf("a", "c", "d"),
+        )
+        val objective = JeffreyContinentGoal.createObjectives(session)
+            .filterIsInstance<JeffreyContinentCaptureObjective>()
+            .single()
+
+        assertEquals(AiObjectiveStatus.Active, objective.processLastMove(session, null))
+        val action = objective.createAttackAction(session, Random(1))
+
+        assertTrue(action is GameAction.AttackCountry)
+        assertEquals("a", action.attackerCountry)
+        assertEquals("c", action.defenderCountry)
+    }
+
+    @Test
     fun `continent capture waits when next country does not have triple attacker troops`() {
         val session = continentCaptureSession(
             phase = TurnPhase.Attack,
@@ -682,6 +742,7 @@ class JeffreyContinentGoalTest {
         adjacentCountryIdsByCountry: Map<String, Set<String>>,
         draftTroopsRemaining: Int = 0,
         cardResourceGain: Int = 0,
+        pickedContinentCountryIds: Set<String> = countries.keys,
     ): JeffreyAiSession =
         JeffreyAiSession(
             memory = JeffreyMemory(playerId = "0"),
@@ -695,17 +756,19 @@ class JeffreyContinentGoalTest {
                 pickedContinentClaim = JeffreyContinentClaim(
                     continentId = "north",
                     playerId = "0",
-                    insideTroops = countries.values
+                    insideTroops = pickedContinentCountryIds
+                        .mapNotNull(countries::get)
                         .filter { country -> country.ownerId == "0" }
                         .sumOf(CountryState::troopCount),
                     nearbyTroops = 0,
-                    troopsToConquer = countries.values
+                    troopsToConquer = pickedContinentCountryIds
+                        .mapNotNull(countries::get)
                         .filter { country -> country.ownerId != "0" }
                         .sumOf(CountryState::troopCount),
                     strength = 73,
                     isOwned = false,
                 ),
-                pickedContinentCountryIds = countries.keys,
+                pickedContinentCountryIds = pickedContinentCountryIds,
             ),
         )
 
