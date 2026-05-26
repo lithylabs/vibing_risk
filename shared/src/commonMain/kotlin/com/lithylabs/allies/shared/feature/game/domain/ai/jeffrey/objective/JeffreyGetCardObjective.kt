@@ -46,15 +46,6 @@ class JeffreyGetCardObjective(
             return AiObjectiveStatus.Success
         }
 
-        val continentCardStatus = objectives
-            .filterIsInstance<JeffreyContinentCardObjective>()
-            .firstOrNull()
-            ?.status
-        if (continentCardStatus == AiObjectiveStatus.Active || continentCardStatus == AiObjectiveStatus.Success) {
-            statusReason = "covered by ContinentCard"
-            return AiObjectiveStatus.Success
-        }
-
         val target = targets.firstOrNull { target ->
             lastAction is GameAction.AttackCountry &&
                 lastAction.attackerCountry == target.attackerCountry &&

@@ -21,7 +21,6 @@ class JeffreyRuleAi(
         JeffreyContinentGoal,
         JeffreyStrandedGetCardGoal,
         JeffreyTradeCardsGoal,
-        JeffreyContinentCardGoal,
         JeffreyGetCardGoal,
         JeffreyDraftRandomlyGoal,
         JeffreyKillGoal,

@@ -140,12 +140,11 @@ become stale.
 3. `JeffreyContinentGoal`
 4. `JeffreyStrandedGetCardGoal`
 5. `JeffreyTradeCardsGoal`
-6. `JeffreyContinentCardGoal`
-7. `JeffreyGetCardGoal`
-8. `JeffreyDraftRandomlyGoal`
-9. `JeffreyKillGoal`
-10. `JeffreyEnemyGoal`
-11. `JeffreyAttackRandomlyGoal`
+6. `JeffreyGetCardGoal`
+7. `JeffreyDraftRandomlyGoal`
+8. `JeffreyKillGoal`
+9. `JeffreyEnemyGoal`
+10. `JeffreyAttackRandomlyGoal`
 
 They provide these default fortify skills:
 
