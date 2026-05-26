@@ -19,6 +19,7 @@ class JeffreyRuleAi(
         JeffreyBasicAnalyzer,
         JeffreyLegalAttackGoalAnalyzer,
         JeffreyContinentGoal,
+        JeffreyStrandedGetCardGoal,
         JeffreyTradeCardsGoal,
         JeffreyContinentCardGoal,
         JeffreyGetCardGoal,

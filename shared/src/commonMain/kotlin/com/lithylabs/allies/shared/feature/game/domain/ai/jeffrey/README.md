@@ -138,13 +138,14 @@ become stale.
 1. `JeffreyBasicAnalyzer`
 2. `JeffreyLegalAttackGoalAnalyzer`
 3. `JeffreyContinentGoal`
-4. `JeffreyTradeCardsGoal`
-5. `JeffreyContinentCardGoal`
-6. `JeffreyGetCardGoal`
-7. `JeffreyDraftRandomlyGoal`
-8. `JeffreyKillGoal`
-9. `JeffreyEnemyGoal`
-10. `JeffreyAttackRandomlyGoal`
+4. `JeffreyStrandedGetCardGoal`
+5. `JeffreyTradeCardsGoal`
+6. `JeffreyContinentCardGoal`
+7. `JeffreyGetCardGoal`
+8. `JeffreyDraftRandomlyGoal`
+9. `JeffreyKillGoal`
+10. `JeffreyEnemyGoal`
+11. `JeffreyAttackRandomlyGoal`
 
 They provide these default fortify skills:
 
@@ -163,6 +164,7 @@ example, goal skills can rely on common facts collected by
 - next action index
 - draft troops remaining
 - card resource gain
+- whether the current player has conquered a country this turn
 - countries owned by each player
 
 `JeffreyLegalAttackGoalAnalyzer` owns legal attack facts:
@@ -251,6 +253,21 @@ Evaluation:
 - attack failed: remove that attack candidate and try the next candidate
 - no remaining candidate: `NoAction`
 
+`JeffreyStrandedGetCardGoal` finds no-draft card attacks from owned stacks that
+are disconnected from the picked continent network. It analyzes all possible
+stranded attacks and stores them in `strandedGetCardTargets`.
+
+Stranded card targets require:
+
+- one defender troop with at least three attacker-country troops
+- two defender troops with at least four attacker-country troops
+
+The objective never drafts. During attack it tries the first stored target. If a
+stranded attack fails, that target is removed from context and recorded as
+failed for the turn, so the same failed attack is not reintroduced by the next
+analysis pass. If all stranded targets fail, `ContinentCapture` can resume
+attacking three-plus troop targets in the same turn.
+
 ## Random Drafting
 
 Random drafting is the first concrete action-producing behavior.
@@ -335,6 +352,10 @@ attack, it keeps scanning the stored forest order and attacks the first live
 target where Jeffrey still owns the attacker, the defender is still an enemy,
 the countries are adjacent, Jeffrey-owned troops inside the continent minus the
 defender's troops is at least 10, and the full-battle win odds are at least 90%.
+If stranded get-card targets exist, continent capture still allows one- and
+two-troop defenders but yields on three-plus troop defenders until the stranded
+target list is empty. If `playerConquered` is already true, capture stops for
+the turn.
 Forest execution orders smaller sibling branches first. After a conquered leaf
 branch, continent capture can immediately adjust the attack move to return
 excess troops to the attacker while keeping the shared forest safety reserve on

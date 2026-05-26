@@ -53,6 +53,10 @@ class JeffreyContinentCaptureObjective(
         objectives: List<AiObjective<JeffreyAiSession>>,
     ): AiObjectiveStatus {
         val plan = plan ?: return AiObjectiveStatus.NoAction
+        if (session.context.playerConquered) {
+            statusReason = "card already captured this turn"
+            return AiObjectiveStatus.Success
+        }
         if (
             lastAction is GameAction.AdjustAttackMove &&
             pendingAttackMove?.attackerCountry == lastAction.attackerCountry &&
@@ -141,6 +145,7 @@ class JeffreyContinentCaptureObjective(
         return AttackForestExecutor.executionTargets(plan.forest).firstOrNull { target ->
             val attack = currentAttack(session, target) ?: return@firstOrNull false
             hasContinentCushion(session, plan, attack.defender.troopCount) &&
+                canUseCaptureTarget(session, attack.defender.troopCount) &&
                 attack.winProbability < MIN_CAPTURE_WIN_PROBABILITY &&
                 winProbability(
                     attackerTroops = attack.attacker.troopCount + session.context.draftTroopsRemaining,
@@ -159,9 +164,16 @@ class JeffreyContinentCaptureObjective(
         return AttackForestExecutor.executionTargets(plan.forest).firstOrNull { target ->
             val attack = currentAttack(session, target) ?: return@firstOrNull false
             hasContinentCushion(session, plan, attack.defender.troopCount) &&
+                canUseCaptureTarget(session, attack.defender.troopCount) &&
                 attack.winProbability >= MIN_CAPTURE_WIN_PROBABILITY
         }
     }
+
+    private fun canUseCaptureTarget(
+        session: JeffreyAiSession,
+        defenderTroops: Int,
+    ): Boolean =
+        session.context.strandedGetCardTargets.isEmpty() || defenderTroops <= MAX_CAPTURE_TROOPS_WHEN_STRANDED_CARD_EXISTS
 
     private fun currentAttack(
         session: JeffreyAiSession,
@@ -239,6 +251,7 @@ class JeffreyContinentCaptureObjective(
     private companion object {
         const val MIN_CAPTURE_WIN_PROBABILITY = 0.90
         const val MIN_CONTINENT_TROOP_CUSHION = 10
+        const val MAX_CAPTURE_TROOPS_WHEN_STRANDED_CARD_EXISTS = 2
     }
 }
 

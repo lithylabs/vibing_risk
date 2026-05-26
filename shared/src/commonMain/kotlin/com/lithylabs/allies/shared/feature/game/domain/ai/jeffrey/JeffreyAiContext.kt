@@ -12,6 +12,7 @@ class JeffreyAiContext(
     var nextActionIndex: Int,
     var draftTroopsRemaining: Int = 0,
     var cardResourceGain: Int = 0,
+    var playerConquered: Boolean = false,
     val tradeableCardIds: MutableList<String> = mutableListOf(),
     var attackActionsThisTurn: Int = 0,
     val countryStates: MutableMap<String, CountryState> = mutableMapOf(),
@@ -24,6 +25,8 @@ class JeffreyAiContext(
     var pickedContinentCountryIds: Set<String> = emptySet(),
     var pickedKillCandidate: JeffreyKillCandidate? = null,
     var pickedEnemy: JeffreyEnemyPick? = null,
+    val strandedGetCardTargets: MutableList<JeffreyStrandedGetCardTarget> = mutableListOf(),
+    val failedStrandedGetCardTargetKeys: MutableSet<String> = mutableSetOf(),
 )
 
 data class AiLegalAttack(
@@ -73,3 +76,24 @@ data class JeffreyEnemyPick(
     val sourceCountryId: String? = null,
     val targetCountryId: String? = null,
 )
+
+data class JeffreyStrandedGetCardTarget(
+    val attackerCountry: String,
+    val defenderCountry: String,
+    val attackerTroops: Int,
+    val defenderTroops: Int,
+) {
+    val key: String
+        get() = key(
+            attackerCountry = attackerCountry,
+            defenderCountry = defenderCountry,
+        )
+
+    companion object {
+        fun key(
+            attackerCountry: String,
+            defenderCountry: String,
+        ): String =
+            "$attackerCountry->$defenderCountry"
+    }
+}

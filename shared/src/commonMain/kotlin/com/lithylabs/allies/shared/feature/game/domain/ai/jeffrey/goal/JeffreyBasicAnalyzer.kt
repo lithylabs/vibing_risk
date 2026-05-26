@@ -24,6 +24,10 @@ data object JeffreyBasicAnalyzer : AiAnalyzer<JeffreyAiSession> {
         session.context.phase = gameState.phase
         session.context.nextActionIndex = gameState.nextActionIndex
         session.context.draftTroopsRemaining = gameState.playerResources
+        session.context.playerConquered = gameState.playerConquered
+        if (gameState.phase == TurnPhase.Draft && !gameState.playerConquered) {
+            session.context.failedStrandedGetCardTargetKeys.clear()
+        }
         session.context.cardResourceGain = cardResourceGain(
             gameState = gameState,
             playerId = session.memory.playerId,
