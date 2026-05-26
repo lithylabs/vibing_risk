@@ -5,6 +5,8 @@ import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.goal.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.objective.*
 import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.feature.game.domain.state.cards.*
+import com.lithylabs.allies.shared.feature.game.domain.state.map.*
 import kotlin.random.*
 import kotlin.test.*
 
@@ -87,5 +89,72 @@ class JeffreyTradeCardsGoalTest {
             )
         )
         assertNull(objective.createDraftAction(session, Random(1)))
+    }
+
+    @Test
+    fun `sync turn state refreshes tradeable cards for objective created before kill cards were gained`() {
+        val session = JeffreyAiSession(
+            memory = JeffreyMemory(playerId = "0"),
+            context = JeffreyAiContext(
+                phase = TurnPhase.Attack,
+                nextActionIndex = 7,
+            ),
+        )
+        val objective = JeffreyTradeCardsGoal.createObjectives(session).single()
+        val cards = listOf(
+            RiskCard(
+                id = RiskCardIds.country("a", RiskCardSymbol.Infantry),
+                symbol = RiskCardSymbol.Infantry,
+                countryId = "a",
+            ),
+            RiskCard(
+                id = RiskCardIds.country("b", RiskCardSymbol.Cavalry),
+                symbol = RiskCardSymbol.Cavalry,
+                countryId = "b",
+            ),
+            RiskCard(
+                id = RiskCardIds.country("c", RiskCardSymbol.Artillery),
+                symbol = RiskCardSymbol.Artillery,
+                countryId = "c",
+            ),
+        )
+
+        session.syncTurnState(
+            gameState = GameState(
+                nextActionIndex = 8,
+                players = listOf(
+                    PlayerState(id = "0", colorPaletteIndex = 0, cards = cards),
+                    PlayerState(id = "1", colorPaletteIndex = 1),
+                ),
+                map = mapOf(
+                    "a" to CountryState(ownerId = "0", troopCount = 1),
+                    "b" to CountryState(ownerId = "1", troopCount = 1),
+                ),
+                nextCardTradeBonus = 8,
+                turnIndex = 0,
+                roundNumber = 1,
+                phase = TurnPhase.Draft,
+                currentPlayerId = "0",
+                playerResources = 0,
+                playerResourceGain = 0,
+            ),
+            action = GameAction.AttackCountry(
+                actionIndex = 7,
+                attackerCountry = "a",
+                defenderCountry = "b",
+                conquered = true,
+                resumedDraft = true,
+                playerId = "0",
+            ),
+        )
+
+        assertEquals(cards.map(RiskCard::id), session.context.tradeableCardIds)
+        assertEquals(8, session.context.cardResourceGain)
+        assertEquals(AiObjectiveStatus.Active, objective.processLastMove(session, null, listOf(objective)))
+        val action = objective.createDraftAction(session, Random(1))
+
+        assertTrue(action is GameAction.TradeCards)
+        assertEquals(8, action.actionIndex)
+        assertEquals(cards.map(RiskCard::id), action.cardIds)
     }
 }

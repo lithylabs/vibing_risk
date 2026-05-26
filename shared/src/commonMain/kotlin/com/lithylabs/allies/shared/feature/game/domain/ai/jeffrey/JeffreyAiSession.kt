@@ -1,6 +1,7 @@
 package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.rule.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 
 class JeffreyAiSession(
@@ -30,6 +31,14 @@ class JeffreyAiSession(
         context.phase = gameState.phase
         context.nextActionIndex = gameState.nextActionIndex
         context.draftTroopsRemaining = gameState.playerResources
+        context.tradeableCardIds.clear()
+        GameLogic.firstTradeableSet(gameState.player(memory.playerId).cards)
+            ?.mapTo(context.tradeableCardIds) { card -> card.id }
+        context.cardResourceGain = if (context.tradeableCardIds.isNotEmpty()) {
+            gameState.nextCardTradeBonus
+        } else {
+            0
+        }
         context.countryStates.clear()
         context.countryStates.putAll(gameState.map)
         context.ownedCountriesByPlayer.clear()

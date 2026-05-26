@@ -7,19 +7,20 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlin.random.*
 
 class JeffreyTradeCardsObjective(
-    private val cardIds: List<String>,
+    cardIds: List<String>,
     private val noTradeReason: String? = null,
 ) : AiObjective<JeffreyAiSession> {
+    private val initialCardIds: List<String> = cardIds
     override val goal: AiGoal<JeffreyAiSession> = JeffreyTradeCardsGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
-    override var statusReason: String? = if (cardIds.size == 3) null else noTradeReason
+    override var statusReason: String? = if (initialCardIds.size == 3) null else noTradeReason
     private var traded = false
 
     override fun commentReason(session: JeffreyAiSession): String =
         if (canTrade(session)) "tradeable set available" else noTradeReason.orEmpty()
 
     override fun commentDecision(session: JeffreyAiSession): String? =
-        cardIds.takeIf { ids -> ids.isNotEmpty() }?.joinToString(",")
+        currentCardIds(session).takeIf { ids -> ids.isNotEmpty() }?.joinToString(",")
 
     override fun processLastMove(
         session: JeffreyAiSession,
@@ -28,7 +29,7 @@ class JeffreyTradeCardsObjective(
     ): AiObjectiveStatus =
         when {
             traded -> AiObjectiveStatus.Success
-            lastAction is GameAction.TradeCards && lastAction.cardIds.toSet() == cardIds.toSet() -> {
+            lastAction is GameAction.TradeCards && lastAction.playerId == session.memory.playerId -> {
                 traded = true
                 session.context.tradeableCardIds.removeAll(lastAction.cardIds.toSet())
                 session.context.cardResourceGain = 0
@@ -46,16 +47,23 @@ class JeffreyTradeCardsObjective(
     override fun createDraftAction(
         session: JeffreyAiSession,
         random: Random,
-    ): GameAction? =
-        if (canTrade(session)) GameAction.TradeCards(
+    ): GameAction? {
+        val cardIds = currentCardIds(session)
+        return if (canTrade(session)) GameAction.TradeCards(
             actionIndex = session.context.nextActionIndex,
             cardIds = cardIds,
             playerId = session.memory.playerId,
         ) else null
+    }
 
     private fun canTrade(session: JeffreyAiSession): Boolean =
         !traded &&
             session.context.phase == TurnPhase.Draft &&
-            cardIds.size == 3 &&
-            session.context.tradeableCardIds.containsAll(cardIds)
+            currentCardIds(session).size == 3 &&
+            session.context.tradeableCardIds.containsAll(currentCardIds(session))
+
+    private fun currentCardIds(session: JeffreyAiSession): List<String> =
+        session.context.tradeableCardIds.takeIf { cardIds -> cardIds.size == 3 }
+            ?.toList()
+            ?: initialCardIds
 }
