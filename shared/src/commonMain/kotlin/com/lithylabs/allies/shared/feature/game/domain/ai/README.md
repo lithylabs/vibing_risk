@@ -140,13 +140,15 @@ Turn start creates:
 
 Draft phase:
 
-- The objective needs two troops in Peru.
-- It returns a draft action.
-- It creates one draft action for the full needed troop count.
+- The objective checks whether all remaining draft troops can raise a card
+  attack to the target odds.
+- It creates one draft action for all remaining draft troops on the best target.
+- If a higher-ranked objective already drafted, GetCard succeeds without
+  spending more draft this turn.
 
 Attack phase:
 
-- The objective is ready to attack.
+- The objective attacks only targets at or above its minimum win probability.
 - It returns an attack action.
 - It creates an attack action from Peru to Brazil.
 
@@ -158,8 +160,12 @@ If the attack succeeds:
 If the attack fails:
 
 - The GetCard objective removes that attack candidate from its list.
-- If another cheap capture remains, the objective can stay `Active`.
-- If no cheap capture remains, the objective becomes `NoAction`.
+- If another qualifying capture remains, the objective can stay `Active`.
+- If no qualifying capture remains, the objective becomes `NoAction`.
+
+If no card attack is strong enough this turn, the goal can store a desired
+fortify request so the fortify phase can move connected owned troops toward the
+best future card attack.
 
 ## KillPlayer Example
 

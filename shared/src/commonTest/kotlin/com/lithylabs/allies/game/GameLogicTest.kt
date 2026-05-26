@@ -823,9 +823,16 @@ class GameLogicTest {
     }
 
     @Test
-    fun `jeffrey ai ends attack after random attack limit`() {
+    fun `jeffrey ai ends attack when no card attack is strong enough`() {
         val attackState = endDraft(
-            testGameState(startingResources = 0).copy(
+            testGameState(
+                startingResources = 0,
+                countries = linkedMapOf(
+                    "a" to CountryState(ownerId = "0", troopCount = 2),
+                    "b" to CountryState(ownerId = "1", troopCount = 10),
+                    "c" to CountryState(ownerId = "0", troopCount = 1),
+                ),
+            ).copy(
                 players = listOf(
                     PlayerState(
                         id = "0",

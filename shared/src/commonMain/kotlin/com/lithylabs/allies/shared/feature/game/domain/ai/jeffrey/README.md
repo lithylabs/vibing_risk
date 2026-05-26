@@ -194,8 +194,9 @@ example, goal skills can rely on common facts collected by
 `JeffreyTradeCardsGoal` is currently only a goal. It uses card facts collected
 by `JeffreyBasicAnalyzer`.
 
-`JeffreyGetCardGoal` is currently only a goal. It uses legal attack facts
-collected by `JeffreyLegalAttackGoalAnalyzer`.
+`JeffreyGetCardGoal` is both an analyzer and a goal. It uses legal attack facts
+collected by `JeffreyLegalAttackGoalAnalyzer`; when no card attack is good
+enough this turn, it can store a specific desired fortify for the fortify phase.
 
 `JeffreyDraftRandomlyGoal` is currently only a goal. It uses existing context
 facts and does not analyze new facts.
@@ -216,39 +217,37 @@ The objective succeeds after the selected `TradeCards` action is applied.
 
 ## Get Card
 
-`JeffreyGetCardGoal` tries to satisfy the turn's card objective by capturing a
-cheap adjacent country.
+`JeffreyGetCardGoal` is a last-resort card objective. It tries to capture any
+adjacent country when the full-battle win probability is at least 50%.
 
-It considers legal attacks where the defender has one or two troops:
+The goal ranks targets by highest win probability, then cheaper defenders,
+stronger attackers, and stable country ids. During draft it uses all remaining
+draft troops on the best target that can be raised to at least 80% odds. If a
+trade would make that possible, the higher-ranked trade objective can act first
+and GetCard waits for the extra draft resources.
 
-- one defender troop requires four attacker-country troops
-- two defender troops requires six attacker-country troops
-
-The goal prefers:
-
-1. targets needing no draft
-2. targets needing the fewest drafted troops
-3. one-troop defenders before two-troop defenders
-4. stronger attacker countries
-
-It creates a `JeffreyGetCardObjective` with the selected attacker country,
-defender country, and required troop count.
+If no current attack can reach 50% and no draft/trade path can reach 80%, the
+goal records a `desiredFortify` request for the connected owned source that can
+most improve the best future card attack. Fortify may use that request only
+after continent-specific fortify moves fail.
 
 Draft phase behavior:
 
-- returns an action when the target needs draft troops and the troops are
-  available
-- one `AdjustDraftTroops` action for the full needed amount
+- returns an action only when all remaining draft troops can raise the selected
+  target to at least 80% odds
+- one `AdjustDraftTroops` action for all remaining draft troops
+- succeeds without drafting when a higher-ranked objective has already drafted
 
 Attack phase behavior:
 
-- returns an action when the selected attack is still legal and has
-  enough troops
+- returns an action when the selected attack is still legal and has at least 50%
+  win odds
 - one `AttackCountry` action against the selected target
 
 Evaluation:
 
 - conquered target: `Success`
+- already conquered a country this turn: `Success`
 - attack failed: remove that attack candidate and try the next candidate
 - no remaining candidate: `NoAction`
 

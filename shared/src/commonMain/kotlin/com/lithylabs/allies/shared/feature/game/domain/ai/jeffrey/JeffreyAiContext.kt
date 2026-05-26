@@ -27,6 +27,7 @@ class JeffreyAiContext(
     var pickedEnemy: JeffreyEnemyPick? = null,
     val strandedGetCardTargets: MutableList<JeffreyStrandedGetCardTarget> = mutableListOf(),
     val failedStrandedGetCardTargetKeys: MutableSet<String> = mutableSetOf(),
+    var desiredFortify: JeffreyDesiredFortify? = null,
 )
 
 data class AiLegalAttack(
@@ -97,3 +98,18 @@ data class JeffreyStrandedGetCardTarget(
             "$attackerCountry->$defenderCountry"
     }
 }
+
+/**
+ * Specific fortify request prepared by a non-fortify goal for the fortify phase.
+ *
+ * @property sourceCountryId owned country to move troops from.
+ * @property targetCountryId connected owned country that should receive troops.
+ * @property desiredTroops maximum troops the goal wants moved.
+ * @property reason short diagnostic text for why the move was requested.
+ */
+data class JeffreyDesiredFortify(
+    val sourceCountryId: String,
+    val targetCountryId: String,
+    val desiredTroops: Int,
+    val reason: String,
+)

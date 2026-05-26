@@ -14,8 +14,8 @@ import kotlin.random.*
  * captured continent, it moves the largest internal stack to an open border, or moves another
  * internal stack to a different border if the largest stack is already on a border.
  *
- * If none of those continent-specific moves exists, the objective succeeds without creating a
- * fallback fortify action.
+ * If none of those continent-specific moves exists, it may use a specific desired fortify from
+ * another goal. It does not create a generic fallback fortify action.
  */
 class JeffreyFortifyObjective(
     private val claim: JeffreyContinentClaim?,
@@ -73,19 +73,45 @@ class JeffreyFortifyObjective(
     }
 
     private fun findFortifyMove(session: JeffreyAiSession): FortifyMove? {
-        val claim = claim ?: return null
+        val claim = claim
         val continentCountryIds = session.context.pickedContinentCountryIds
-        if (continentCountryIds.isEmpty()) {
+        val continentMove = if (claim != null && continentCountryIds.isNotEmpty()) {
+            if (claim.isOwned) {
+                largestStackToOpenBorder(session, continentCountryIds)
+                    ?: internalTroopsToDifferentBorder(session, continentCountryIds)
+            } else {
+                externalIntoContinent(session, continentCountryIds)
+                    ?: mergeDisconnectedExternalTroops(session, continentCountryIds)
+                    ?: fortifyTowardWeakestContinentTarget(session, continentCountryIds)
+            }
+        } else {
+            null
+        }
+        return continentMove ?: desiredFortifyMove(session)
+    }
+
+    private fun desiredFortifyMove(session: JeffreyAiSession): FortifyMove? {
+        val desired = session.context.desiredFortify ?: return null
+        val source = session.context.countryStates[desired.sourceCountryId] ?: return null
+        val target = session.context.countryStates[desired.targetCountryId] ?: return null
+        if (
+            source.ownerId != session.memory.playerId ||
+            target.ownerId != session.memory.playerId ||
+            desired.targetCountryId !in connectedOwnedCountryIds(session, desired.sourceCountryId)
+        ) {
             return null
         }
-        return if (claim.isOwned) {
-            largestStackToOpenBorder(session, continentCountryIds)
-                ?: internalTroopsToDifferentBorder(session, continentCountryIds)
-        } else {
-            externalIntoContinent(session, continentCountryIds)
-                ?: mergeDisconnectedExternalTroops(session, continentCountryIds)
-                ?: fortifyTowardWeakestContinentTarget(session, continentCountryIds)
+        val movableTroops = source.troopCount - 1
+        val troopsToMove = minOf(movableTroops, desired.desiredTroops)
+        if (troopsToMove <= 0) {
+            return null
         }
+        return FortifyMove(
+            sourceCountry = desired.sourceCountryId,
+            targetCountry = desired.targetCountryId,
+            numberTroops = troopsToMove,
+            score = troopsToMove,
+        )
     }
 
     private fun externalIntoContinent(

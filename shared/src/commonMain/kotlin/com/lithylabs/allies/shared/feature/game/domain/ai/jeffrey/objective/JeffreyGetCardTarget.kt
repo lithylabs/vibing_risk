@@ -1,93 +1,120 @@
 package com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.objective
 
 import com.lithylabs.allies.shared.feature.game.domain.ai.jeffrey.*
+import com.lithylabs.allies.shared.feature.game.domain.logic.*
 import com.lithylabs.allies.shared.feature.game.domain.state.*
 
-object JeffreyCheapCaptureTargets {
-    val CHEAP_DEFENDER_TROOPS = 1..2
+object JeffreyGetCardTargets {
+    const val MIN_ATTACK_WIN_PROBABILITY = 0.50
+    const val TARGET_DRAFT_WIN_PROBABILITY = 0.80
 
-    fun targets(session: JeffreyAiSession): List<JeffreyGetCardTarget> {
-        val draftTroopsRemaining = if (session.context.phase == TurnPhase.Draft) {
+    fun targets(session: JeffreyAiSession): List<JeffreyGetCardTarget> =
+        session.context.legalAttacks
+            .map(::target)
+            .sortedWith(attackComparator())
+
+    fun attackTargets(session: JeffreyAiSession): List<JeffreyGetCardTarget> =
+        targets(session)
+            .filter { target -> target.currentWinProbability(session) >= MIN_ATTACK_WIN_PROBABILITY }
+
+    fun draftTargets(session: JeffreyAiSession): List<JeffreyGetCardTarget> {
+        val draftTroops = if (session.context.phase == TurnPhase.Draft) {
             session.context.draftTroopsRemaining
         } else {
             0
         }
-        return session.context.legalAttacks
-            .asSequence()
-            .filter { attack -> attack.defenderTroops in CHEAP_DEFENDER_TROOPS }
-            .map { attack ->
-                JeffreyGetCardTarget(
-                    attackerCountry = attack.attackerCountry,
-                    defenderCountry = attack.defenderCountry,
-                    defenderTroops = attack.defenderTroops,
-                    attackerTroops = attack.attackerTroops,
-                    requiredAttackerTroops = requiredAttackerTroops(attack.defenderTroops),
-                    isInsidePickedContinent = attack.defenderCountry in session.context.pickedContinentCountryIds,
-                )
+        val possibleTradeTroops = draftTroops + session.context.cardResourceGain
+        return targets(session)
+            .filter { target ->
+                target.winProbabilityWithAttackerTroops(target.attackerTroops + possibleTradeTroops) >= TARGET_DRAFT_WIN_PROBABILITY
             }
-            .filter { target -> target.draftNeeded <= draftTroopsRemaining }
             .sortedWith(
-                compareBy<JeffreyGetCardTarget>(
-                    JeffreyGetCardTarget::defenderTroops,
-                    JeffreyGetCardTarget::draftNeeded,
-                    { target -> -target.attackerTroops },
-                    { target -> target.attackerCountry },
-                    { target -> target.defenderCountry },
-                )
+                compareByDescending<JeffreyGetCardTarget> { target ->
+                    target.winProbabilityWithAttackerTroops(target.attackerTroops + draftTroops)
+                }
+                    .thenByDescending { target -> target.currentWinProbability }
+                    .thenBy(JeffreyGetCardTarget::defenderTroops)
+                    .thenByDescending(JeffreyGetCardTarget::attackerTroops)
+                    .thenBy(JeffreyGetCardTarget::attackerCountry)
+                    .thenBy(JeffreyGetCardTarget::defenderCountry)
             )
-            .toList()
     }
 
-    fun requiredAttackerTroops(defenderTroops: Int): Int =
-        when (defenderTroops) {
-            1 -> REQUIRED_ATTACKERS_FOR_ONE_TROOP
-            2 -> REQUIRED_ATTACKERS_FOR_TWO_TROOPS
-            else -> Int.MAX_VALUE
-        }
+    fun target(attack: AiLegalAttack): JeffreyGetCardTarget =
+        JeffreyGetCardTarget(
+            attackerCountry = attack.attackerCountry,
+            defenderCountry = attack.defenderCountry,
+            attackerTroops = attack.attackerTroops,
+            defenderTroops = attack.defenderTroops,
+            currentWinProbability = winProbability(
+                attackerTroops = attack.attackerTroops,
+                defenderTroops = attack.defenderTroops,
+            ),
+        )
 
-    private const val REQUIRED_ATTACKERS_FOR_ONE_TROOP = 4
-    private const val REQUIRED_ATTACKERS_FOR_TWO_TROOPS = 6
+    fun winProbability(
+        attackerTroops: Int,
+        defenderTroops: Int,
+    ): Double {
+        val availableAttackers = attackerTroops - 1
+        return if (availableAttackers > 0 && defenderTroops > 0) {
+            CombatHandler.getOdds(
+                attackerTotal = availableAttackers,
+                defenderTotal = defenderTroops,
+            ).percentWin / 100.0
+        } else {
+            0.0
+        }
+    }
+
+    fun attackerTroopsForProbability(
+        defenderTroops: Int,
+        targetProbability: Double,
+    ): Int =
+        (MIN_ATTACKER_COUNTRY_TROOPS..MAX_ATTACKER_COUNTRY_TROOPS_TO_CHECK)
+            .firstOrNull { attackerTroops ->
+                winProbability(
+                    attackerTroops = attackerTroops,
+                    defenderTroops = defenderTroops,
+                ) >= targetProbability
+            }
+            ?: MAX_ATTACKER_COUNTRY_TROOPS_TO_CHECK
+
+    private fun attackComparator(): Comparator<JeffreyGetCardTarget> =
+        compareByDescending<JeffreyGetCardTarget> { target -> target.currentWinProbability }
+            .thenBy(JeffreyGetCardTarget::defenderTroops)
+            .thenByDescending(JeffreyGetCardTarget::attackerTroops)
+            .thenBy(JeffreyGetCardTarget::attackerCountry)
+            .thenBy(JeffreyGetCardTarget::defenderCountry)
+
+    private const val MIN_ATTACKER_COUNTRY_TROOPS = 2
+    private const val MAX_ATTACKER_COUNTRY_TROOPS_TO_CHECK = 50
 }
 
 data class JeffreyGetCardTarget(
     val attackerCountry: String,
     val defenderCountry: String,
-    val defenderTroops: Int,
     val attackerTroops: Int,
-    val requiredAttackerTroops: Int,
-    val isInsidePickedContinent: Boolean = false,
+    val defenderTroops: Int,
+    val currentWinProbability: Double,
 ) {
-    val draftNeeded: Int =
-        (requiredAttackerTroops - attackerTroops).coerceAtLeast(0)
+    fun currentTargetAttack(session: JeffreyAiSession): AiLegalAttack? =
+        session.context.legalAttacks.firstOrNull { attack ->
+            attack.attackerCountry == attackerCountry &&
+                attack.defenderCountry == defenderCountry
+        }
+
+    fun currentWinProbability(session: JeffreyAiSession): Double =
+        currentTargetAttack(session)?.let { attack ->
+            JeffreyGetCardTargets.winProbability(
+                attackerTroops = attack.attackerTroops,
+                defenderTroops = attack.defenderTroops,
+            )
+        } ?: currentWinProbability
+
+    fun winProbabilityWithAttackerTroops(attackerTroops: Int): Double =
+        JeffreyGetCardTargets.winProbability(
+            attackerTroops = attackerTroops,
+            defenderTroops = defenderTroops,
+        )
 }
-
-fun JeffreyGetCardTarget.isAvailableForCurrentPhase(session: JeffreyAiSession): Boolean =
-    when (session.context.phase) {
-        TurnPhase.Draft -> draftNeeded(session) in 1..session.context.draftTroopsRemaining
-        TurnPhase.Attack -> isReadyToAttack(session)
-        TurnPhase.Fortify -> false
-    }
-
-fun JeffreyGetCardTarget.isCandidateForCurrentPhase(session: JeffreyAiSession): Boolean =
-    when (session.context.phase) {
-        TurnPhase.Draft -> draftNeeded(session) <= session.context.draftTroopsRemaining
-        TurnPhase.Attack -> isReadyToAttack(session)
-        TurnPhase.Fortify -> false
-    }
-
-fun JeffreyGetCardTarget.isReadyToAttack(session: JeffreyAiSession): Boolean =
-    currentTargetAttack(session)?.let { attack ->
-        attack.attackerTroops >= requiredAttackerTroops
-    } == true
-
-fun JeffreyGetCardTarget.draftNeeded(session: JeffreyAiSession): Int {
-    val attackerTroops = currentTargetAttack(session)?.attackerTroops ?: attackerTroops
-    return (requiredAttackerTroops - attackerTroops).coerceAtLeast(0)
-}
-
-fun JeffreyGetCardTarget.currentTargetAttack(session: JeffreyAiSession): AiLegalAttack? =
-    session.context.legalAttacks.firstOrNull { attack ->
-        attack.attackerCountry == attackerCountry &&
-            attack.defenderCountry == defenderCountry &&
-            attack.defenderTroops == defenderTroops
-    }

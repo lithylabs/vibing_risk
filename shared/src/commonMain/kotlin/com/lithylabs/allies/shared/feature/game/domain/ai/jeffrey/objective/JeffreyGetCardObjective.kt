@@ -7,32 +7,23 @@ import com.lithylabs.allies.shared.feature.game.domain.state.*
 import kotlin.random.*
 
 class JeffreyGetCardObjective(
-    targets: List<JeffreyGetCardTarget>,
-    private val noTargetReason: String? = null,
+    attackTargets: List<JeffreyGetCardTarget>,
+    draftTargets: List<JeffreyGetCardTarget>,
+    noTargetReason: String? = null,
 ) : AiObjective<JeffreyAiSession> {
-    constructor(
-        target: JeffreyGetCardTarget?,
-        noTargetReason: String? = null,
-    ) : this(
-        targets = listOfNotNull(target),
-        noTargetReason = noTargetReason,
-    )
-
-    private val targets: MutableList<JeffreyGetCardTarget> = targets.toMutableList()
+    private val attackTargets: MutableList<JeffreyGetCardTarget> = attackTargets.toMutableList()
+    private val draftTargets: MutableList<JeffreyGetCardTarget> = draftTargets.toMutableList()
     private var capturedCardTarget: Boolean = false
+    private var selectedDraftCountry: String? = null
 
     override val goal: AiGoal<JeffreyAiSession> = JeffreyGetCardGoal
     override var status: AiObjectiveStatus = AiObjectiveStatus.Active
-    override var statusReason: String? = if (targets.isEmpty()) noTargetReason else null
+    override var statusReason: String? = if (attackTargets.isEmpty() && draftTargets.isEmpty()) noTargetReason else null
 
     override fun commentReason(session: JeffreyAiSession): String =
-        if (targets.isEmpty()) {
-            noTargetReason.orEmpty()
-        } else {
-            val target = selectedTarget(session) ?: targets.first()
-            val defenderTroopText = if (target.defenderTroops == 1) "one troop" else "${target.defenderTroops} troops"
-            "$defenderTroopText, options=${targets.size}, insidePickedContinent=${target.isInsidePickedContinent}, requiredAttackers=${target.requiredAttackerTroops}, draftNeeded=${target.draftNeeded(session)}"
-        }
+        selectedTarget(session)?.let { target ->
+            "odds=${target.currentWinProbability(session).asPercent()}, options=${attackTargets.size}, draftOptions=${draftTargets.size}"
+        } ?: statusReason.orEmpty()
 
     override fun commentDecision(session: JeffreyAiSession): String? =
         selectedTarget(session)?.let { target -> "${target.attackerCountry} -> ${target.defenderCountry}" }
@@ -42,57 +33,63 @@ class JeffreyGetCardObjective(
         lastAction: GameAction?,
         objectives: List<AiObjective<JeffreyAiSession>>,
     ): AiObjectiveStatus {
-        if (capturedCardTarget) {
+        if (session.context.playerConquered || capturedCardTarget) {
+            statusReason = "card already captured this turn"
             return AiObjectiveStatus.Success
         }
 
-        val target = targets.firstOrNull { target ->
+        val selectedDraftTarget = selectedDraftTarget(session)
+        if (
+            session.context.phase == TurnPhase.Draft &&
+            lastAction is GameAction.AdjustDraftTroops &&
+            selectedDraftCountry == null
+        ) {
+            statusReason = "higher priority draft already spent"
+            return AiObjectiveStatus.Success
+        }
+
+        if (
+            lastAction is GameAction.AdjustDraftTroops &&
+            selectedDraftTarget != null &&
+            lastAction.country == selectedDraftTarget.attackerCountry
+        ) {
+            selectedDraftCountry = lastAction.country
+        }
+
+        val attackedTarget = attackTargets.firstOrNull { target ->
             lastAction is GameAction.AttackCountry &&
                 lastAction.attackerCountry == target.attackerCountry &&
                 lastAction.defenderCountry == target.defenderCountry
         }
-        if (
-            lastAction is GameAction.AttackCountry &&
-            target != null &&
-            lastAction.attackerCountry == target.attackerCountry &&
-            lastAction.defenderCountry == target.defenderCountry
-        ) {
+        if (lastAction is GameAction.AttackCountry && attackedTarget != null) {
             if (lastAction.conquered) {
                 capturedCardTarget = true
                 statusReason = "captured card target"
                 return AiObjectiveStatus.Success
+            }
+            attackTargets.remove(attackedTarget)
+            statusReason = if (attackTargets.isEmpty()) {
+                "all card attacks failed"
             } else {
-                targets.remove(target)
-                statusReason = if (targets.isEmpty()) {
-                    "all card attacks failed"
-                } else {
-                    "card attack failed, trying next target"
-                }
+                "card attack failed, trying next target"
             }
         }
 
         removeUnavailableTargets(session)
-        if (targets.isEmpty()) {
-            statusReason = "card target is no longer available"
-            return AiObjectiveStatus.NoAction
-        }
-
-        val selectedTarget = selectedTarget(session)
         return when (session.context.phase) {
             TurnPhase.Draft -> when {
                 canDraft(session) -> AiObjectiveStatus.Active
-                selectedTarget?.draftNeeded(session) == 0 -> {
-                    statusReason = "card target already ready to attack"
-                    AiObjectiveStatus.Success
-                }
-                else -> AiObjectiveStatus.NoAction
-            }
-            TurnPhase.Attack ->
-                if (canAttack(session)) {
-                    AiObjectiveStatus.Active
-                } else {
+                selectedDraftTarget(session)?.needsTrade(session) == true -> {
+                    statusReason = "waiting for trade resources"
                     AiObjectiveStatus.NoAction
                 }
+                else -> AiObjectiveStatus.Success
+            }
+            TurnPhase.Attack -> if (canAttack(session)) {
+                AiObjectiveStatus.Active
+            } else {
+                AiObjectiveStatus.NoAction
+            }
             TurnPhase.Fortify -> AiObjectiveStatus.NoAction
         }
     }
@@ -101,39 +98,25 @@ class JeffreyGetCardObjective(
         session: JeffreyAiSession,
         random: Random,
     ): GameAction? {
-        val target = selectedTarget(session) ?: return null
-        val draftNeeded = target.draftNeeded(session)
-        return if (
-            canDraft(session) &&
-            session.context.phase == TurnPhase.Draft &&
-            draftNeeded in 1..session.context.draftTroopsRemaining
-        ) {
-            GameAction.AdjustDraftTroops(
-                actionIndex = session.context.nextActionIndex,
-                country = target.attackerCountry,
-                numberTroops = draftNeeded,
-                playerId = session.memory.playerId,
-            )
-        } else {
-            null
+        val target = selectedDraftTarget(session) ?: return null
+        if (!canDraft(session)) {
+            return null
         }
-    }
-
-    private fun canDraft(session: JeffreyAiSession): Boolean {
-        val target = selectedTarget(session) ?: return false
-        val draftNeeded = target.draftNeeded(session)
-        return session.context.phase == TurnPhase.Draft &&
-            draftNeeded in 1..session.context.draftTroopsRemaining
+        selectedDraftCountry = target.attackerCountry
+        return GameAction.AdjustDraftTroops(
+            actionIndex = session.context.nextActionIndex,
+            country = target.attackerCountry,
+            numberTroops = session.context.draftTroopsRemaining,
+            playerId = session.memory.playerId,
+        )
     }
 
     override fun createAttackAction(
         session: JeffreyAiSession,
         random: Random,
     ): GameAction? {
-        val target = selectedTarget(session) ?: return null
-        return if (
-            canAttack(session)
-        ) {
+        val target = selectedAttackTarget(session) ?: return null
+        return if (canAttack(session)) {
             GameAction.AttackCountry(
                 actionIndex = session.context.nextActionIndex,
                 attackerCountry = target.attackerCountry,
@@ -145,20 +128,47 @@ class JeffreyGetCardObjective(
         }
     }
 
+    private fun canDraft(session: JeffreyAiSession): Boolean {
+        val target = selectedDraftTarget(session) ?: return false
+        return session.context.phase == TurnPhase.Draft &&
+            session.context.draftTroopsRemaining > 0 &&
+            target.winProbabilityWithAttackerTroops(target.attackerTroops + session.context.draftTroopsRemaining) >=
+            JeffreyGetCardTargets.TARGET_DRAFT_WIN_PROBABILITY
+    }
+
     private fun canAttack(session: JeffreyAiSession): Boolean =
         session.context.phase == TurnPhase.Attack &&
-            selectedTarget(session)?.isReadyToAttack(session) == true
+            selectedAttackTarget(session) != null
 
     private fun selectedTarget(session: JeffreyAiSession): JeffreyGetCardTarget? =
         when (session.context.phase) {
-            TurnPhase.Draft -> targets.firstOrNull()
-            TurnPhase.Attack -> targets.firstOrNull { target -> target.isReadyToAttack(session) }
+            TurnPhase.Draft -> selectedDraftTarget(session)
+            TurnPhase.Attack -> selectedAttackTarget(session)
             TurnPhase.Fortify -> null
+        }
+
+    private fun selectedDraftTarget(session: JeffreyAiSession): JeffreyGetCardTarget? =
+        draftTargets.firstOrNull { target -> target.currentTargetAttack(session) != null }
+
+    private fun selectedAttackTarget(session: JeffreyAiSession): JeffreyGetCardTarget? =
+        attackTargets.firstOrNull { target ->
+            target.currentTargetAttack(session) != null &&
+                target.currentWinProbability(session) >= JeffreyGetCardTargets.MIN_ATTACK_WIN_PROBABILITY
         }
 
     private fun removeUnavailableTargets(session: JeffreyAiSession) {
         if (session.context.phase == TurnPhase.Attack) {
-            targets.removeAll { target -> target.currentTargetAttack(session) == null }
+            attackTargets.removeAll { target -> target.currentTargetAttack(session) == null }
         }
     }
+
+    private fun JeffreyGetCardTarget.needsTrade(session: JeffreyAiSession): Boolean =
+        session.context.draftTroopsRemaining > 0 &&
+            winProbabilityWithAttackerTroops(attackerTroops + session.context.draftTroopsRemaining) <
+            JeffreyGetCardTargets.TARGET_DRAFT_WIN_PROBABILITY &&
+            winProbabilityWithAttackerTroops(attackerTroops + session.context.draftTroopsRemaining + session.context.cardResourceGain) >=
+            JeffreyGetCardTargets.TARGET_DRAFT_WIN_PROBABILITY
+
+    private fun Double.asPercent(): String =
+        "${(this * 100).toInt()}%"
 }

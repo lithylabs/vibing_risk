@@ -35,7 +35,7 @@ class JeffreyRuleAiTest {
     }
 
     @Test
-    fun `first step randomly drafts to an owned country when draft troops remain`() {
+    fun `first step drafts all troops to improve best card target when one exists`() {
         val draftState = testGameState(startingResources = 2)
         val ai = JeffreyRuleAi(
             mapConfig = testMapConfig(),
@@ -51,8 +51,8 @@ class JeffreyRuleAiTest {
 
         assertTrue(action is GameAction.AdjustDraftTroops)
         assertEquals(0, action.actionIndex)
-        assertEquals(1, action.numberTroops)
-        assertTrue(action.country in listOf("a", "c"))
+        assertEquals(2, action.numberTroops)
+        assertEquals("a", action.country)
     }
 
     @Test
