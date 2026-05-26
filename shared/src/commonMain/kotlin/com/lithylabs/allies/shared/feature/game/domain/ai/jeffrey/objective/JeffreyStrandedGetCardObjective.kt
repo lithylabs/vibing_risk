@@ -47,8 +47,9 @@ class JeffreyStrandedGetCardObjective(
                 } else {
                     session.context.failedStrandedGetCardTargetKeys.add(target.key)
                     session.context.strandedGetCardTargets.remove(target)
+                    removeUnavailableTargets(session)
                     statusReason = "stranded card attack failed"
-                    if (session.context.strandedGetCardTargets.isEmpty()) {
+                    if (selectedTarget(session) == null) {
                         AiObjectiveStatus.NoAction
                     } else {
                         AiObjectiveStatus.Active

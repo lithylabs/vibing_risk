@@ -68,6 +68,35 @@ class JeffreyStrandedGetCardGoalTest {
     }
 
     @Test
+    fun `failed stranded attack does not stay active when remaining targets are unavailable`() {
+        val session = testSession(
+            strandedTargets = mutableListOf(
+                strandedTarget("strandedA", "one", attackerTroops = 3, defenderTroops = 1),
+                strandedTarget("strandedB", "two", attackerTroops = 4, defenderTroops = 2),
+            ),
+            legalAttacks = mutableListOf(
+                legalAttack("strandedA", "one", attackerTroops = 3, defenderTroops = 1),
+            ),
+        )
+        val objective = JeffreyStrandedGetCardObjective(noTargetReason = "none")
+
+        val status = objective.processLastMove(
+            session = session,
+            lastAction = GameAction.AttackCountry(
+                actionIndex = 7,
+                attackerCountry = "strandedA",
+                defenderCountry = "one",
+                conquered = false,
+                playerId = "0",
+            ),
+            objectives = emptyList(),
+        )
+
+        assertEquals(AiObjectiveStatus.NoAction, status)
+        assertNull(objective.createAttackAction(session, Random(1)))
+    }
+
+    @Test
     fun `analyzer filters current failed stranded attack so capture can resume same turn`() {
         val session = testSession()
         session.context.legalAttacks += legalAttack("strandedA", "one", attackerTroops = 3, defenderTroops = 1)
