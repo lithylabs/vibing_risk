@@ -1,0 +1,224 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+
+Globals:
+  Api:
+    Cors:
+      AllowOrigin: "'*'"
+      AllowHeaders: "'Content-Type'"
+      AllowMethods: "'OPTIONS,POST'"
+
+Resources:
+  VrPlayerTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: gsi1sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: gsi1
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: gsi1sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  VrGameTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: gameId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: gameId
+          KeyType: HASH
+
+  VrGameActionTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: gameId
+          AttributeType: S
+        - AttributeName: actionIndex
+          AttributeType: N
+      KeySchema:
+        - AttributeName: gameId
+          KeyType: HASH
+        - AttributeName: actionIndex
+          KeyType: RANGE
+
+  VrGameSetupTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: setupId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: createdAtEpochMillis
+          AttributeType: N
+      KeySchema:
+        - AttributeName: setupId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: statusCreatedAtIndex
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: createdAtEpochMillis
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  VrAiMemoryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: memoryId
+          AttributeType: S
+        - AttributeName: gameId
+          AttributeType: S
+        - AttributeName: playerId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: memoryId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: gamePlayerIndex
+          KeySchema:
+            - AttributeName: gameId
+              KeyType: HASH
+            - AttributeName: playerId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  WasmSiteBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: vibingrisk
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+
+  WasmSiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WasmSiteBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PublicReadGetObject
+            Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "${WasmSiteBucket.Arn}/*"
+
+  HelloWorldFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: java21
+      Architectures:
+        - arm64
+      CodeUri: build/lambda
+      Handler: com.lithylabs.allies.HelloWorldLambda
+      MemorySize: 1024
+      Timeout: 15
+      Events:
+        HelloApi:
+          Type: Api
+          Properties:
+            Path: /hello
+            Method: post
+    Metadata:
+      SkipBuild: true
+
+  GameServiceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: java21
+      Architectures:
+        - arm64
+      CodeUri: build/lambda
+      Handler: com.lithylabs.allies.GameServiceLambda
+      MemorySize: 1024
+      Timeout: 15
+      Environment:
+        Variables:
+          PLAYER_TABLE_NAME: !Ref VrPlayerTable
+          GAME_TABLE_NAME: !Ref VrGameTable
+          GAME_ACTION_TABLE_NAME: !Ref VrGameActionTable
+          GAME_SETUP_TABLE_NAME: !Ref VrGameSetupTable
+          AI_MEMORY_TABLE_NAME: !Ref VrAiMemoryTable
+          DYNAMODB_ENDPOINT: ""
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref VrPlayerTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref VrGameTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref VrGameActionTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref VrGameSetupTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref VrAiMemoryTable
+      Events:
+        GameApi:
+          Type: Api
+          Properties:
+            Path: /game
+            Method: post
+    Metadata:
+      SkipBuild: true
+
+Outputs:
+  VrPlayerTableName:
+    Description: DynamoDB table name for player identity data
+    Value: !Ref VrPlayerTable
+
+  VrGameTableName:
+    Description: DynamoDB table name for game state snapshots
+    Value: !Ref VrGameTable
+
+  VrGameActionTableName:
+    Description: DynamoDB table name for ordered game actions
+    Value: !Ref VrGameActionTable
+
+  VrGameSetupTableName:
+    Description: DynamoDB table name for matchmaking setups
+    Value: !Ref VrGameSetupTable
+
+  VrAiMemoryTableName:
+    Description: DynamoDB table name for AI memory
+    Value: !Ref VrAiMemoryTable
+
+  WasmSiteBucketName:
+    Description: S3 bucket for the WASM static site
+    Value: !Ref WasmSiteBucket
+
+  WasmSiteWebsiteUrl:
+    Description: Public S3 website URL for the WASM app
+    Value: !GetAtt WasmSiteBucket.WebsiteURL

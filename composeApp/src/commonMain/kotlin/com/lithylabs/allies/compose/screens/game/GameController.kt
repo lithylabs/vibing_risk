@@ -1,0 +1,206 @@
+package com.lithylabs.allies.compose.screens.game
+
+import androidx.lifecycle.*
+import com.lithylabs.allies.*
+import com.lithylabs.allies.compose.screens.app.*
+import com.lithylabs.allies.local.eventbus.*
+import com.lithylabs.allies.shared.feature.game.domain.state.*
+import com.lithylabs.allies.shared.service.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+/**
+ * Coordinates game-level session lifecycle for the game screen.
+ *
+ * The controller joins all requested player sessions, exposes the currently
+ * active player session, forwards submitted actions to the game client, and
+ * handles leaving the game. Session-owned concerns such as ready handoff,
+ * replay, playback speed, map state, and HUD state remain on the session or
+ * their dedicated UI controllers.
+ */
+interface GameController {
+    /**
+     * Game-level UI state, including the active session and any message that should be shown.
+     */
+    val state: StateFlow<GameUiState>
+
+    /**
+     * Leaves the game, detaches subscriptions, and disposes all player sessions.
+     */
+    fun dispose()
+
+    /**
+     * Disposes the controller and navigates back to the home screen.
+     */
+    fun exit()
+
+    /**
+     * Submits a player action to the backing game client.
+     */
+    fun submitAction(action: GameAction)
+
+    fun dismissMessage()
+}
+
+/**
+ * Default [GameController] implementation backed by [GameClient].
+ *
+ * This class listens for player updates and turn changes, creates one
+ * [PlayerSessionController] per joined player, and attaches the session whose
+ * player is currently active.
+ */
+class GameControllerImpl(
+    private val gameClient: GameClient,
+    private val gameId: String,
+    private val playerIds: List<String>,
+    private val navController: AppNavController,
+) : ViewModel(), GameController, PlayerUpdateEventListener, TurnChangedEventListener {
+    private val _state = MutableStateFlow(GameUiState())
+    override val state: StateFlow<GameUiState> = _state.asStateFlow()
+    private var isDisposed = false
+    private var joinJob: Job? = null
+    private var eventBusJob: Job? = null
+
+    private val sessionsByPlayerId = mutableMapOf<String, PlayerSessionController>()
+
+    init {
+        eventBusJob = viewModelScope.launch(context = Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            gameClient.eventBus.subscribe(this@GameControllerImpl)
+        }
+        joinJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            runCatching {
+                playerIds.forEach { playerId ->
+                    gameClient.joinGame(gameId, playerId)
+                }
+                initializeGame(playerIds)
+            }.onFailure { error ->
+                _state.update {
+                    it.copy(
+                        message = GameUiMessage(
+                            title = "Failed to join game",
+                            message = error.message ?: "Failed to join game",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onPlayerUpdate(event: PlayerUpdateEvent) {
+        val sessionController = sessionsByPlayerId[event.playerId] ?: return
+        sessionController.onViewListChanged(
+            latestActionIndex = event.latestActionIndex,
+            viewsChangedVersion = event.viewsChangedVersion,
+            isReset = event.isReset,
+        )
+        event.message?.let { message ->
+            showMessage(
+                title = "Game recovered",
+                message = message,
+                errorCode = event.errorCode,
+            )
+        }
+    }
+
+    private fun initializeGame(joinedPlayerIds: List<String>) {
+        if (joinedPlayerIds.isEmpty()) {
+            error("No players joined game $gameId")
+        }
+        val requiresReadyHandoff = joinedPlayerIds.size > 1
+        sessionsByPlayerId.clear()
+        sessionsByPlayerId.putAll(joinedPlayerIds.associateWith { playerId ->
+            PlayerSessionControllerImpl(
+                playerId = playerId,
+                mapConfig = gameClient.mapConfig(playerId),
+                requiresReadyHandoff = requiresReadyHandoff,
+                gameClient = gameClient,
+                gameController = this,
+                scope = viewModelScope,
+            )
+        })
+        val activePlayerId = joinedPlayerIds
+            .firstNotNullOfOrNull { playerId -> gameClient.authoritativeGameView(playerId).currentPlayerId }
+        val activeSession = sessionsByPlayerId[activePlayerId]
+            ?: sessionsByPlayerId.getValue(playerIds.first())
+        _state.update {
+            it.copy(
+                activeSession = activeSession,
+                message = null,
+            )
+        }
+        activeSession.attach()
+    }
+
+    override fun dispose() {
+        if (isDisposed) {
+            return
+        }
+        isDisposed = true
+        joinJob?.cancel()
+        eventBusJob?.cancel()
+        if (sessionsByPlayerId.isNotEmpty()) {
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                gameClient.leaveGame(gameId, playerIds)
+            }
+        }
+        eventBusJob = null
+        sessionsByPlayerId.values.forEach(PlayerSessionController::dispose)
+    }
+
+    override fun exit() {
+        dispose()
+        navController.navHome()
+    }
+
+    override fun onCleared() {
+        dispose()
+    }
+
+    override fun submitAction(action: GameAction) {
+        check(sessionsByPlayerId.isNotEmpty()) { "Game is not ready" }
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            runCatching {
+                gameClient.submitAction(gameId, action)
+            }.onFailure { error ->
+                sessionsByPlayerId[action.playerId]?.clearPendingAction()
+                showMessage(
+                    title = "Game recovered",
+                    message = error.message ?: "Action failed. Your game state was left unchanged.",
+                    errorCode = (error as? ErrorCodeException)?.errorCode?.code,
+                )
+            }
+        }
+    }
+
+    override fun dismissMessage() {
+        _state.update { it.copy(message = null) }
+    }
+
+    override fun onTurnChanged(event: TurnChangedEvent) {
+        val nextSession = sessionsByPlayerId[event.playerId] ?: return
+        val activeSession = _state.value.activeSession
+
+        if (activeSession !== nextSession) {
+            activeSession?.detach()
+            _state.update { it.copy(activeSession = nextSession) }
+        }
+        nextSession.attach()
+    }
+
+    @Suppress("SameParameterValue")
+    private fun showMessage(
+        title: String,
+        message: String,
+        errorCode: String? = null,
+    ) {
+        _state.update {
+            it.copy(
+                message = GameUiMessage(
+                    title = title,
+                    message = message,
+                    errorCode = errorCode,
+                ),
+            )
+        }
+    }
+}

@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.kotlinJvm)
+    alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.ktor)
     application
 }
@@ -14,7 +15,9 @@ application {
 }
 
 dependencies {
+    implementation(projects.backend)
     implementation(projects.shared)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.logback)
     implementation(libs.ktor.serverCore)
     implementation(libs.ktor.serverNetty)

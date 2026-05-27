@@ -1,4 +1,4 @@
-rootProject.name = "allies"
+rootProject.name = "vibing_risk"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {
@@ -29,5 +29,6 @@ dependencyResolutionManagement {
 }
 
 include(":composeApp")
+include(":backend")
 include(":server")
 include(":shared")
