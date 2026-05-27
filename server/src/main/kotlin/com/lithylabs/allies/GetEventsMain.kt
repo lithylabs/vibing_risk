@@ -37,7 +37,6 @@ fun main(args: Array<String>) {
         response.body(),
     ) as GameServiceResponse.GetGameUpdates
 
-    println("Received ${getEvents.update.actions.size} action update(s).")
     getEvents.update.actions.forEach { action ->
         println("${action.actionIndex}: $action")
     }

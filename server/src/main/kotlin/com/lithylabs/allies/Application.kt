@@ -8,7 +8,10 @@ import io.ktor.server.netty.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import kotlinx.coroutines.*
 import org.slf4j.*
+import kotlin.random.*
+import kotlin.time.Duration.Companion.milliseconds
 
 private val logger = LoggerFactory.getLogger("com.lithylabs.allies.Application")
 
@@ -30,6 +33,7 @@ fun Application.module(gameServiceEndpoint: GameServiceEndpoint) {
             call.respondEndpoint(gameServiceEndpoint.handle(call.toEndpointRequest(body = null)))
         }
         post("/game") {
+            delay(Random.nextLong(1000).milliseconds)
             call.respondEndpoint(gameServiceEndpoint.handle(call.toEndpointRequest(body = call.receiveText())))
         }
     }

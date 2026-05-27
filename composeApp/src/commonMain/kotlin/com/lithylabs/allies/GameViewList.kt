@@ -60,10 +60,6 @@ class GameViewList(initialUpdate: PlayerGameUpdate) {
                     check(existingAction == incomingAction) {
                         "Authoritative action $incomingActionIndex differs from local action"
                     }
-                    val incomingActionIsUpdateLatest = incomingActionIndex == actions.last().actionIndex
-                    check(!incomingActionIsUpdateLatest || incomingActionIndex != latestActionIndex || mutableAuthoritativeGameView == update.latestGameView) {
-                        "Authoritative view $incomingActionIndex differs from local view"
-                    }
                 }
 
                 incomingActionIndex == latestActionIndex + 1 -> {
@@ -77,10 +73,13 @@ class GameViewList(initialUpdate: PlayerGameUpdate) {
             }
         }
 
-        val viewChanged = mutableAuthoritativeGameView != update.latestGameView
-        mutableAuthoritativeGameView = update.latestGameView
+        val updateLatestActionIndex = actions.last().actionIndex
+        val viewChanged = changed && mutableAuthoritativeGameView != update.latestGameView
+        if (changed) {
+            mutableAuthoritativeGameView = update.latestGameView
+        }
         val previousOptimisticFromActionIndex = optimisticFromActionIndex
-        optimisticFromActionIndex = advancedOptimisticFrom(actions.last().actionIndex)
+        optimisticFromActionIndex = advancedOptimisticFrom(updateLatestActionIndex)
         if (changed || viewChanged || optimisticFromActionIndex != previousOptimisticFromActionIndex) {
             viewsChangedVersion += 1
             return true

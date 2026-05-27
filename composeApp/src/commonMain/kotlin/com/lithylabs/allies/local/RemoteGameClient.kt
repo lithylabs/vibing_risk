@@ -222,7 +222,6 @@ class RemoteGameClient(
         gameId: String,
         update: PlayerGameUpdate,
     ) {
-        printlnReceived(update.actions)
         if (update.actions.isEmpty()) {
             return
         }
@@ -283,14 +282,12 @@ class RemoteGameClient(
         joinedGame: JoinedGameConnection,
         queuedSubmit: QueuedSubmit,
     ): Boolean {
-        println("Sent ${queuedSubmit.action.actionIndex}.")
         val submitResult = gameApi.submitAction(
             gameId = gameId,
             viewerPlayerId = queuedSubmit.action.playerId,
             action = queuedSubmit.action,
         )
         val authoritativeUpdate = submitResult.update
-        printlnReceived(authoritativeUpdate.actions)
         val shouldReset = submitResult.rejected
         val shouldContinue = if (shouldReset) {
             val resetReason = submitResult.errorMessage ?: SERVER_MISMATCH_MESSAGE
@@ -535,20 +532,6 @@ class RemoteGameClient(
         val message: String,
         val errorCode: String?,
     )
-
-    private fun printlnReceived(actions: List<GameAction>) {
-        if (actions.isEmpty()) {
-            return
-        }
-        val sortedActionIndexes = actions.map(GameAction::actionIndex).sorted()
-        val firstActionIndex = sortedActionIndexes.first()
-        val lastActionIndex = sortedActionIndexes.last()
-        if (firstActionIndex == lastActionIndex) {
-            println("Received $firstActionIndex.")
-        } else {
-            println("Received $firstActionIndex-$lastActionIndex.")
-        }
-    }
 
     private fun AppliedGameAction.toGameStep(): GameStep =
         GameStep(
