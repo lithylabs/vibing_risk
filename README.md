@@ -1,134 +1,49 @@
-# Allies — Risk-style Strategy Game written by AI
+# Vibing Risk Experiment Complete
 
-This project is an experiment in building a production-ready game without writing code by hand.
+Vibing Risk was a public experiment to see if I could build a Risk-style board game without writing
+any code by hand. I jumped feet-first into the world of vibe coding to see how far it has come. This
+repository was created to document the experiment and share what I learned along the way.
 
-The goal is to document the process of creating a fully functional, monetized, multiplayer game using only AI-generated code—primarily through Codex—while focusing human effort on architecture, decision-making, and iteration.
+There is an accompanying blog series at Lithy Labs:
+[The Vibing Risk Experiment](https://lithylabs.com/blog/vibing-risk-experiment).
+It documents my experience, the lessons learned so far, and the ideas that continue to come out of
+the project.
 
----
+Follow the ongoing series on [Bluesky](https://bsky.app/profile/lithylabs.bsky.social), or join the
+discussion on [Discord](https://discord.gg/aS9Uh8Tf).
 
-## Purpose
+## Play the Game
 
-Software development is undergoing a fundamental shift driven by rapid advances in generative AI. This project explores a key question:
-
-**Can a complex, real-world product be built entirely through AI-generated code, with humans acting primarily as architects and reviewers?**
-
-To answer this, the project documents the end-to-end development of a Risk-style strategy game, capturing both the successes and the friction points of “vibe programming.”
-
----
-
-## What This Project Is
-
-- A **case study** in AI-driven software development  
-- A **practical experiment** in zero hand-written code  
-- A **documented journey** of building and shipping a real product  
-- A **testing ground** for AI-assisted architecture and iteration  
+[Play Vibing Risk](http://vibingrisk.s3-website-us-west-2.amazonaws.com/)
 
 ---
 
-## What This Project Is Not
+## What's Next
 
-- A tutorial on how to run the code  
-- A simplified demo or prototype  
-- A purely theoretical exploration  
+Vibing Risk showed a lot of potential and was genuinely fun to develop and play. I believe the core
+idea has the potential to become a first-rate game, so I am moving it into a private venture:
 
-This is a **production-focused build**, with real deployment targets, real constraints, and real tradeoffs.
+**Vibing Risk -> Allies: The Art of Betrayal**
 
----
-
-## Target Audience
-
-This project is designed for:
-
-- **Engineers** interested in AI-assisted development but with limited hands-on experience  
-- **Engineering managers** evaluating how AI may impact team structure and productivity  
-- **Technologists** curious about the future role of programmers  
-
-The content will include:
-- High-level blog posts for broader accessibility  
-- Detailed breakdowns of individual coding sessions for technical readers  
+The public experiment is complete, but the product direction continues. Stay tuned for updates.
 
 ---
 
-## Project Scope
+## Technical Snapshot
 
-The end goal is a fully functional, cross-platform strategy game inspired by classic Risk gameplay, including:
+The project uses:
 
-- Multiplayer gameplay with matchmaking and rankings  
-- Deployment to iOS, Android, and web (WASM)  
-- Monetization systems  
-- Community-driven content  
-- League and tournament systems with competitive play  
+- Kotlin Multiplatform
+- Compose Multiplatform
+- Kubriko Game Engine
+- Shared domain/gameplay logic
+- AI player abstractions
+- Android, iOS, web, and server targets
+- Gradle-based builds
 
-Additionally, the project explores AI-driven player interaction, including systems where AI agents can communicate and form alliances with human players.
-
----
-
-## Constraints: What “Zero Coding” Means
-
-- No hand-written application code  
-- All code is generated using Codex  
-- Code is reviewed, guided, and iterated on—but not manually authored  
-- Development is performed in IntelliJ IDEA  
-- Running, debugging, and validation are human-driven  
-
-If a situation requires manual code intervention, it will be explicitly documented as a break from the constraint.
-
----
-
-## Why This Matters
-
-Generative AI is rapidly changing what is possible in software development.
-
-This project investigates whether:
-- AI can handle the full lifecycle of a complex system  
-- Developers can shift from implementers to architects  
-- High-quality products can be built faster with fewer traditional coding steps  
-
-The outcome is not assumed—the goal is to **observe, measure, and learn**.
-
----
-
-## Expected Outcome
-
-The project is considered complete when:
-
-- A fully playable game is deployed to:
-  - iOS and Android app stores  
-  - Web via WASM-compatible browsers  
-- A multiplayer backend is live and supporting real users  
-- A series of blog posts documents the journey, decisions, and lessons learned  
-
----
-
-## Success Criteria
-
-Success is defined by two things:
-
-1. **Delivery**  
-   - A working, production-ready multiplayer game  
-
-2. **Insight**  
-   - Clear understanding of the strengths and limitations of AI-driven development  
-   - Practical lessons on what accelerates or slows down “vibe programming”  
-
----
-
-## Personal Motivation
-
-The role of the programmer is changing.
-
-What once required deep manual implementation is increasingly achievable through AI-assisted workflows. This project is an effort to engage directly with that shift—early, seriously, and in a real-world context.
-
-The goal is not just to adapt, but to help define what effective development looks like in this new landscape.
-
----
-
-## Development Philosophy
-
-- Build toward **production**, not prototypes  
-- Optimize for **speed of iteration and learning**  
-- Break work into **incremental, shippable milestones**  
-- Document what works—and what doesn’t  
+Every development session has been stored as a branch in this repository. I had planned to share the
+Codex session transcripts, but IntelliJ AI Chat's Dump Chat feature is not currently working. I still
+have the transcripts in my chat history, so I can share them if enough people are interested.
 
 ---
 
@@ -146,6 +61,6 @@ See [LICENSE](LICENSE) for the full terms.
 
 ## Support
 
-If you want to support this project, you can contribute here:
+If you want to support Lithy Labs projects and writing, you can contribute here:
 
 [Buy Me a Coffee](https://buymeacoffee.com/lithylabs)
